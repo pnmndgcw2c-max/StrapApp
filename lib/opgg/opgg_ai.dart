@@ -20,8 +20,10 @@ import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../data/day_label.dart';
 import '../state/prefs.dart';
+import '../ui2/activity/summary.dart' show LoggedSet;
 import 'opgg_charts.dart' show avgOf;
 import 'opgg_data.dart';
+import 'opgg_fitness.dart' show FitSession, FitStore, exName, fmtSet;
 import 'opgg_focus.dart';
 import 'opgg_overview.dart';
 import 'opgg_style.dart';
@@ -87,16 +89,18 @@ String fillTemplate(Map<String, String> v) {
 
 // ── kinds and periods ────────────────────────────────────────────────────────
 
-enum RKind { day, week, month, tasksWeek, tasksMonth }
+enum RKind { day, week, month, tasksWeek, tasksMonth, fitWeek, fitMonth }
 
 extension RKindX on RKind {
   bool get isTasks => this == RKind.tasksWeek || this == RKind.tasksMonth;
+  bool get isFit => this == RKind.fitWeek || this == RKind.fitMonth;
+  bool get needsDay => !isTasks && !isFit;
   String get reportName => switch (this) {
         RKind.day => 'Tagesbericht',
-        RKind.week || RKind.tasksWeek => 'Wochenbericht',
-        RKind.month || RKind.tasksMonth => 'Monatsbericht',
+        RKind.week || RKind.tasksWeek || RKind.fitWeek => 'Wochenbericht',
+        RKind.month || RKind.tasksMonth || RKind.fitMonth => 'Monatsbericht',
       };
-  String get area => isTasks ? 'Aufgaben' : 'Überblick';
+  String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : 'Überblick';
 }
 
 const _kMonths = [
@@ -128,13 +132,13 @@ class RPeriod {
       case RKind.day:
         final y = DateTime(t.year, t.month, t.day - 1);
         return RPeriod([y], [t], 1, 'gestern, ${wdDm(y)}', 'heute, ${wdDm(t)}');
-      case RKind.week || RKind.tasksWeek:
+      case RKind.week || RKind.tasksWeek || RKind.fitWeek:
         final mo = DateTime(t.year, t.month, t.day - (t.weekday - 1));
         final back = _range(DateTime(mo.year, mo.month, mo.day - 7), DateTime(mo.year, mo.month, mo.day - 1));
         final fwd = _range(mo, t);
         return RPeriod(back, fwd, 7, 'letzte Woche (${_span(back)})',
             'diese Woche (${_span([mo, DateTime(mo.year, mo.month, mo.day + 6)])}), bisher ${fwd.length} von 7 Tagen');
-      case RKind.month || RKind.tasksMonth:
+      case RKind.month || RKind.tasksMonth || RKind.fitMonth:
         final first = DateTime(t.year, t.month, 1);
         final lastFirst = DateTime(t.year, t.month - 1, 1);
         final back = _range(lastFirst, DateTime(t.year, t.month, 0));
@@ -235,6 +239,44 @@ List<(String, String)> _tasksBlock(List<DateTime> days) {
   ];
 }
 
+/// Strength training over [days] (Fitness), from OpenStrap's sessions and sets.
+List<(String, String)> _fitBlock(List<DateTime> days) {
+  final f = FitStore.instance;
+  final ss = <FitSession>[
+    for (final s in f.recent)
+      if (days.any((d) => _same(d, s.start))) s
+  ];
+  final dayCount = {for (final s in ss) dayLabelOf(s.start)}.length;
+  final mins = ss.fold<int>(0, (a, s) => a + s.durMin);
+  final vols = [for (final s in ss) ?s.volumeKg];
+  final sets = ss.fold<int>(0, (a, s) => a + s.sets.length);
+  final withPause = [for (final s in ss) if (f.meta.containsKey(s.id)) s];
+  final strains = [for (final s in ss) ?s.strain];
+  // Best set per exercise in the period (heaviest, then most reps).
+  final best = <String, LoggedSet>{};
+  for (final s in ss) {
+    for (final x in s.sets) {
+      final b = best[x.exerciseKey];
+      if (b == null ||
+          (x.loadKg ?? -1) > (b.loadKg ?? -1) ||
+          ((x.loadKg ?? -1) == (b.loadKg ?? -1) && x.reps > b.reps)) {
+        best[x.exerciseKey] = x;
+      }
+    }
+  }
+  return [
+    ('Trainings', ss.isEmpty ? '0' : '${ss.length} an $dayCount Tagen'),
+    ('Trainingszeit', ss.isEmpty ? _na : hMin(mins.toDouble())),
+    ('Volumen (Gewicht × Wdh.)', vols.isEmpty ? _na : '${de(vols.fold<double>(0, (a, b) => a + b) / 1000, 1)} t'),
+    ('Sätze', ss.isEmpty ? _na : '$sets'),
+    ('Ø Pause pro Training',
+        withPause.isEmpty ? _na : '${(withPause.fold<int>(0, (a, s) => a + s.breakMs) / withPause.length / 60000).round()} min'),
+    ('Ø Strain im Training', strains.isEmpty ? _na : de(strains.reduce((a, b) => a + b) / strains.length, 1)),
+    ('Beste Sätze je Übung',
+        best.isEmpty ? _na : [for (final e in best.entries.take(8)) '${exName(e.key)} ${fmtSet(e.value)}'].join('; ')),
+  ];
+}
+
 /// Open work as of now (Ausblick of the task reports and the day report).
 List<(String, String)> _openBlock(DateTime until, double? energy) {
   final n = NotionStore.instance;
@@ -284,7 +326,10 @@ List<String> _notes(OpggDay? d, RKind k) => [
       if (!k.isTasks && d != null && d.today.sleepNeed.value == null)
         'Der Schlafbedarf ist noch nicht gelernt, daher gilt Jonas\' Ziel von 8 h.',
       'Aufwand in Notion: kurz ~20 min (1 Punkt), mittel ~1 h (2 Punkte), lang ~2 h 30 (3 Punkte).',
-      'Training wird in OPGG noch nicht erfasst.',
+      if (k.isFit)
+        'KG = Körpergewicht. Volumen zählt nur Sätze mit Gewicht. Pausen werden erst seit Paket 5 erfasst.'
+      else
+        'Training (Sätze, Volumen) steht im Fitness-Bericht.',
     ];
 
 /// The filled prompt for [k], built from what the screens already have.
@@ -294,7 +339,15 @@ List<String> _notes(OpggDay? d, RKind k) => [
   final until = DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1);
   final energy = d == null ? null : Energy.of(d).total;
   final List<(String, String)> back, fwd;
-  if (k.isTasks) {
+  if (k.isFit) {
+    back = _fitBlock(p.back);
+    fwd = [
+      ..._fitBlock(p.fwd),
+      ('Tage übrig', '${p.left}'),
+      if (d != null) ('Energie heute (0–100)', energy == null ? _na : '${energy.round()}'),
+      ('Vorlagen', FitStore.instance.templates.isEmpty ? _na : [for (final t in FitStore.instance.templates) t.name].join('; ')),
+    ];
+  } else if (k.isTasks) {
     back = _tasksBlock(p.back);
     fwd = [..._tasksBlock(p.fwd), ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
   } else if (k == RKind.day) {
@@ -437,7 +490,7 @@ class ReportStore extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (!k.isTasks && day == null) {
+    if (k.needsDay && day == null) {
       _err[k] = 'Die Daten laden noch. Gleich nochmal versuchen.';
       notifyListeners();
       return;

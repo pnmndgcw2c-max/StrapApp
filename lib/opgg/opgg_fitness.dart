@@ -1,0 +1,1497 @@
+// Fitness (Paket 5a): Einheit aus einer Vorlage, Sätze (Gewicht × Wdh.),
+// Satzpause mit Band-Vibration, Übungen-Seite mit Verlauf, Woche/Monat.
+//
+// One source per concern (AGENTS.md §3.8): the workout itself is OpenStrap's
+// live session (`AppState.startWorkout` / `stopWorkout` — heart rate, strain,
+// zones, HealthKit export, the `sessions` row) and every set goes into
+// OpenStrap's `strength_set` table (`LocalDb.replaceStrengthSets`, the same
+// path the OpenStrap workout screen uses). OPGG keeps only what OpenStrap has
+// no place for: the templates, the pause bookkeeping, the rest timer and the
+// Notion copy ("Trainings").
+//
+// A bodyweight set is stored with load null, never 0 kg (summary.dart).
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../data/db.dart';
+import '../state/app_state.dart';
+import '../state/prefs.dart';
+import '../ui2/activity/catalogue.dart' show ExerciseDef, exerciseByKey, exerciseLibrary;
+import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
+import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
+import 'opgg_charts.dart';
+import 'opgg_style.dart';
+import 'opgg_sync.dart';
+import 'opgg_toast.dart';
+
+/// OpenStrap activity key for these sessions ("Weight training").
+const kFitType = 'weight_training';
+
+// ── model ────────────────────────────────────────────────────────────────────
+
+class FitEx {
+  final String key, name;
+  final int sets, reps;
+  final double? kg; // null = Körpergewicht
+  const FitEx(this.key, this.name, {this.sets = 3, this.reps = 10, this.kg});
+  Map<String, Object?> toJson() => {'k': key, 'n': name, 's': sets, 'r': reps, 'kg': kg};
+  static FitEx fromJson(Map j) => FitEx('${j['k']}', '${j['n']}',
+      sets: (j['s'] as num?)?.toInt() ?? 3,
+      reps: (j['r'] as num?)?.toInt() ?? 10,
+      kg: (j['kg'] as num?)?.toDouble());
+}
+
+class FitTemplate {
+  final String id, name;
+  final List<FitEx> ex;
+  const FitTemplate(this.id, this.name, this.ex);
+  Map<String, Object?> toJson() => {'id': id, 'n': name, 'ex': [for (final e in ex) e.toJson()]};
+  static FitTemplate fromJson(Map j) => FitTemplate('${j['id']}', '${j['n']}',
+      [for (final e in (j['ex'] as List? ?? const [])) if (e is Map) FitEx.fromJson(e)]);
+}
+
+/// One finished strength session, read back from OpenStrap's tables.
+class FitSession {
+  final String id;
+  final DateTime start;
+  final int durMin;
+  final double? strain;
+  final int? maxHr;
+  final List<LoggedSet> sets;
+  final String? template; // OPGG meta
+  final int breakMs; // OPGG meta (0 when unknown)
+  const FitSession(this.id, this.start, this.durMin, this.strain, this.maxHr, this.sets,
+      this.template, this.breakMs);
+
+  double? get volumeKg {
+    var t = 0.0;
+    var any = false;
+    for (final s in sets) {
+      if (s.loadKg == null) continue;
+      t += s.loadKg! * s.reps;
+      any = true;
+    }
+    return any ? t : null;
+  }
+}
+
+enum WPhase { idle, running, paused }
+
+String exName(String key) =>
+    exerciseByKey(key)?.labelFor('de') ?? FitStore.instance.customNames[key] ?? key;
+
+String fmtKg(double? kg) => kg == null ? 'KG' : '${de(kg, kg % 1 == 0 ? 0 : 1)} kg';
+String fmtSet(LoggedSet s) => '${s.reps} × ${fmtKg(s.loadKg)}';
+
+String _slug(String s) =>
+    s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '_').replaceAll(RegExp(r'^_|_$'), '');
+
+/// Notion "Sätze" text, as Jonas asked: "Bankdrücken: 8 × 40 kg, 8 × 40 kg;
+/// Klimmzüge: 8 × KG, …" (Wdh. × Gewicht, KG = Körpergewicht), in log order.
+String setsText(List<LoggedSet> sets) {
+  final order = <String>[];
+  final by = <String, List<LoggedSet>>{};
+  for (final s in sets) {
+    if (!by.containsKey(s.exerciseKey)) order.add(s.exerciseKey);
+    (by[s.exerciseKey] ??= []).add(s);
+  }
+  return [for (final k in order) '${exName(k)}: ${by[k]!.map(fmtSet).join(', ')}'].join('; ');
+}
+
+// ── store ────────────────────────────────────────────────────────────────────
+
+class FitStore extends ChangeNotifier {
+  FitStore._() {
+    _load();
+  }
+  static final FitStore instance = FitStore._();
+
+  static const _kTpl = 'opgg_fit_templates', _kCur = 'opgg_fit_current', _kRun = 'opgg_fit_run';
+  static const _kRest = 'opgg_fit_rest', _kMeta = 'opgg_fit_meta', _kNames = 'opgg_fit_names';
+
+  List<FitTemplate> templates = [];
+  String? current;
+  Map<String, String> customNames = {};
+  int restSel = 90; // seconds, 0 = aus
+
+  // running workout (OPGG side; the session itself is OpenStrap's)
+  String? workoutId;
+  String? runTemplate;
+  int startMs = 0;
+  WPhase phase = WPhase.idle;
+  int breakMs = 0, pauseStart = 0, breaks = 0;
+  List<LoggedSet> sets = [];
+  int restAt = 0; // when the last set was logged (rest timer start)
+  bool _restBuzzed = false;
+  final Map<String, (double?, int)> draft = {}; // key → (kg, reps)
+
+  /// sessionId → {t: template, b: breakMs, n: breaks}
+  Map<String, Map<String, Object?>> meta = {};
+
+  /// Finished sessions of the last ~62 days (Woche/Monat, Bericht), newest first.
+  List<FitSession> recent = [];
+  bool loaded = false;
+
+  Future<void> Function()? buzz;
+  Timer? _watch;
+
+  FitTemplate? get tpl => templates.where((t) => t.id == current).firstOrNull ?? templates.firstOrNull;
+
+  void _load() {
+    try {
+      final t = jsonDecode(Prefs.getString(_kTpl, '[]'));
+      templates = [for (final x in (t as List)) if (x is Map) FitTemplate.fromJson(x)];
+    } catch (_) {}
+    current = Prefs.getString(_kCur, '').isEmpty ? null : Prefs.getString(_kCur, '');
+    restSel = Prefs.getInt(_kRest, 90);
+    try {
+      final m = jsonDecode(Prefs.getString(_kMeta, '{}')) as Map;
+      meta = {for (final e in m.entries) '${e.key}': Map<String, Object?>.from(e.value as Map)};
+    } catch (_) {}
+    try {
+      final m = jsonDecode(Prefs.getString(_kNames, '{}')) as Map;
+      customNames = {for (final e in m.entries) '${e.key}': '${e.value}'};
+    } catch (_) {}
+    try {
+      final r = jsonDecode(Prefs.getString(_kRun, ''));
+      if (r is Map && r['id'] != null) {
+        workoutId = '${r['id']}';
+        runTemplate = r['tpl'] as String?;
+        startMs = (r['start'] as num).toInt();
+        phase = WPhase.values.byName('${r['phase']}');
+        breakMs = (r['bm'] as num?)?.toInt() ?? 0;
+        pauseStart = (r['ps'] as num?)?.toInt() ?? 0;
+        breaks = (r['br'] as num?)?.toInt() ?? 0;
+        restAt = (r['ra'] as num?)?.toInt() ?? 0;
+        sets = [
+          for (final s in (r['sets'] as List? ?? const []))
+            if (s is Map)
+              LoggedSet('${s['k']}', (s['r'] as num).toInt(),
+                  loadKg: (s['kg'] as num?)?.toDouble(),
+                  at: DateTime.fromMillisecondsSinceEpoch((s['t'] as num).toInt()))
+        ];
+      }
+    } catch (_) {
+      workoutId = null;
+    }
+    _arm();
+    unawaited(reload());
+  }
+
+  void _saveTpl() {
+    Prefs.setString(_kTpl, jsonEncode([for (final t in templates) t.toJson()]));
+    Prefs.setString(_kCur, current ?? '');
+    Prefs.setString(_kNames, jsonEncode(customNames));
+  }
+
+  void _saveRun() {
+    if (workoutId == null) {
+      Prefs.setString(_kRun, '');
+      return;
+    }
+    Prefs.setString(
+        _kRun,
+        jsonEncode({
+          'id': workoutId, 'tpl': runTemplate, 'start': startMs, 'phase': phase.name,
+          'bm': breakMs, 'ps': pauseStart, 'br': breaks, 'ra': restAt,
+          'sets': [
+            for (final s in sets)
+              {'k': s.exerciseKey, 'r': s.reps, 'kg': s.loadKg, 't': s.at.millisecondsSinceEpoch}
+          ],
+        }));
+  }
+
+  // ── templates ──
+
+  void pick(String id) {
+    current = id;
+    _saveTpl();
+    notifyListeners();
+  }
+
+  void createTemplate(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    final t = FitTemplate('t${DateTime.now().millisecondsSinceEpoch}', n, const []);
+    templates = [...templates, t];
+    current = t.id;
+    _saveTpl();
+    notifyListeners();
+  }
+
+  void deleteTemplate(String id) {
+    templates = [for (final t in templates) if (t.id != id) t];
+    if (current == id) current = templates.firstOrNull?.id;
+    _saveTpl();
+    notifyListeners();
+  }
+
+  /// Adds an exercise by name: a catalogue entry when the name matches one
+  /// (German label, label or alias), else an own exercise.
+  void addExercise(String raw, {String? key}) {
+    final t = tpl;
+    final n = raw.trim();
+    if (t == null || (n.isEmpty && key == null)) return;
+    ExerciseDef? def = key == null ? null : exerciseByKey(key);
+    if (def == null && key == null) {
+      final q = n.toLowerCase();
+      for (final e in exerciseLibrary) {
+        if (e.labelFor('de').toLowerCase() == q ||
+            e.label.toLowerCase() == q ||
+            e.aliases.any((a) => a.toLowerCase() == q)) {
+          def = e;
+          break;
+        }
+      }
+    }
+    final k = key ?? def?.key ?? 'opgg_${_slug(n)}';
+    if (t.ex.any((e) => e.key == k)) return;
+    if (def == null && exerciseByKey(k) == null) customNames[k] = n;
+    final last = lastOf(k);
+    final ex = FitEx(k, def?.labelFor('de') ?? customNames[k] ?? n,
+        reps: last?.reps ?? 10, kg: last?.loadKg ?? (def == null || def.bodyweight ? null : 20));
+    templates = [
+      for (final x in templates) x.id == t.id ? FitTemplate(x.id, x.name, [...x.ex, ex]) : x
+    ];
+    _saveTpl();
+    notifyListeners();
+  }
+
+  void removeExercise(String key) {
+    final t = tpl;
+    if (t == null) return;
+    templates = [
+      for (final x in templates)
+        x.id == t.id ? FitTemplate(x.id, x.name, [for (final e in x.ex) if (e.key != key) e]) : x
+    ];
+    _saveTpl();
+    notifyListeners();
+  }
+
+  // ── history (read from OpenStrap's tables) ──
+
+  /// Sets of the newest finished session per exercise ("zuletzt").
+  final Map<String, List<LoggedSet>> _lastByEx = {};
+  List<LoggedSet> lastSets(String key) => _lastByEx[key] ?? const [];
+  LoggedSet? lastOf(String key) => lastSets(key).lastOrNull;
+
+  Future<void> reload() async {
+    try {
+      final now = DateTime.now();
+      final from = DateTime(now.year, now.month - 2, 1).millisecondsSinceEpoch ~/ 1000;
+      final rows = await LocalDb.sessionsInRange(from, now.millisecondsSinceEpoch ~/ 1000);
+      final db = await LocalDb.instance;
+      final setRows = await db.rawQuery(
+          'SELECT * FROM strength_set WHERE at_ts >= ? ORDER BY session_id, seq', [from]);
+      final bySession = <String, List<LoggedSet>>{};
+      for (final r in setRows) {
+        final reps = (r['reps'] as num?)?.toInt();
+        if (reps == null) continue;
+        (bySession['${r['session_id']}'] ??= []).add(LoggedSet('${r['exercise_key']}', reps,
+            loadKg: (r['load_kg'] as num?)?.toDouble(),
+            at: DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000)));
+      }
+      final out = <FitSession>[];
+      for (final r in rows) {
+        final id = '${r['id']}';
+        if (id == workoutId) continue; // still running
+        if (r['status'] != null && r['status'] != 'done') continue;
+        final s = bySession[id] ?? const <LoggedSet>[];
+        final strength = '${r['type']}'.toLowerCase().replaceAll(' ', '_') == kFitType;
+        if (!strength && s.isEmpty) continue;
+        final m = meta[id];
+        out.add(FitSession(
+          id,
+          DateTime.fromMillisecondsSinceEpoch(((r['start_ts'] as num?)?.toInt() ?? 0) * 1000),
+          (r['duration_min'] as num?)?.toInt() ?? 0,
+          (r['strain'] as num?)?.toDouble(),
+          (r['max_hr'] as num?)?.toInt(),
+          s,
+          m?['t'] as String?,
+          (m?['b'] as num?)?.toInt() ?? 0,
+        ));
+      }
+      recent = out;
+      // "zuletzt" per exercise: newest finished session that has it, over all
+      // history (an exercise may be older than two months).
+      final cand = await LocalDb.strengthHistoryCandidates();
+      final newestSession = <String, String>{};
+      for (final r in cand.previous) {
+        final k = '${r['exercise_key']}';
+        newestSession.putIfAbsent(k, () => '${r['session_id']}');
+      }
+      _lastByEx.clear();
+      for (final e in newestSession.entries) {
+        if (e.value == workoutId) continue;
+        final rs = await LocalDb.strengthSets(e.value);
+        _lastByEx[e.key] = [
+          for (final r in rs)
+            if ('${r['exercise_key']}' == e.key && r['reps'] != null)
+              LoggedSet(e.key, (r['reps'] as num).toInt(),
+                  loadKg: (r['load_kg'] as num?)?.toDouble(),
+                  at: DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000))
+        ];
+      }
+    } catch (_) {/* keeps what it had */}
+    loaded = true;
+    notifyListeners();
+  }
+
+  /// Every finished session of [key], oldest first: (day, sets).
+  Future<List<(DateTime, List<LoggedSet>)>> historyOf(String key) async {
+    final rows = await LocalDb.recentSetsFor(key, limit: 400);
+    final by = <String, List<LoggedSet>>{};
+    final when = <String, DateTime>{};
+    for (final r in rows) {
+      final sid = '${r['session_id']}';
+      if (sid == workoutId || r['reps'] == null) continue;
+      final at = DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000);
+      (by[sid] ??= []).add(LoggedSet(key, (r['reps'] as num).toInt(),
+          loadKg: (r['load_kg'] as num?)?.toDouble(), at: at));
+      final w = when[sid];
+      if (w == null || at.isBefore(w)) when[sid] = at;
+    }
+    final out = [for (final sid in by.keys) (when[sid]!, by[sid]!.reversed.toList())];
+    out.sort((a, b) => a.$1.compareTo(b.$1));
+    return out;
+  }
+
+  // ── running workout ──
+
+  int get now => DateTime.now().millisecondsSinceEpoch;
+  int get curBreak => phase == WPhase.paused ? now - pauseStart : 0;
+
+  /// Training time without the pauses.
+  int get activeMs => workoutId == null ? 0 : math.max(0, now - startMs - breakMs - curBreak);
+
+  bool start(AppState app) {
+    if (workoutId != null) return true;
+    if (app.activeWorkout != null) {
+      OToast.instance.show('In OpenStrap läuft schon ein Workout');
+      return false;
+    }
+    app.startWorkout(type: kFitType);
+    final id = app.activeWorkout?.workoutId;
+    if (id == null) {
+      OToast.instance.show('Training konnte nicht starten');
+      return false;
+    }
+    workoutId = id;
+    runTemplate = tpl?.name;
+    startMs = now;
+    phase = WPhase.running;
+    breakMs = breaks = pauseStart = restAt = 0;
+    sets = [];
+    _restBuzzed = false;
+    _saveRun();
+    _arm();
+    notifyListeners();
+    return true;
+  }
+
+  void primary(AppState app) {
+    switch (phase) {
+      case WPhase.idle:
+        start(app);
+      case WPhase.running:
+        phase = WPhase.paused;
+        pauseStart = now;
+        breaks++;
+      case WPhase.paused:
+        breakMs += now - pauseStart;
+        pauseStart = 0;
+        phase = WPhase.running;
+    }
+    _saveRun();
+    _arm();
+    notifyListeners();
+  }
+
+  void logSet(AppState app, String key, double? kg, int reps) {
+    if (workoutId == null && !start(app)) return;
+    if (phase == WPhase.paused) primary(app);
+    sets = [...sets, LoggedSet(key, reps, loadKg: kg, at: DateTime.now())];
+    restAt = now;
+    _restBuzzed = false;
+    _saveRun();
+    _bank();
+    _arm();
+    notifyListeners();
+  }
+
+  void deleteSet(int index) {
+    if (index < 0 || index >= sets.length) return;
+    sets = [...sets]..removeAt(index);
+    _saveRun();
+    _bank();
+    notifyListeners();
+  }
+
+  /// Every set goes to OpenStrap's table at once: a typed set is the one thing
+  /// no sensor can reproduce (same reasoning as workout_screen `_bankSets`).
+  void _bank() {
+    final id = workoutId;
+    if (id == null) return;
+    unawaited(LocalDb.replaceStrengthSets(id, strengthSetsToRows(sets)).catchError((_) {}));
+  }
+
+  void setRest(int sec) {
+    restSel = sec;
+    Prefs.setInt(_kRest, sec);
+    _arm();
+    notifyListeners();
+  }
+
+  /// ms left in the rest between sets, null when no rest is counting.
+  int? get restLeft {
+    if (restSel == 0 || restAt == 0 || phase != WPhase.running) return null;
+    final left = restSel * 1000 - (now - restAt);
+    return left < -60000 ? null : left;
+  }
+
+  void _arm() {
+    _watch?.cancel();
+    _watch = null;
+    if (phase != WPhase.running || restSel == 0) return;
+    _watch = Timer.periodic(const Duration(seconds: 2), (_) => _check());
+  }
+
+  void _check() {
+    final l = restLeft;
+    if (l != null && l <= 0 && !_restBuzzed) {
+      _restBuzzed = true;
+      unawaited(buzz?.call());
+      HapticFeedback.heavyImpact();
+      notifyListeners();
+    }
+  }
+
+  /// Ends the workout: OpenStrap closes its session, the sets are written
+  /// once more, the Notion copy is queued. Returns false if nothing ran.
+  Future<bool> finish(AppState app) async {
+    final id = workoutId;
+    if (id == null) return false;
+    if (phase == WPhase.paused) {
+      breakMs += now - pauseStart;
+      phase = WPhase.running;
+    }
+    final w = app.activeWorkout;
+    final hrs = w != null && w.workoutId == id ? w.perMinuteHr() : const <double>[];
+    final avgHr = hrs.isEmpty ? null : hrs.reduce((a, b) => a + b) / hrs.length;
+    final maxHr = w != null && w.workoutId == id && w.maxHrSeen > 0 ? w.maxHrSeen : null;
+    final strain = w != null && w.workoutId == id ? w.strain : null;
+    final end = now;
+    final done = [...sets];
+    try {
+      if (w != null && w.workoutId == id) await app.stopWorkout();
+      await LocalDb.replaceStrengthSets(id, strengthSetsToRows(done));
+    } catch (_) {
+      OToast.instance.show('Speichern fehlgeschlagen – Sätze bleiben, bitte nochmal beenden');
+      return false;
+    }
+    meta[id] = {'t': runTemplate, 'b': breakMs, 'n': breaks};
+    if (meta.length > 500) meta.remove(meta.keys.first);
+    Prefs.setString(_kMeta, jsonEncode(meta));
+    var vol = 0.0;
+    for (final s in done) {
+      if (s.loadKg != null) vol += s.loadKg! * s.reps;
+    }
+    NotionStore.instance.queueTraining(
+      id: id,
+      template: runTemplate,
+      start: DateTime.fromMillisecondsSinceEpoch(startMs),
+      end: DateTime.fromMillisecondsSinceEpoch(end),
+      activeMin: ((end - startMs - breakMs) / 60000).round(),
+      breakMin: (breakMs / 60000).round(),
+      volumeKg: done.any((s) => s.loadKg != null) ? vol : null,
+      setCount: done.length,
+      setsText: setsText(done),
+      avgHr: avgHr?.round(),
+      maxHr: maxHr,
+      strain: strain,
+    );
+    workoutId = null;
+    runTemplate = null;
+    phase = WPhase.idle;
+    sets = [];
+    restAt = breakMs = breaks = pauseStart = 0;
+    _saveRun();
+    _arm();
+    notifyListeners();
+    unawaited(reload());
+    return true;
+  }
+}
+
+// ── Heute ────────────────────────────────────────────────────────────────────
+
+String _clock(int ms) {
+  final t = ms ~/ 1000;
+  final h = t ~/ 3600, m = (t % 3600) ~/ 60, s = t % 60;
+  return h > 0 ? '$h:${pad2(m)}:${pad2(s)}' : '${pad2(m)}:${pad2(s)}';
+}
+
+String _mmss(int ms) {
+  final t = math.max(0, (ms / 1000).ceil());
+  return '${t ~/ 60}:${pad2(t % 60)}';
+}
+
+String _secTxt(int v) => v >= 60 ? (v % 60 == 0 ? '${v ~/ 60} min' : '${v ~/ 60}:${pad2(v % 60)} min') : '$v s';
+
+class FitnessToday extends StatefulWidget {
+  const FitnessToday({super.key});
+  @override
+  State<FitnessToday> createState() => _FitnessTodayState();
+}
+
+class _FitnessTodayState extends State<FitnessToday> {
+  final f = FitStore.instance;
+  Timer? _tick;
+  AppState? _app;
+  bool _tplMenu = false, _restMenu = false, _creating = false;
+  int? _selSet;
+  final _newTpl = TextEditingController();
+  final _newEx = TextEditingController();
+  final _exFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _app = context.read<AppState>();
+    _app!.retainLiveHrView();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && f.phase != WPhase.idle) setState(() {});
+    });
+    _exFocus.addListener(() => setState(() {}));
+    _newEx.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _app?.releaseLiveHrView();
+    _newTpl.dispose();
+    _newEx.dispose();
+    _exFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    return ListenableBuilder(
+      listenable: f,
+      builder: (context, _) {
+        final t = f.tpl;
+        final left = f.restLeft;
+        final rState = left == null ? 'idle' : left <= 0 ? 'due' : left <= 15000 ? 'soon' : 'ok';
+        final rColor = switch (rState) { 'ok' => O.green, 'soon' => O.orange, 'due' => O.red, _ => O.grey };
+        final rLabel = f.restSel == 0
+            ? 'Satzpause aus'
+            : rState == 'idle'
+                ? 'Satzpause ${_secTxt(f.restSel)}'
+                : rState == 'due'
+                    ? 'Nächster Satz'
+                    : 'Pause ${_mmss(left!)}';
+        final w = app.activeWorkout;
+        final live = f.workoutId != null && w?.workoutId == f.workoutId ? w : null;
+        final strain = live?.strain;
+        final sub = switch (f.phase) {
+          WPhase.paused => 'Pause seit ${_clock(f.curBreak)}',
+          WPhase.running => rState == 'ok' || rState == 'soon'
+              ? 'Satzpause · noch ${_mmss(left!)}'
+              : rState == 'due'
+                  ? 'Weiter mit dem nächsten Satz · Band vibriert'
+                  : strain == null
+                      ? '${f.sets.length} ${f.sets.length == 1 ? 'Satz' : 'Sätze'}'
+                      : 'Strain ${de(strain, 1)} · ${f.sets.length} ${f.sets.length == 1 ? 'Satz' : 'Sätze'}',
+          WPhase.idle => t == null
+              ? 'Leg zuerst eine Einheit an'
+              : t.ex.isEmpty
+                  ? 'Füg unten Übungen hinzu'
+                  : 'Start oder einfach den ersten Satz speichern',
+        };
+        final hr = f.phase != WPhase.idle && app.isConnected ? app.liveHr : null;
+        final hrs = live?.perMinuteHr() ?? const <double>[];
+        final avg = hrs.isEmpty ? null : hrs.reduce((a, b) => a + b) / hrs.length;
+        var done = 0, total = 0;
+        for (final e in t?.ex ?? const <FitEx>[]) {
+          total += e.sets;
+          done += f.sets.where((s) => s.exerciseKey == e.key).length;
+        }
+
+        return Stack(children: [
+          GestureDetector(
+            onTap: () => setState(() => _selSet = null),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+              children: [
+                // Einheit
+                GestureDetector(
+                  onTap: () => setState(() {
+                    _tplMenu = !_tplMenu;
+                    _creating = f.templates.isEmpty;
+                  }),
+                  child: Container(
+                    height: 52,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: tileDeco(),
+                    child: Row(children: [
+                      const Text('EINHEIT', style: O.label),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Text(t?.name ?? 'Neue Einheit erstellen',
+                              overflow: TextOverflow.ellipsis,
+                              style: O.body.copyWith(color: t == null ? O.ink3 : O.ink))),
+                      Icon(_tplMenu ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Training
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                  decoration: wellDeco(),
+                  child: Column(children: [
+                    Row(children: [
+                      Dot(switch (f.phase) {
+                        WPhase.running => O.green,
+                        WPhase.paused => O.orange,
+                        WPhase.idle => O.grey,
+                      }),
+                      const SizedBox(width: 7),
+                      Text(
+                          switch (f.phase) {
+                            WPhase.running => 'Training',
+                            WPhase.paused => 'Pause',
+                            WPhase.idle => 'Bereit',
+                          },
+                          style: O.body),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () => setState(() => _restMenu = !_restMenu),
+                        child: Container(
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(color: O.pill, borderRadius: BorderRadius.circular(999)),
+                          child: Row(children: [
+                            Dot(rColor, size: 6, blink: rState == 'ok' || rState == 'due'),
+                            const SizedBox(width: 6),
+                            Text(rLabel,
+                                style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+                            const SizedBox(width: 4),
+                            Icon(_restMenu ? Icons.expand_less : Icons.expand_more, size: 14, color: O.ink3),
+                          ]),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 18),
+                    Text(_clock(f.activeMs),
+                        style: TextStyle(
+                            fontSize: 64,
+                            fontWeight: FontWeight.w200,
+                            height: 1,
+                            fontFeatures: O.tabular,
+                            color: switch (f.phase) {
+                              WPhase.running => O.ink,
+                              WPhase.paused => const Color(0xFF6E6E73),
+                              WPhase.idle => const Color(0xFF46464B),
+                            })),
+                    const SizedBox(height: 8),
+                    Text(sub, style: O.small, textAlign: TextAlign.center),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                      child: _Mini('Pausen', _clock(f.breakMs + f.curBreak),
+                          '${f.breaks} ${f.breaks == 1 ? 'Pause' : 'Pausen'}')),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _Mini(
+                          'Puls',
+                          hr == null ? '—' : '$hr bpm',
+                          f.phase == WPhase.idle
+                              ? 'während des Trainings'
+                              : avg == null
+                                  ? 'Ø —'
+                                  : 'Ø ${avg.round()}${live!.maxHrSeen > 0 ? ' · max ${live.maxHrSeen}' : ''}',
+                          dot: hr == null ? O.grey : O.green)),
+                ]),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    flex: 3,
+                    child: OButton(
+                      switch (f.phase) {
+                        WPhase.idle => 'Start',
+                        WPhase.running => 'Pause',
+                        WPhase.paused => 'Weiter',
+                      },
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        f.primary(app);
+                      },
+                      height: 54,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: OButton('Beenden',
+                        primary: false,
+                        height: 54,
+                        onTap: f.phase == WPhase.idle ? null : () => _finish(app)),
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                SectionHead('Übungen', hint: t == null || t.ex.isEmpty ? null : '$done/$total'),
+                const SizedBox(height: 10),
+                if (t != null)
+                  Container(
+                    decoration: tileDeco(),
+                    child: Column(children: [
+                      for (var i = 0; i < t.ex.length; i++) ...[
+                        if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                        _exercise(app, t.ex[i]),
+                      ],
+                      if (t.ex.isNotEmpty) const Divider(height: 1, thickness: 1, color: O.line),
+                      _addField(),
+                      if (_exFocus.hasFocus || _newEx.text.isNotEmpty) _suggestions(t),
+                    ]),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: tileDeco(),
+                    child: const Text(
+                        'Noch keine Einheit. Tipp oben auf „Neue Einheit erstellen“, z. B. „Brust · Bizeps“.',
+                        style: O.small),
+                  ),
+              ],
+            ),
+          ),
+          if (_tplMenu) ..._tplOverlay(t),
+          if (_restMenu) ..._restOverlay(),
+        ]);
+      },
+    );
+  }
+
+  Widget _exercise(AppState app, FitEx e) {
+    final done = [
+      for (var i = 0; i < f.sets.length; i++)
+        if (f.sets[i].exerciseKey == e.key) (i, f.sets[i])
+    ];
+    final last = f.lastSets(e.key);
+    final top = last.isEmpty
+        ? null
+        : last.reduce((a, b) => (b.loadKg ?? -1) > (a.loadKg ?? -1) ||
+                ((b.loadKg ?? -1) == (a.loadKg ?? -1) && b.reps > a.reps)
+            ? b
+            : a);
+    final d = f.draft[e.key];
+    final cur = done.isNotEmpty ? done.last.$2 : null;
+    final kg = d != null ? d.$1 : (cur?.loadKg ?? top?.loadKg ?? e.kg);
+    final reps = d?.$2 ?? cur?.reps ?? top?.reps ?? e.reps;
+    final step = exerciseByKey(e.key)?.step ?? 2.5;
+    // Bodyweight is "KG" (load null); stepping down from the first step reaches it.
+    double? down(double? v) => v == null ? null : (v - step <= 0 ? null : v - step);
+    double up(double? v) => v == null ? step : v + step;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        GestureDetector(
+          onLongPress: () => _removeEx(e),
+          child: Row(children: [
+            Expanded(child: Text(e.name, style: O.body.copyWith(fontWeight: FontWeight.w600))),
+            Text('${done.length}/${e.sets} · ${top == null ? 'neu' : 'zuletzt ${fmtKg(top.loadKg)} × ${top.reps}'}',
+                style: O.small),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          _Stepper(fmtKg(kg),
+              onDec: kg == null ? null : () => setState(() => f.draft[e.key] = (down(kg), reps)),
+              onInc: () => setState(() => f.draft[e.key] = (up(kg), reps)),
+              label: 'Gewicht'),
+          const SizedBox(width: 8),
+          _Stepper('×$reps',
+              onDec: reps <= 1 ? null : () => setState(() => f.draft[e.key] = (kg, reps - 1)),
+              onInc: () => setState(() => f.draft[e.key] = (kg, reps + 1)),
+              label: 'Wiederholungen'),
+          const SizedBox(width: 8),
+          Expanded(
+              child: OButton('Satz', height: 44, onTap: () {
+            HapticFeedback.mediumImpact();
+            f.logSet(app, e.key, kg, reps);
+            setState(() => f.draft.remove(e.key));
+          })),
+        ]),
+        if (done.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (var j = 0; j < done.length; j++)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(
+                  onTap: () => setState(() => _selSet = _selSet == done[j].$1 ? null : done[j].$1),
+                  child: Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: _selSet == done[j].$1 ? O.ink : O.pill,
+                        borderRadius: BorderRadius.circular(999)),
+                    child: Text('${j + 1} · ${fmtKg(done[j].$2.loadKg)} × ${done[j].$2.reps}',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontFeatures: O.tabular,
+                            color: _selSet == done[j].$1 ? O.bg : O.ink2)),
+                  ),
+                ),
+                if (_selSet == done[j].$1) ...[
+                  const SizedBox(width: 4),
+                  Semantics(
+                    button: true,
+                    label: 'Satz löschen',
+                    child: GestureDetector(
+                      onTap: () {
+                        f.deleteSet(done[j].$1);
+                        setState(() => _selSet = null);
+                      },
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: const BoxDecoration(color: Color(0xFF4A2C2C), shape: BoxShape.circle),
+                        child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFFF7B72)),
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  Widget _addField() => Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _newEx,
+              focusNode: _exFocus,
+              maxLength: 30,
+              style: const TextStyle(color: O.ink, fontSize: 14),
+              cursorColor: O.ink,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (v) => _add(v),
+              decoration: InputDecoration(
+                counterText: '',
+                isDense: true,
+                hintText: 'Übung hinzufügen',
+                hintStyle: const TextStyle(color: O.ink3, fontSize: 14),
+                filled: true,
+                fillColor: O.well,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(width: 44, child: OButton('+', primary: false, height: 44, onTap: () => _add(_newEx.text))),
+        ]),
+      );
+
+  void _add(String v, {String? key}) {
+    f.addExercise(v, key: key);
+    _newEx.clear();
+    _exFocus.unfocus();
+  }
+
+  Widget _suggestions(FitTemplate t) {
+    final q = _newEx.text.trim().toLowerCase();
+    final inT = {for (final e in t.ex) e.key};
+    // Exercises used before first, then the catalogue (German names).
+    final used = <String>{
+      for (final x in f.templates) for (final e in x.ex) e.key,
+      for (final s in f.recent) for (final x in s.sets) x.exerciseKey,
+    };
+    final out = <(String, String)>[];
+    for (final k in used) {
+      if (inT.contains(k)) continue;
+      final n = exName(k);
+      if (q.isEmpty || n.toLowerCase().contains(q)) out.add((k, n));
+    }
+    if (q.isNotEmpty) {
+      for (final e in exerciseLibrary) {
+        if (out.length >= 8) break;
+        if (inT.contains(e.key) || used.contains(e.key)) continue;
+        if (e.matches(q, 'de')) out.add((e.key, e.labelFor('de')));
+      }
+    }
+    if (out.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(q.isEmpty ? 'ZULETZT BENUTZT' : 'VORSCHLÄGE', style: O.label),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final s in out.take(8))
+            GestureDetector(
+              onTap: () => _add(s.$2, key: s.$1),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                decoration: BoxDecoration(color: O.pill, borderRadius: BorderRadius.circular(999)),
+                child: Text('+ ${s.$2}${f.lastOf(s.$1) == null ? '' : ' · ${fmtSet(f.lastOf(s.$1)!)}'}',
+                    style: const TextStyle(fontSize: 12, color: O.ink2)),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _removeEx(FitEx e) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: O.tile,
+        title: Text('„${e.name}“ entfernen?', style: const TextStyle(fontSize: 16, color: O.ink)),
+        content: const Text('Nur aus dieser Einheit. Gespeicherte Sätze bleiben.',
+            style: TextStyle(color: O.ink2)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(d).pop(false),
+              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
+          TextButton(
+              onPressed: () => Navigator.of(d).pop(true),
+              child: const Text('Entfernen', style: TextStyle(color: O.red))),
+        ],
+      ),
+    );
+    if (ok == true) f.removeExercise(e.key);
+  }
+
+  Future<void> _finish(AppState app) async {
+    HapticFeedback.mediumImpact();
+    if (f.sets.isEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          backgroundColor: O.tile,
+          title: const Text('Ohne Sätze beenden?', style: TextStyle(fontSize: 16, color: O.ink)),
+          content: const Text('Das Training wird mit Zeit und Puls gespeichert.',
+              style: TextStyle(color: O.ink2)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(d).pop(false),
+                child: const Text('Weitertrainieren', style: TextStyle(color: O.ink3))),
+            TextButton(
+                onPressed: () => Navigator.of(d).pop(true),
+                child: const Text('Beenden', style: TextStyle(color: O.ink))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final n = f.sets.length;
+    if (await f.finish(app)) {
+      OToast.instance.show(
+          'Training gespeichert · $n ${n == 1 ? 'Satz' : 'Sätze'}${NotionStore.instance.configured ? ' · an Notion' : ''}');
+    }
+  }
+
+  List<Widget> _tplOverlay(FitTemplate? t) => [
+        Positioned.fill(
+            child: GestureDetector(
+                onTap: () => setState(() => _tplMenu = false), child: Container(color: Colors.transparent))),
+        Positioned(
+          top: 70,
+          left: 16,
+          right: 16,
+          child: Material(
+            color: O.pill,
+            elevation: 12,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final x in f.templates)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      f.pick(x.id);
+                      setState(() => _tplMenu = false);
+                    },
+                    onLongPress: f.workoutId != null ? null : () => _deleteTpl(x),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(x.name, style: O.body),
+                            Text('${x.ex.length} ${x.ex.length == 1 ? 'Übung' : 'Übungen'}', style: O.small),
+                          ]),
+                        ),
+                        if (x.id == t?.id) const Icon(Icons.check, size: 16, color: O.ink),
+                      ]),
+                    ),
+                  ),
+                if (f.templates.isNotEmpty) const Divider(height: 8, color: O.line),
+                if (!_creating)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _creating = true),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                      child: Row(children: [
+                        Icon(Icons.add, size: 16, color: O.ink),
+                        SizedBox(width: 8),
+                        Text('Neue Einheit erstellen', style: O.body),
+                      ]),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newTpl,
+                          autofocus: true,
+                          maxLength: 30,
+                          style: const TextStyle(color: O.ink, fontSize: 14),
+                          cursorColor: O.ink,
+                          onSubmitted: (_) => _createTpl(),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            isDense: true,
+                            hintText: 'z. B. Beine',
+                            hintStyle: const TextStyle(color: O.ink3),
+                            filled: true,
+                            fillColor: O.well,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(width: 100, child: OButton('Erstellen', height: 42, onTap: _createTpl)),
+                    ]),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ];
+
+  void _createTpl() {
+    f.createTemplate(_newTpl.text);
+    _newTpl.clear();
+    setState(() {
+      _creating = false;
+      _tplMenu = false;
+    });
+  }
+
+  Future<void> _deleteTpl(FitTemplate x) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: O.tile,
+        title: Text('Einheit „${x.name}“ löschen?', style: const TextStyle(fontSize: 16, color: O.ink)),
+        content: const Text('Nur die Vorlage. Gespeicherte Trainings und Sätze bleiben.',
+            style: TextStyle(color: O.ink2)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(d).pop(false),
+              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
+          TextButton(
+              onPressed: () => Navigator.of(d).pop(true),
+              child: const Text('Löschen', style: TextStyle(color: O.red))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      f.deleteTemplate(x.id);
+      if (mounted) setState(() => _tplMenu = false);
+    }
+  }
+
+  List<Widget> _restOverlay() => [
+        Positioned.fill(
+            child: GestureDetector(
+                onTap: () => setState(() => _restMenu = false), child: Container(color: Colors.transparent))),
+        Positioned(
+          top: 124,
+          right: 28,
+          width: 200,
+          child: Material(
+            color: O.pill,
+            elevation: 12,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(10, 6, 10, 4),
+                  child: Text('PAUSE ZWISCHEN SÄTZEN', style: O.label),
+                ),
+                for (final v in const [60, 90, 120, 180, 0])
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      f.setRest(v);
+                      setState(() => _restMenu = false);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      child: Row(children: [
+                        Expanded(child: Text(v == 0 ? 'Aus' : _secTxt(v), style: O.body)),
+                        if (f.restSel == v) const Icon(Icons.check, size: 16, color: O.ink),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ];
+}
+
+class _Mini extends StatelessWidget {
+  final String label, value, sub;
+  final Color? dot;
+  const _Mini(this.label, this.value, this.sub, {this.dot});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        decoration: tileDeco(),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            if (dot != null) ...[Dot(dot!, size: 6), const SizedBox(width: 6)],
+            Text(label, style: O.small),
+          ]),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(fontSize: 20, color: O.ink, fontFeatures: O.tabular)),
+          const SizedBox(height: 2),
+          Text(sub, style: O.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ]),
+      );
+}
+
+class _Stepper extends StatelessWidget {
+  final String text, label;
+  final VoidCallback? onDec, onInc;
+  const _Stepper(this.text, {required this.onDec, required this.onInc, required this.label});
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 44,
+        decoration: BoxDecoration(color: O.well, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          _b(Icons.remove, onDec, '$label weniger'),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 46),
+            child: Text(text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: O.ink, fontFeatures: O.tabular)),
+          ),
+          _b(Icons.add, onInc, '$label mehr'),
+        ]),
+      );
+
+  Widget _b(IconData i, VoidCallback? onTap, String l) => Semantics(
+        button: true,
+        label: l,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+              width: 32, height: 44, child: Icon(i, size: 14, color: onTap == null ? O.ink3 : O.ink2)),
+        ),
+      );
+}
+
+// ── Woche / Monat ────────────────────────────────────────────────────────────
+
+class FitnessPeriod extends StatelessWidget {
+  final int n;
+  const FitnessPeriod({super.key, required this.n});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: FitStore.instance,
+        builder: (context, _) {
+          final f = FitStore.instance;
+          final days = lastDays(n);
+          bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+          final per = [for (final d in days) f.recent.where((s) => same(s.start, d)).toList()];
+          final all = [for (final l in per) ...l];
+          double? sumOr(List<FitSession> l, double? Function(FitSession) v) {
+            var t = 0.0;
+            var any = false;
+            for (final s in l) {
+              final x = v(s);
+              if (x == null) continue;
+              t += x;
+              any = true;
+            }
+            return any ? t : null;
+          }
+
+          final vol = [for (final l in per) sumOr(l, (s) => s.volumeKg == null ? null : s.volumeKg! / 1000)];
+          final time = [for (final l in per) l.isEmpty ? null : sumOr(l, (s) => s.durMin / 60)];
+          final pause = [
+            for (final l in per) sumOr(l, (s) => f.meta.containsKey(s.id) ? s.breakMs / 60000 : null)
+          ];
+          final strain = [for (final l in per) sumOr(l, (s) => s.strain)];
+          final trainDays = per.where((l) => l.isNotEmpty).length;
+          final withPause = all.where((s) => f.meta.containsKey(s.id)).toList();
+          final avgPause = withPause.isEmpty
+              ? null
+              : withPause.fold<int>(0, (a, s) => a + s.breakMs) / withPause.length / 60000;
+          final hours = time.whereType<double>().fold<double>(0, (a, b) => a + b);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            children: [
+              SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+                  hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
+                  trailing: ReportPen(n == 7 ? RKind.fitWeek : RKind.fitMonth)),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                    child: SumTile('Trainings', all.isEmpty ? '--' : '${all.length}',
+                        all.isEmpty ? 'noch keine Trainings' : 'an $trainDays von ${days.length} Tagen · ${de(hours, 1)} h',
+                        height: 118)),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: SumTile('Ø Pause pro Training', avgPause == null ? '--' : '${avgPause.round()} min',
+                        avgPause == null ? 'wird ab jetzt erfasst' : '${withPause.length} Trainings mit Pausen',
+                        height: 118)),
+              ]),
+              ReportPanel(n == 7 ? RKind.fitWeek : RKind.fitMonth),
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: const TrendSpec('fit_vol', 'Volumen', 't', dec: 1),
+                  days: days,
+                  values: vol,
+                  emptyNote: 'noch keine Sätze mit Gewicht'),
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: const TrendSpec('fit_time', 'Trainingszeit', 'h', dec: 1),
+                  days: days,
+                  values: time,
+                  emptyNote: 'noch keine Trainings'),
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: const TrendSpec('fit_pause', 'Pausenzeit', 'min'),
+                  days: days,
+                  values: pause,
+                  emptyNote: 'wird ab jetzt erfasst'),
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: const TrendSpec('fit_strain', 'Strain im Training', '', dec: 1),
+                  days: days,
+                  values: strain,
+                  emptyNote: 'braucht Puls vom Band'),
+            ],
+          );
+        },
+      );
+}
+
+// ── Übungen (Fortschritt je Übung) ───────────────────────────────────────────
+
+class FitnessExercises extends StatefulWidget {
+  const FitnessExercises({super.key});
+  @override
+  State<FitnessExercises> createState() => _FitnessExercisesState();
+}
+
+class _FitnessExercisesState extends State<FitnessExercises> {
+  final _open = <String>{};
+  final _hist = <String, List<(DateTime, List<LoggedSet>)>>{};
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: FitStore.instance,
+        builder: (context, _) {
+          final f = FitStore.instance;
+          final keys = <String>{
+            for (final t in f.templates) for (final e in t.ex) e.key,
+            for (final s in f.recent) for (final x in s.sets) x.exerciseKey,
+          }.toList();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            children: [
+              SectionHead('Fortschritt je Übung', hint: keys.isEmpty ? null : '${keys.length}'),
+              const SizedBox(height: 10),
+              if (keys.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: tileDeco(),
+                  child: const Text('Noch keine Übungen. Leg im Tab „Heute“ eine Einheit an.', style: O.small),
+                )
+              else
+                Container(
+                  decoration: tileDeco(),
+                  child: Column(children: [
+                    for (var i = 0; i < keys.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                      _row(keys[i]),
+                    ],
+                  ]),
+                ),
+            ],
+          );
+        },
+      );
+
+  Future<void> _toggle(String k) async {
+    if (_open.remove(k)) {
+      setState(() {});
+      return;
+    }
+    _open.add(k);
+    setState(() {});
+    final h = await FitStore.instance.historyOf(k);
+    if (mounted) setState(() => _hist[k] = h);
+  }
+
+  Widget _row(String k) {
+    final open = _open.contains(k);
+    final h = _hist[k];
+    // Bodyweight lift: progress in reps; else the heaviest set's kg.
+    final bw = h != null && h.isNotEmpty && h.every((x) => x.$2.every((s) => s.loadKg == null));
+    double metric(List<LoggedSet> ss) => bw
+        ? ss.map((s) => s.reps.toDouble()).reduce(math.max)
+        : ss.map((s) => s.loadKg ?? 0).reduce(math.max);
+    final vals = h == null ? const <double>[] : [for (final x in h) metric(x.$2)];
+    String fm(double v) => bw ? '${v.round()} Wdh.' : '${de(v, v % 1 == 0 ? 0 : 1)} kg';
+    String sub;
+    if (h == null) {
+      sub = open ? 'lädt …' : 'antippen für den Verlauf';
+    } else if (h.isEmpty) {
+      sub = 'noch keine Daten';
+    } else {
+      final all = [for (final x in h) ...x.$2];
+      final best = all.reduce((a, b) => (b.loadKg ?? -1) > (a.loadKg ?? -1) ||
+              ((b.loadKg ?? -1) == (a.loadKg ?? -1) && b.reps > a.reps)
+          ? b
+          : a);
+      sub = bw ? 'Beste Serie ${vals.reduce(math.max).round()} Wdh.' : 'Bestes Gewicht ${fmtSet(best)}';
+    }
+    final diff = vals.length > 1 ? vals.last - vals.first : null;
+    return Column(children: [
+      InkWell(
+        onTap: () => _toggle(k),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(exName(k), style: O.body.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(sub, style: O.small),
+              ]),
+            ),
+            if (diff != null)
+              Text('${diff >= 0 ? '+' : '−'}${fm(diff.abs())}',
+                  style: TextStyle(fontSize: 12, color: diff > 0 ? const Color(0xFF8FE0A8) : O.ink3)),
+            const SizedBox(width: 6),
+            Icon(open ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
+          ]),
+        ),
+      ),
+      if (open && h != null && h.isNotEmpty) _detail(h, vals, bw, fm),
+      if (open && h != null && h.isEmpty)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Noch keine Sätze – trag beim nächsten Training welche ein.', style: O.small)),
+        ),
+    ]);
+  }
+
+  Widget _detail(List<(DateTime, List<LoggedSet>)> h, List<double> vals, bool bw, String Function(double) fm) {
+    final shown = h.length > 12 ? h.sublist(h.length - 12) : h;
+    final v = vals.length > 12 ? vals.sublist(vals.length - 12) : vals;
+    final hi = v.reduce(math.max);
+    final lo = bw ? 0.0 : math.max(0.0, v.reduce(math.min) - 5);
+    // Record = higher than everything before it (over the whole history).
+    final rec = <bool>[];
+    var best = double.negativeInfinity;
+    for (var i = 0; i < vals.length; i++) {
+      rec.add(i > 0 && vals[i] > best);
+      best = math.max(best, vals[i]);
+    }
+    final recShown = rec.length > 12 ? rec.sublist(rec.length - 12) : rec;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('${bw ? 'beste Serie in Wdh.' : 'schwerster Satz in kg'}'
+            '${h.length > 1 ? ' · seit ${h.first.$1.day}.${h.first.$1.month}.' : ''}', style: O.small),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 96,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < v.length; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Text(bw ? '${v[i].round()}' : de(v[i], v[i] % 1 == 0 ? 0 : 1),
+                        style: const TextStyle(fontSize: 9, color: O.ink3, fontFeatures: O.tabular)),
+                    const SizedBox(height: 2),
+                    Container(
+                      height: math.max(6, (v[i] - lo) / ((hi - lo) == 0 ? 1 : hi - lo) * 70),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        color: recShown[i]
+                            ? (i == v.length - 1 ? const Color(0xFF8FE0A8) : const Color(0xFF5F9E74))
+                            : (i == v.length - 1 ? O.ink : const Color(0xFF6C6C72)),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        Row(children: [
+          for (final x in shown)
+            Expanded(
+                child: Text('${x.$1.day}.${x.$1.month}.',
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 9, color: O.ink3))),
+        ]),
+        const SizedBox(height: 10),
+        for (final x in h.reversed.take(3))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 74, child: Text(wdDm(x.$1), style: O.small)),
+              Expanded(
+                  child: Text(
+                      x.$2.map((s) => bw ? '${s.reps} Wdh.' : '${de(s.loadKg ?? 0, (s.loadKg ?? 0) % 1 == 0 ? 0 : 1)}×${s.reps}').join(' · '),
+                      style: const TextStyle(fontSize: 12, color: O.ink2))),
+            ]),
+          ),
+        if (rec.contains(true))
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Grün = neuer Rekord', style: TextStyle(fontSize: 11, color: Color(0xFF8FE0A8))),
+          ),
+      ]),
+    );
+  }
+}

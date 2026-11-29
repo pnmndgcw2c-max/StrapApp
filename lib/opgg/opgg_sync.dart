@@ -23,6 +23,7 @@ const kTasksTitle = 'Aufgaben';
 const kSessionsTitle = 'Sessions';
 const kReportsTitle = 'Berichte';
 const kLogTitle = 'Sync-Protokoll';
+const kTrainTitle = 'Trainings';
 const kStatusOpen = 'Offen', kStatusDoing = 'In Arbeit', kStatusDone = 'Erledigt';
 const kEnergies = ['niedrig', 'mittel', 'hoch'];
 const kEfforts = ['kurz', 'mittel', 'lang'];
@@ -78,6 +79,26 @@ Map<String, Object?> reportsSchema() => {
       'Zeitraum': {'date': {}},
       'Erstellt': {'date': {}},
       'Modell': {'rich_text': {}},
+    };
+
+Map<String, Object?> _num() => {
+      'number': {'format': 'number'}
+    };
+
+/// Paket 5a. "Sätze" is one text column, as Jonas decided (29.11.):
+/// "Bankdrücken: 8 × 40 kg, 8 × 40 kg; Klimmzüge: 8 × KG, …".
+Map<String, Object?> trainSchema() => {
+      'Name': {'title': {}},
+      'Vorlage': _sel(const []),
+      'Zeit': {'date': {}},
+      'Dauer (min)': _num(),
+      'Pausen (min)': _num(),
+      'Volumen (kg)': _num(),
+      'Satzanzahl': _num(),
+      'Sätze': {'rich_text': {}},
+      'Ø Puls': _num(),
+      'Max Puls': _num(),
+      'Strain': _num(),
     };
 
 Map<String, Object?> logSchema() => {
@@ -229,6 +250,7 @@ class NotionStore extends ChangeNotifier {
   static const _kDone = 'opgg_tasks_done', _kDoneCol = 'opgg_notion_donecol';
   static const _kSessPages = 'opgg_session_pages';
   static const _kReportsDs = 'opgg_notion_reports_ds', _kLogDs = 'opgg_notion_log_ds';
+  static const _kTrainDs = 'opgg_notion_train_ds';
   static const _kLogOn = 'opgg_notion_log_on', _kLogUntil = 'opgg_notion_log_until';
 
   static const _kWriteBack = 'opgg_notion_writeback', _kPlanned = 'opgg_notion_planned_day';
@@ -267,6 +289,36 @@ class NotionStore extends ChangeNotifier {
     syncSoon();
   }
 
+  /// A finished workout → one row in "Trainings" (table made on first use).
+  /// No undo window: the workout is already closed in OpenStrap.
+  void queueTraining({
+    required String id,
+    String? template,
+    required DateTime start,
+    required DateTime end,
+    required int activeMin,
+    required int breakMin,
+    double? volumeKg,
+    required int setCount,
+    required String setsText,
+    int? avgHr,
+    int? maxHr,
+    double? strain,
+  }) {
+    if (!configured) return;
+    queue = [
+      ...queue,
+      {
+        'op': 'training', 'uid': '${DateTime.now().microsecondsSinceEpoch}', 'nb': 0,
+        'id': id, 'tpl': template, 'a': start.millisecondsSinceEpoch, 'b': end.millisecondsSinceEpoch,
+        'dur': activeMin, 'pause': breakMin, 'vol': volumeKg, 'n': setCount, 'sets': setsText,
+        'avg': avgHr, 'max': maxHr, 'strain': strain,
+      }
+    ];
+    _persistQueue();
+    syncSoon();
+  }
+
   /// Copy every Protokoll entry into the Notion table "Sync-Protokoll".
   bool get logToNotion => Prefs.getBool(_kLogOn, true);
   set logToNotion(bool v) {
@@ -289,7 +341,7 @@ class NotionStore extends ChangeNotifier {
       (o) => o['op'] == 'session' && o['s'] is Map && '${(o['s'] as Map)['id']}' == sessionId);
 
   String? _token;
-  String? pageId, pageTitle, tasksDs, sessionsDs, reportsDs, logDs;
+  String? pageId, pageTitle, tasksDs, sessionsDs, reportsDs, logDs, trainDs;
   List<OTask> tasks = [];
   List<OTask> done = []; // finished in the last ~62 days (Woche/Monat + Monatsbericht)
   List<Map<String, dynamic>> queue = [];
@@ -325,6 +377,7 @@ class NotionStore extends ChangeNotifier {
     sessionsDs = _nz(Prefs.getString(_kSessDs, ''));
     reportsDs = _nz(Prefs.getString(_kReportsDs, ''));
     logDs = _nz(Prefs.getString(_kLogDs, ''));
+    trainDs = _nz(Prefs.getString(_kTrainDs, ''));
     lastOk = Prefs.getInt(_kLastOk, 0);
     tasks = _list(_kTasks, OTask.fromJson);
     done = _list(_kDone, OTask.fromJson);
@@ -527,7 +580,11 @@ class NotionStore extends ChangeNotifier {
       await api.createPage(reportsDs!, {
         'Name': NotionApi.title(r.title),
         'Art': NotionApi.select(art),
-        'Bereich': NotionApi.select(r.kind.name.startsWith('tasks') ? 'Aufgaben' : 'Überblick'),
+        'Bereich': NotionApi.select(r.kind.name.startsWith('tasks')
+            ? 'Aufgaben'
+            : r.kind.name.startsWith('fit')
+                ? 'Fitness'
+                : 'Überblick'),
         'Zeitraum': NotionApi.dayRange(r.from, r.to),
         'Erstellt': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(r.at)),
         'Modell': NotionApi.text(r.model),
@@ -580,12 +637,12 @@ class NotionStore extends ChangeNotifier {
       } catch (_) {}
     }
     _token = null;
-    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs]) {
+    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs, _kTrainDs]) {
       Prefs.setString(k, '');
     }
     Prefs.setBool(_kDoneCol, false);
     done = [];
-    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = null;
+    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = null;
     tasks = [];
     _timer?.cancel();
     addLog('Notion', true, 'Getrennt');
@@ -890,6 +947,24 @@ class NotionStore extends ChangeNotifier {
           'Fortschritt': NotionApi.number(p / 100),
           'Erledigt am': NotionApi.dateOnly(null),
         });
+      case 'training':
+        trainDs ??= await _ensureDs(api, kTrainTitle, '🏋️', trainSchema(), _kTrainDs);
+        final a = DateTime.fromMillisecondsSinceEpoch((op['a'] as num).toInt());
+        final tpl = op['tpl'] as String?;
+        await api.createPage(trainDs!, {
+          'Name': NotionApi.title('${tpl ?? 'Training'} · ${a.day}.${a.month}.'),
+          if (tpl != null) 'Vorlage': NotionApi.select(tpl),
+          'Zeit': NotionApi.date(a, DateTime.fromMillisecondsSinceEpoch((op['b'] as num).toInt())),
+          'Dauer (min)': NotionApi.number(op['dur'] as num?),
+          'Pausen (min)': NotionApi.number(op['pause'] as num?),
+          'Volumen (kg)': NotionApi.number((op['vol'] as num?)?.round()),
+          'Satzanzahl': NotionApi.number(op['n'] as num?),
+          'Sätze': NotionApi.longText('${op['sets'] ?? ''}'),
+          'Ø Puls': NotionApi.number(op['avg'] as num?),
+          'Max Puls': NotionApi.number(op['max'] as num?),
+          'Strain': NotionApi.number(op['strain'] == null ? null : ((op['strain'] as num) * 10).round() / 10),
+        });
+        addLog('Notion', true, 'Training gespeichert: ${tpl ?? 'Training'}');
       case 'due':
         // Only if Notion still has no date (Jonas may have set one meanwhile).
         final page = await api.getPage('${op['id']}');

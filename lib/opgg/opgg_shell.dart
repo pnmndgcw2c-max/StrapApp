@@ -12,8 +12,8 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../ui2/profile/devices.dart' show RePair;
 import '../ui2/screens/health_screen.dart' show HealthScreen;
-import '../ui2/screens/workout_screen.dart' show WorkoutScreen;
 import 'opgg_data.dart';
+import 'opgg_fitness.dart';
 import 'opgg_focus.dart';
 import 'opgg_overview.dart';
 import 'opgg_sleep.dart';
@@ -26,7 +26,7 @@ import 'opgg_toast.dart';
 enum OTab {
   overview('Überblick', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
   tasks('Aufgaben', 'aus Notion, nach Energie', Icons.check_box_outlined, true),
-  fitness('Fitness', 'Workouts – kommt in Etappe 3', Icons.fitness_center, false),
+  fitness('Fitness', 'Einheiten, Sätze, Satzpause', Icons.fitness_center, true),
   focus('Fokus', 'Sessions mit Pausen', Icons.timer_outlined, true),
   body('Körper', 'Körperwerte – kommt in Etappe 3', Icons.monitor_weight_outlined, false),
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
@@ -98,6 +98,7 @@ class _OpggShellState extends State<OpggShell> {
     super.initState();
     final app = context.read<AppState>();
     _focus.buzz = app.buzzBand;
+    FitStore.instance.buzz = app.buzzBand;
     _focus.addListener(_onFocus);
     _notion.addListener(_onFocus);
   }
@@ -212,7 +213,11 @@ class _OpggShellState extends State<OpggShell> {
     }
 
     final pages =
-        _tab.hasTrend && !_set ? const ['Heute', 'Woche', 'Monat'] : const <String>[];
+        !_tab.hasTrend || _set
+            ? const <String>[]
+            : _tab == OTab.fitness
+                ? const ['Heute', 'Woche', 'Monat', 'Übungen']
+                : const ['Heute', 'Woche', 'Monat'];
     final todos = _todos(app);
     final top = MediaQuery.of(context).padding.top + 48 + (pages.isEmpty ? 0 : 44);
 
@@ -329,7 +334,9 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.sleep:
       case OTab.focus:
       case OTab.tasks:
+      case OTab.fitness:
         final Widget today = switch (_tab) {
+          OTab.fitness => const FitnessToday(),
           OTab.tasks => TasksPage(
               energy: Energy.of(d).total,
               onStart: _startTask,
@@ -351,18 +358,11 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.overview => OverviewPeriod(day: d, n: n),
                 OTab.sleep => SleepPeriod(day: d, n: n),
                 OTab.tasks => TasksPeriod(n: n),
+                OTab.fitness => FitnessPeriod(n: n),
                 _ => FocusPeriod(n: n),
               },
+            if (_tab == OTab.fitness) const FitnessExercises(),
           ],
-        );
-      case OTab.fitness:
-        return _Placeholder(
-          icon: OTab.fitness.icon,
-          title: 'Fitness kommt in Etappe 3',
-          text: 'Bis dahin kannst du Workouts in der bisherigen Ansicht starten.',
-          action: 'Bisherige Ansicht öffnen',
-          onAction: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const Scaffold(body: SafeArea(child: WorkoutScreen())))),
         );
       case OTab.body:
         return _Placeholder(

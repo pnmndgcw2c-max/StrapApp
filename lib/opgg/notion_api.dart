@@ -229,6 +229,16 @@ class NotionApi {
           }
         ]
       };
+  /// Text over Notion's 2000-character limit per piece, split into pieces.
+  static Map<String, Object?> longText(String t) => {
+        'rich_text': [
+          for (var i = 0; i < t.length && i < 1900 * 50; i += 1900)
+            {
+              'type': 'text',
+              'text': {'content': t.substring(i, i + 1900 > t.length ? t.length : i + 1900)}
+            }
+        ]
+      };
   static Map<String, Object?> dayRange(DateTime a, DateTime b) => {
         'date': {
           'start': '${a.year}-${_p(a.month)}-${_p(a.day)}',

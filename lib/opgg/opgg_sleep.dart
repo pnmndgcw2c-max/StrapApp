@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../state/alarm_schedule.dart' show AlarmScheduleEntry;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/profile/alarm.dart' show AlarmArmState, alarmArmOf;
@@ -15,6 +16,7 @@ import 'opgg_charts.dart';
 import 'opgg_data.dart';
 import 'opgg_overview.dart' show Energy;
 import 'opgg_style.dart';
+import 'opgg_sync.dart' show NotionStore;
 
 class SleepToday extends StatelessWidget {
   final OpggDay day;
@@ -278,9 +280,9 @@ class _AlarmState extends State<_Alarm> {
                 : switch (state) {
                     AlarmArmState.confirmed => (
                         O.green,
-                        savedWin > 0
+                        armedWin(sched, armedAt, savedWin) > 0
                             ? 'Weckt in leichtem Schlaf ab '
-                                '${hhmm(armedAt.subtract(Duration(minutes: savedWin)))} · spätestens ${_when(armedAt)}'
+                                '${hhmm(armedAt.subtract(Duration(minutes: armedWin(sched, armedAt, savedWin))))} · spätestens ${_when(armedAt)}'
                             : 'Band vibriert ${_when(armedAt)}'
                       ),
                     AlarmArmState.pending => (O.orange, 'Wird ans Band gesendet …'),
@@ -494,6 +496,11 @@ class _AlarmState extends State<_Alarm> {
               weekday: i, enabled: want, smartWindowMinutes: want ? win : null);
         }
       }
+      // F8: what was saved, so a missed smart wake can be checked later.
+      final dayNames = [for (var i = 0; i < 7; i++) if (days.contains(i)) kWd[i]].join(', ');
+      NotionStore.instance.addLog('Band', true,
+          'Wecker gespeichert: $dayNames ${pad2(h)}:${pad2(m)} · ${win > 0 ? 'Smart, bis $win min früher' : 'fest'}'
+          '${onBand ? '' : ' (noch nicht am Band)'}');
       if (!mounted) return;
       setState(() {
         _h = null;
@@ -887,3 +894,8 @@ class SleepPeriod extends StatelessWidget {
     );
   }
 }
+
+/// Smart window of the weekday the armed alarm falls on (the band's alarm is
+/// the window end). [fallback] when that weekday has no entry.
+int armedWin(List<AlarmScheduleEntry> sched, DateTime armedAt, int fallback) =>
+    sched.where((e) => e.weekday == armedAt.weekday - 1).firstOrNull?.smartWindowMinutes ?? fallback;

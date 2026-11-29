@@ -53,7 +53,12 @@ class NotionApi {
     } catch (e) {
       throw NotionError(0, 'network', '$e');
     }
-    final text = await res.stream.bytesToString();
+    String text;
+    try {
+      text = await res.stream.bytesToString().timeout(const Duration(seconds: 20));
+    } catch (e) {
+      throw NotionError(0, 'network', '$e');
+    }
     Map<String, dynamic> j;
     try {
       j = (jsonDecode(text) as Map).cast<String, dynamic>();

@@ -3,10 +3,11 @@
 // straight to the keychain — the KI key through OpenStrap's CoachConfig, the
 // one key store for every LLM call in the app.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -30,6 +31,16 @@ import 'opgg_toast.dart';
 const kOpggBuild = String.fromEnvironment('OPGG_BUILD');
 const kOpggSha = String.fromEnvironment('OPGG_SHA');
 const _kRepo = 'pnmndgcw2c-max/StrapApp';
+
+/// Last 200 lines of the app log. Top-level so `compute` sends nothing but
+/// the path to the worker isolate (a closure inside the State captured it and
+/// could not be sent — F13).
+List<String> _tailLog(String path) {
+  final f = File(path);
+  if (!f.existsSync()) return const [];
+  final all = f.readAsLinesSync();
+  return all.length > 200 ? all.sublist(all.length - 200) : all;
+}
 
 Color syncColor(SyncState s) => switch (s) {
       SyncState.off => O.grey,
@@ -83,6 +94,7 @@ class _OpggSettingsState extends State<OpggSettings> {
   String? _appCheck, _osCheck;
   bool _checking = false;
   List<String>? _logLines;
+  bool _bandSync = false;
 
   @override
   void initState() {
@@ -129,8 +141,13 @@ class _OpggSettingsState extends State<OpggSettings> {
                   sub: synced == null || synced <= 0
                       ? 'noch keine Daten'
                       : 'Daten bis ${hhmm(DateTime.fromMillisecondsSinceEpoch(synced * 1000))}',
-                  act: (app.syncingNow ? 'Läuft …' : 'Jetzt', app.syncingNow || !app.isPaired ? null : () => app.syncNow())),
-              _row('Band neu koppeln', act: ('Koppeln', () => _push(const RePair()))),
+                  act: (
+                    _bandSync || app.syncingNow ? 'Läuft …' : 'Jetzt',
+                    _bandSync || !app.isPaired ? null : () => _syncBand(app)
+                  )),
+              _row(app.isPaired ? 'Band neu koppeln' : 'Band koppeln',
+                  sub: app.isPaired ? 'trennt das Band und koppelt es neu' : null,
+                  act: ('Koppeln', () => _pair(app))),
             ]),
             const SizedBox(height: 22),
             // ── Notion ──
@@ -271,7 +288,12 @@ class _OpggSettingsState extends State<OpggSettings> {
                         _busy = true;
                         _err = null;
                       });
-                      final e = await n.connect(_key.text);
+                      String? e;
+                      try {
+                        e = await n.connect(_key.text);
+                      } catch (_) {
+                        e = 'Verbinden fehlgeschlagen. Bitte nochmal versuchen.';
+                      }
                       if (!mounted) return;
                       setState(() {
                         _busy = false;
@@ -285,6 +307,12 @@ class _OpggSettingsState extends State<OpggSettings> {
   Widget _connected(NotionStore n, SyncState s) => _card([
         _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'OPGG'}“', syncLabel(s, n)),
         _row('Aufgaben', sub: 'Felder: Energie, Aufwand, Fällig', value: '${n.tasks.length} offen'),
+        _row('Termine zurückschreiben',
+            sub: !n.writeBack
+                ? 'Datum je nach Energie in Notion setzen'
+                : 'legt morgens bis zu 3 passende Aufgaben ohne Datum auf heute'
+                    '${n.plannedDay.isEmpty ? ' · wartet auf die erste Energie-Zahl' : ''}',
+            toggle: (n.writeBack, (v) => n.writeBack = v)),
         _row('Berichte', sub: n.reportsDs == null ? 'Tabelle entsteht beim ersten Speichern' : 'Tabelle „$kReportsTitle“'),
         _row('Automatisch synchronisieren', sub: 'solange die App offen ist und beim Öffnen', value: 'alle 15 min'),
         _row('Warteschlange', sub: 'Einträge, die noch nicht in Notion sind', value: '${n.queue.length} Einträge'),
@@ -534,6 +562,60 @@ class _OpggSettingsState extends State<OpggSettings> {
     if (mounted) setState(() => _checking = false);
   }
 
+  // ── Band ──
+
+  /// "Jetzt": the sync already ran before, it just had no visible answer (F14).
+  Future<void> _syncBand(AppState app) async {
+    setState(() => _bandSync = true);
+    final before = app.lastSynced?.tsEpoch;
+    try {
+      await app.syncNow().timeout(const Duration(minutes: 3));
+      final after = app.lastSynced?.tsEpoch;
+      final upTo = after == null || after <= 0
+          ? null
+          : hhmm(DateTime.fromMillisecondsSinceEpoch(after * 1000));
+      final msg = upTo == null
+          ? 'Band-Sync fertig, noch keine Daten'
+          : after != before
+              ? 'Band synchronisiert · Daten bis $upTo'
+              : 'Band ist aktuell · Daten bis $upTo';
+      OToast.instance.show(msg);
+      NotionStore.instance.addLog('Band', true, msg);
+    } on TimeoutException {
+      OToast.instance.show('Band antwortet nicht – Sync läuft im Hintergrund weiter');
+      NotionStore.instance.addLog('Band', false, 'Sync nach 3 min ohne Antwort');
+    } catch (_) {
+      OToast.instance.show('Band-Sync fehlgeschlagen');
+      NotionStore.instance.addLog('Band', false, 'Sync fehlgeschlagen');
+    } finally {
+      if (mounted) setState(() => _bandSync = false);
+    }
+  }
+
+  /// OpenStrap's pairing screen closes itself while a band is paired, so the
+  /// tap looked dead (F15). Re-pairing = forget the band first, then pair.
+  Future<void> _pair(AppState app) async {
+    if (!app.isPaired) {
+      _push(const RePair());
+      return;
+    }
+    final ok = await _confirm(
+        'Band neu koppeln?',
+        'Das Band wird zuerst getrennt, der Wecker auf dem Band wird dabei gelöscht. '
+            'Deine Daten bleiben erhalten. Danach das Band vom Handgelenk nehmen und '
+            'schnell antippen, bis es blau blinkt.',
+        'Trennen & koppeln');
+    if (!ok || !mounted) return;
+    try {
+      await app.unpair();
+    } catch (_) {
+      OToast.instance.show('Trennen fehlgeschlagen');
+      return;
+    }
+    NotionStore.instance.addLog('Band', true, 'Getrennt zum Neu-Koppeln');
+    if (mounted) _push(const RePair());
+  }
+
   // ── Debug ──
 
   Future<void> _toggleLog() async {
@@ -541,16 +623,14 @@ class _OpggSettingsState extends State<OpggSettings> {
       setState(() => _logLines = null);
       return;
     }
-    final path = await FileLog.path();
-    // Reading and splitting up to 2 MB stays off the UI isolate.
-    final lines = path == null
-        ? <String>[]
-        : await Isolate.run(() {
-            final f = File(path);
-            if (!f.existsSync()) return <String>[];
-            final all = f.readAsLinesSync();
-            return all.length > 200 ? all.sublist(all.length - 200) : all;
-          });
+    List<String> lines;
+    try {
+      final path = await FileLog.path();
+      // Reading and splitting up to 2 MB stays off the UI isolate.
+      lines = path == null ? const [] : await compute(_tailLog, path);
+    } catch (_) {
+      lines = const ['Log konnte nicht gelesen werden. „Log teilen“ geht trotzdem.'];
+    }
     if (mounted) setState(() => _logLines = lines);
   }
 

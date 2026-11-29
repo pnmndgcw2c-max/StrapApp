@@ -14,6 +14,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../state/prefs.dart';
 import 'notion_api.dart';
 import 'opgg_ai.dart' show Report;
+import 'opgg_tasks.dart' show suggest;
 import 'opgg_focus.dart' show FocusSession;
 
 // ── schema (created by OPGG on the shared "OPGG" page) ─────────────────────
@@ -109,7 +110,7 @@ class OTask {
     this.doneAt,
   });
 
-  OTask copyWith({String? status, int? progress, int? focusMin, DateTime? doneAt}) => OTask(
+  OTask copyWith({String? status, int? progress, int? focusMin, DateTime? doneAt, DateTime? due}) => OTask(
         id: id,
         name: name,
         status: status ?? this.status,
@@ -117,7 +118,7 @@ class OTask {
         effort: effort,
         area: area,
         url: url,
-        due: due,
+        due: due ?? this.due,
         progress: progress ?? this.progress,
         focusMin: focusMin ?? this.focusMin,
         doneAt: doneAt ?? this.doneAt,
@@ -220,7 +221,6 @@ class NotionStore extends ChangeNotifier {
   /// default accessibility cannot be read. That read used to look like "no
   /// key" and the app showed Notion as disconnected (F10).
   static const _kc = IOSOptions(accessibility: KeychainAccessibility.first_unlock);
-  static const _kKcUpgraded = 'opgg_notion_kc_first_unlock';
   static const _kToken = 'opgg_notion_token';
   static const _kPage = 'opgg_notion_page', _kPageTitle = 'opgg_notion_page_title';
   static const _kTasksDs = 'opgg_notion_tasks_ds', _kSessDs = 'opgg_notion_sessions_ds';
@@ -230,6 +230,42 @@ class NotionStore extends ChangeNotifier {
   static const _kSessPages = 'opgg_session_pages';
   static const _kReportsDs = 'opgg_notion_reports_ds', _kLogDs = 'opgg_notion_log_ds';
   static const _kLogOn = 'opgg_notion_log_on', _kLogUntil = 'opgg_notion_log_until';
+
+  static const _kWriteBack = 'opgg_notion_writeback', _kPlanned = 'opgg_notion_planned_day';
+
+  /// "Termine zurückschreiben": once a day, up to three open tasks without a
+  /// Fällig date that fit today's energy get today as Fällig in Notion.
+  bool get writeBack => Prefs.getBool(_kWriteBack, false);
+  set writeBack(bool v) {
+    Prefs.setBool(_kWriteBack, v);
+    notifyListeners();
+  }
+
+  /// Day label of the last write-back ('' = never).
+  String get plannedDay => Prefs.getString(_kPlanned, '');
+
+  /// Called whenever the day's data is (re)loaded. Needs a real energy value
+  /// (all three sides) — without one nothing is written.
+  void planToday(double? energy) {
+    if (!writeBack || !configured || energy == null || lastOk == 0) return;
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (plannedDay == today) return;
+    Prefs.setString(_kPlanned, today);
+    final pick = [for (final t in suggest(tasks, energy)) if (t.due == null) t].take(3).toList();
+    if (pick.isEmpty) return;
+    final d = DateTime(now.year, now.month, now.day);
+    for (final t in pick) {
+      _enqueue({'op': 'due', 'id': t.id, 'd': d.millisecondsSinceEpoch});
+    }
+    final ids = {for (final t in pick) t.id};
+    tasks = [for (final t in tasks) ids.contains(t.id) ? t.copyWith(due: d) : t];
+    _saveTasks();
+    addLog('Notion', true,
+        '${pick.length} ${pick.length == 1 ? 'Aufgabe' : 'Aufgaben'} auf heute gelegt: ${pick.map((t) => t.name).join(', ')}');
+    notifyListeners();
+    syncSoon();
+  }
 
   /// Copy every Protokoll entry into the Notion table "Sync-Protokoll".
   bool get logToNotion => Prefs.getBool(_kLogOn, true);
@@ -312,20 +348,45 @@ class NotionStore extends ChangeNotifier {
 
   /// Reads the Notion key. A failed or empty read while a connection is on
   /// record is retried on the next resume instead of counting as "gone".
+  ///
+  /// F12/F10: the keychain query includes the accessibility, so an item
+  /// written before b18 (default "unlocked") is invisible to a `first_unlock`
+  /// read, and a `first_unlock` write over it fails as a duplicate. So: read
+  /// both, and move an old item over by deleting it before writing.
   Future<void> _readToken() async {
     try {
-      final v = await _secure.read(key: _kToken, iOptions: _kc);
-      if (v != null && v.isNotEmpty) {
-        _token = v;
-        // Items written before b17 keep the old accessibility until rewritten.
-        if (!Prefs.getBool(_kKcUpgraded, false)) {
-          await _secure.write(key: _kToken, value: v, iOptions: _kc);
-          Prefs.setBool(_kKcUpgraded, true);
+      var v = await _readOne(_kc);
+      if (v == null) {
+        final old = await _readOne(const IOSOptions());
+        if (old != null) {
+          v = old;
+          await _writeToken(old);
         }
       }
+      if (v != null) _token = v;
     } catch (_) {/* locked keychain: retried on resume */}
     notifyListeners();
     _start();
+  }
+
+  static Future<String?> _readOne(IOSOptions o) async {
+    try {
+      final v = await _secure.read(key: _kToken, iOptions: o);
+      return v == null || v.isEmpty ? null : v;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Replaces the stored key with [v] (`first_unlock`). Throws if the keychain
+  /// refuses the write.
+  static Future<void> _writeToken(String v) async {
+    for (final o in const [IOSOptions(), _kc]) {
+      try {
+        await _secure.delete(key: _kToken, iOptions: o);
+      } catch (_) {}
+    }
+    await _secure.write(key: _kToken, value: v, iOptions: _kc);
   }
 
   void _onResume() {
@@ -378,15 +439,25 @@ class NotionStore extends ChangeNotifier {
 
   /// Saves the key, finds the "OPGG" page and creates (or re-finds) the two
   /// databases on it. Returns null on success, else a German error.
+  /// Never throws and always comes back (each Notion call has a timeout), so
+  /// the "Verbinde …" button cannot hang (F12).
   Future<String?> connect(String token) async {
     final api = NotionApi(token.trim());
     try {
       await api.me();
     } on NotionError catch (e) {
+      addLog('Notion', false, 'Verbinden: ${e.human}');
       return e.human;
+    } catch (e) {
+      addLog('Notion', false, 'Verbinden fehlgeschlagen');
+      return 'Verbinden fehlgeschlagen. Ist das Handy online?';
     }
-    await _secure.write(key: _kToken, value: token.trim(), iOptions: _kc);
-    Prefs.setBool(_kKcUpgraded, true);
+    try {
+      await _writeToken(token.trim());
+    } catch (e) {
+      addLog('Notion', false, 'Schlüssel nicht gespeichert (Schlüsselbund)');
+      return 'Der Schlüssel ließ sich nicht im Schlüsselbund speichern.';
+    }
     _token = token.trim();
     try {
       final pages = await api.searchPages('OPGG');
@@ -417,6 +488,9 @@ class NotionStore extends ChangeNotifier {
     } on NotionError catch (e) {
       addLog('Notion', false, 'Einrichten: ${e.human}');
       return e.human;
+    } catch (e) {
+      addLog('Notion', false, 'Einrichten fehlgeschlagen');
+      return 'Einrichten fehlgeschlagen. Bitte nochmal versuchen.';
     }
   }
 
@@ -500,7 +574,11 @@ class NotionStore extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    await _secure.delete(key: _kToken, iOptions: _kc);
+    for (final o in const [IOSOptions(), _kc]) {
+      try {
+        await _secure.delete(key: _kToken, iOptions: o);
+      } catch (_) {}
+    }
     _token = null;
     for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs]) {
       Prefs.setString(k, '');
@@ -812,6 +890,14 @@ class NotionStore extends ChangeNotifier {
           'Fortschritt': NotionApi.number(p / 100),
           'Erledigt am': NotionApi.dateOnly(null),
         });
+      case 'due':
+        // Only if Notion still has no date (Jonas may have set one meanwhile).
+        final page = await api.getPage('${op['id']}');
+        if (OTask.fromNotion(page).due == null) {
+          await api.updatePage('${op['id']}', {
+            'Fällig': NotionApi.dateOnly(DateTime.fromMillisecondsSinceEpoch((op['d'] as num).toInt())),
+          });
+        }
       case 'progress':
         final p = (op['p'] as num).toInt();
         await api.updatePage('${op['id']}', {

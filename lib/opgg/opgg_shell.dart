@@ -204,7 +204,11 @@ class _OpggShellState extends State<OpggShell> {
             'Daten bis ${hhmm(DateTime.fromMillisecondsSinceEpoch(key * 1000))}');
       }
       _syncKey = key;
-      _data = loadOpggDay(app.repo);
+      _data = loadOpggDay(app.repo).then((d) {
+        // "Termine zurückschreiben" (no-op unless switched on and energy known).
+        _notion.planToday(Energy.of(d).total);
+        return d;
+      });
     }
 
     final pages =

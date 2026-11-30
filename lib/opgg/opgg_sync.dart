@@ -24,6 +24,7 @@ const kSessionsTitle = 'Sessions';
 const kReportsTitle = 'Berichte';
 const kLogTitle = 'Sync-Protokoll';
 const kTrainTitle = 'Trainings';
+const kBodyTitle = 'Körperwerte';
 const kStatusOpen = 'Offen', kStatusDoing = 'In Arbeit', kStatusDone = 'Erledigt';
 const kEnergies = ['niedrig', 'mittel', 'hoch'];
 const kEfforts = ['kurz', 'mittel', 'lang'];
@@ -99,6 +100,15 @@ Map<String, Object?> trainSchema() => {
       'Ø Puls': _num(),
       'Max Puls': _num(),
       'Strain': _num(),
+    };
+
+/// Paket 5b. One row per entry (Jonas, 30.11.), so own values need no column.
+Map<String, Object?> bodySchema() => {
+      'Name': {'title': {}},
+      'Messwert': _sel(const [('Gewicht', 'blue'), ('Körperfett', 'orange'), ('Taille', 'green')]),
+      'Wert': _num(),
+      'Einheit': {'rich_text': {}},
+      'Datum': {'date': {}},
     };
 
 Map<String, Object?> logSchema() => {
@@ -250,7 +260,7 @@ class NotionStore extends ChangeNotifier {
   static const _kDone = 'opgg_tasks_done', _kDoneCol = 'opgg_notion_donecol';
   static const _kSessPages = 'opgg_session_pages';
   static const _kReportsDs = 'opgg_notion_reports_ds', _kLogDs = 'opgg_notion_log_ds';
-  static const _kTrainDs = 'opgg_notion_train_ds';
+  static const _kTrainDs = 'opgg_notion_train_ds', _kBodyDs = 'opgg_notion_body_ds';
   static const _kLogOn = 'opgg_notion_log_on', _kLogUntil = 'opgg_notion_log_until';
 
   static const _kWriteBack = 'opgg_notion_writeback', _kPlanned = 'opgg_notion_planned_day';
@@ -287,6 +297,31 @@ class NotionStore extends ChangeNotifier {
         '${pick.length} ${pick.length == 1 ? 'Aufgabe' : 'Aufgaben'} auf heute gelegt: ${pick.map((t) => t.name).join(', ')}');
     notifyListeners();
     syncSoon();
+  }
+
+  /// A body value → one row in "Körperwerte" (held for the undo window).
+  /// The same [entryId] again (today's entry updated) updates that row.
+  /// Returns the queue id, or null without a Notion connection.
+  String? queueBody({
+    required String entryId,
+    required String metric,
+    required double value,
+    required String unit,
+    required DateTime at,
+  }) {
+    if (!configured) return null;
+    final uid = _enqueue({
+      'op': 'body', 'eid': entryId, 'm': metric, 'v': value, 'u': unit, 't': at.millisecondsSinceEpoch,
+    });
+    syncSoon();
+    return uid;
+  }
+
+  /// Takes back a still-held write (no task lists involved).
+  void dropOp(String uid) {
+    queue = [for (final o in queue) if (o['uid'] != uid) o];
+    _persistQueue();
+    notifyListeners();
   }
 
   /// A finished workout → one row in "Trainings" (table made on first use).
@@ -341,7 +376,7 @@ class NotionStore extends ChangeNotifier {
       (o) => o['op'] == 'session' && o['s'] is Map && '${(o['s'] as Map)['id']}' == sessionId);
 
   String? _token;
-  String? pageId, pageTitle, tasksDs, sessionsDs, reportsDs, logDs, trainDs;
+  String? pageId, pageTitle, tasksDs, sessionsDs, reportsDs, logDs, trainDs, bodyDs;
   List<OTask> tasks = [];
   List<OTask> done = []; // finished in the last ~62 days (Woche/Monat + Monatsbericht)
   List<Map<String, dynamic>> queue = [];
@@ -378,6 +413,7 @@ class NotionStore extends ChangeNotifier {
     reportsDs = _nz(Prefs.getString(_kReportsDs, ''));
     logDs = _nz(Prefs.getString(_kLogDs, ''));
     trainDs = _nz(Prefs.getString(_kTrainDs, ''));
+    bodyDs = _nz(Prefs.getString(_kBodyDs, ''));
     lastOk = Prefs.getInt(_kLastOk, 0);
     tasks = _list(_kTasks, OTask.fromJson);
     done = _list(_kDone, OTask.fromJson);
@@ -637,12 +673,12 @@ class NotionStore extends ChangeNotifier {
       } catch (_) {}
     }
     _token = null;
-    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs, _kTrainDs]) {
+    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs, _kTrainDs, _kBodyDs]) {
       Prefs.setString(k, '');
     }
     Prefs.setBool(_kDoneCol, false);
     done = [];
-    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = null;
+    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = bodyDs = null;
     tasks = [];
     _timer?.cancel();
     addLog('Notion', true, 'Getrennt');
@@ -947,6 +983,24 @@ class NotionStore extends ChangeNotifier {
           'Fortschritt': NotionApi.number(p / 100),
           'Erledigt am': NotionApi.dateOnly(null),
         });
+      case 'body':
+        bodyDs ??= await _ensureDs(api, kBodyTitle, '📏', bodySchema(), _kBodyDs);
+        final t = DateTime.fromMillisecondsSinceEpoch((op['t'] as num).toInt());
+        final key = 'body:${op['eid']}';
+        final props = {
+          'Name': NotionApi.title('${op['m']} · ${t.day}.${t.month}.'),
+          'Messwert': NotionApi.select('${op['m']}'),
+          'Wert': NotionApi.number(op['v'] as num?),
+          'Einheit': NotionApi.text('${op['u']}'),
+          'Datum': NotionApi.date(t),
+        };
+        final pid = _sessionPages[key];
+        if (pid != null) {
+          await api.updatePage(pid, props);
+        } else {
+          _sessionPages[key] = await api.createPage(bodyDs!, props);
+          Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+        }
       case 'training':
         trainDs ??= await _ensureDs(api, kTrainTitle, '🏋️', trainSchema(), _kTrainDs);
         final a = DateTime.fromMillisecondsSinceEpoch((op['a'] as num).toInt());

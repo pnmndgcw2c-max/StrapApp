@@ -11,8 +11,8 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../ui2/profile/devices.dart' show RePair;
-import '../ui2/screens/health_screen.dart' show HealthScreen;
 import 'opgg_data.dart';
+import 'opgg_body.dart';
 import 'opgg_fitness.dart';
 import 'opgg_focus.dart';
 import 'opgg_overview.dart';
@@ -28,7 +28,7 @@ enum OTab {
   tasks('Aufgaben', 'aus Notion, nach Energie', Icons.check_box_outlined, true),
   fitness('Fitness', 'Einheiten, Sätze, Satzpause', Icons.fitness_center, true),
   focus('Fokus', 'Sessions mit Pausen', Icons.timer_outlined, true),
-  body('Körper', 'Körperwerte – kommt in Etappe 3', Icons.monitor_weight_outlined, false),
+  body('Körper', 'Gewicht und eigene Werte', Icons.monitor_weight_outlined, true),
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
 
   const OTab(this.label, this.hint, this.icon, this.hasTrend);
@@ -335,8 +335,10 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.focus:
       case OTab.tasks:
       case OTab.fitness:
+      case OTab.body:
         final Widget today = switch (_tab) {
           OTab.fitness => const FitnessToday(),
+          OTab.body => const BodyToday(),
           OTab.tasks => TasksPage(
               energy: Energy.of(d).total,
               onStart: _startTask,
@@ -359,19 +361,11 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.sleep => SleepPeriod(day: d, n: n),
                 OTab.tasks => TasksPeriod(n: n),
                 OTab.fitness => FitnessPeriod(n: n),
+                OTab.body => BodyPeriod(n: n, day: d),
                 _ => FocusPeriod(n: n),
               },
             if (_tab == OTab.fitness) const FitnessExercises(),
           ],
-        );
-      case OTab.body:
-        return _Placeholder(
-          icon: OTab.body.icon,
-          title: 'Körper kommt in Etappe 3',
-          text: 'Die Gesundheitswerte von OpenStrap findest du bis dahin hier.',
-          action: 'Bisherige Ansicht öffnen',
-          onAction: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const Scaffold(body: SafeArea(child: HealthScreen())))),
         );
     }
   }

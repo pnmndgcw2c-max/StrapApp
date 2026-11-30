@@ -313,6 +313,10 @@ class _OpggSettingsState extends State<OpggSettings> {
                 : 'legt morgens bis zu 3 passende Aufgaben ohne Datum auf heute'
                     '${n.plannedDay.isEmpty ? ' · wartet auf die erste Energie-Zahl' : ''}',
             toggle: (n.writeBack, (v) => n.writeBack = v)),
+        _row('Trainings-Log',
+            sub: n.trainDs == null ? 'Tabelle entsteht beim ersten beendeten Training' : 'Tabelle „$kTrainTitle“'),
+        _row('Körperwerte',
+            sub: n.bodyDs == null ? 'Tabelle entsteht beim ersten Eintrag' : 'Tabelle „$kBodyTitle“'),
         _row('Berichte', sub: n.reportsDs == null ? 'Tabelle entsteht beim ersten Speichern' : 'Tabelle „$kReportsTitle“'),
         _row('Automatisch synchronisieren', sub: 'solange die App offen ist und beim Öffnen', value: 'alle 15 min'),
         _row('Warteschlange', sub: 'Einträge, die noch nicht in Notion sind', value: '${n.queue.length} Einträge'),

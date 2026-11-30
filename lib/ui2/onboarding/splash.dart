@@ -14,6 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../state/prefs.dart';
 import '../ui2.dart';
 
 class BootSplash extends StatefulWidget {
@@ -74,6 +75,18 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
+    // OPGG: only the triangle from the app icon, on the OPGG background — the
+    // same picture as LaunchScreen.storyboard (OpggMark, 128 pt, centred), so
+    // the native launch screen hands over without a jump.
+    if (Prefs.getBool('opgg_ui', true)) {
+      return Material(
+        color: const Color(0xFF1D1D20),
+        child: Center(
+          child: Image.asset('assets/images/opgg_mark.png',
+              width: 128, height: 128, excludeFromSemantics: true),
+        ),
+      );
+    }
     final p = P.of(c);
     // Material, not ColoredBox: the cover sits at MaterialApp.home, above every
     // route, so its own text has no Material ancestor to inherit from and debug

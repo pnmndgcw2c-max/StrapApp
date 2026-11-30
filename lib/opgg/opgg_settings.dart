@@ -21,7 +21,7 @@ import '../state/app_state.dart';
 import '../sync/file_log.dart';
 import '../ui2/activity/share.dart' show shareOrigin;
 import '../ui2/profile/devices.dart' show RePair;
-import '../ui2/profile/settings.dart' show MoreSettings;
+import '../ui2/profile/settings.dart' show EditProfile, MoreSettings;
 import 'opgg_ai.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
@@ -167,6 +167,9 @@ class _OpggSettingsState extends State<OpggSettings> {
               _row('In Apple Health schreiben',
                   sub: app.healthSyncEnabled ? 'Schlaf, Puls, Workouts' : 'aus',
                   toggle: (app.healthSyncEnabled, (v) => app.setHealthSync(v))),
+              _row('Profil',
+                  sub: 'Gewicht ${_kg(app.user?['weight_kg'])} · für Kalorien und Belastung',
+                  act: ('Öffnen', () => _push(const EditProfile()))),
               _row('Export',
                   sub: _exported ?? 'Alle Werte als CSV',
                   act: (_exporting ? 'Exportiert …' : 'Exportieren', _exporting ? null : _exportCsv)),
@@ -684,6 +687,10 @@ class _OpggSettingsState extends State<OpggSettings> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
         ),
       );
+
+  /// OpenStrap's profile weight, or "—" when none is set.
+  static String _kg(Object? v) =>
+      v is num && v > 0 ? '${v.toStringAsFixed(1).replaceAll('.', ',')} kg' : '—';
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
 

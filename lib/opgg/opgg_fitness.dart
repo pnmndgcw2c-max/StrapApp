@@ -1436,6 +1436,9 @@ class _FitnessExercisesState extends State<FitnessExercises> {
       best = math.max(best, vals[i]);
     }
     final recShown = rec.length > 12 ? rec.sublist(rec.length - 12) : rec;
+    // F16: always 8+ slots, newest on the right, so one or two trainings
+    // give narrow bars instead of bars across the whole card.
+    final pad = math.max(0, 8 - v.length);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1445,15 +1448,17 @@ class _FitnessExercisesState extends State<FitnessExercises> {
         SizedBox(
           height: 96,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < pad; i++) const Expanded(child: SizedBox()),
             for (var i = 0; i < v.length; i++)
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                     Text(bw ? '${v[i].round()}' : de(v[i], v[i] % 1 == 0 ? 0 : 1),
                         style: const TextStyle(fontSize: 9, color: O.ink3, fontFeatures: O.tabular)),
                     const SizedBox(height: 2),
                     Container(
+                      width: 22,
                       height: math.max(6, (v[i] - lo) / ((hi - lo) == 0 ? 1 : hi - lo) * 70),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(4),
@@ -1469,6 +1474,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
         ),
         const SizedBox(height: 4),
         Row(children: [
+          for (var i = 0; i < pad; i++) const Expanded(child: SizedBox()),
           for (final x in shown)
             Expanded(
                 child: Text('${x.$1.day}.${x.$1.month}.',

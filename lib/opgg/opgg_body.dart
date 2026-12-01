@@ -169,6 +169,67 @@ class BodyStore extends ChangeNotifier {
     return (e: e, today: today, uid: uid);
   }
 
+  /// Paket 8b: Notion is the source. [rows] are all Körperwerte rows; entries
+  /// in [keep] are still on their way to Notion and stay. Everything else in
+  /// the app that Notion no longer has goes (deleted there = deleted here).
+  /// Values Notion knows that the app does not (new name) become own values;
+  /// an own value whose rows were all deleted in Notion goes too.
+  void applyNotion(List<BodyRow> rows, Set<String> keep) {
+    var ms = [...metrics];
+    var n = 0;
+    BodyMetric metricFor(String name, String unit) {
+      for (final m in ms) {
+        if (m.name.toLowerCase() == name.toLowerCase()) return m;
+      }
+      final u = unit.isEmpty ? 'cm' : unit;
+      final m = BodyMetric('k${DateTime.now().microsecondsSinceEpoch}${n++}', name, u, u == 'cm' ? 0.5 : 0.1);
+      ms = [...ms, m];
+      return m;
+    }
+
+    final next = <String, List<BodyEntry>>{};
+    for (final r in rows) {
+      (next[metricFor(r.metric, r.unit).id] ??= []).add(BodyEntry(r.eid, r.v, r.t));
+    }
+    for (final kv in entries.entries) {
+      for (final e in kv.value) {
+        if (keep.contains(e.id) && !(next[kv.key]?.any((x) => x.id == e.id) ?? false)) {
+          (next[kv.key] ??= []).add(e);
+        }
+      }
+    }
+    for (final l in next.values) {
+      l.sort((a, b) => a.t.compareTo(b.t));
+    }
+    ms = [
+      for (final m in ms)
+        if (kBodyDefaults.any((d) => d.id == m.id) ||
+            (next[m.id]?.isNotEmpty ?? false) ||
+            (entries[m.id]?.isEmpty ?? true))
+          m
+    ];
+    String sig(List<BodyMetric> a, Map<String, List<BodyEntry>> b) => jsonEncode([
+          [for (final m in a) m.toJson()],
+          {for (final kv in b.entries) if (kv.value.isNotEmpty) kv.key: [for (final e in kv.value) e.toJson()]},
+        ]);
+    if (sig(ms, next) == sig(metrics, entries)) return;
+    metrics = ms;
+    entries = next;
+    if (!metrics.any((m) => m.id == sel)) sel = metrics.first.id;
+    _save();
+    notifyListeners();
+  }
+
+  /// Paket 8b: the profile weight is the newest Gewicht from Notion.
+  void weightToProfile(AppState app) {
+    final w = lastOf('w')?.v;
+    if (w == null || w < 25 || w > 350) return;
+    final cur = (app.user?['weight_kg'] as num?)?.toDouble();
+    if (cur != null && (cur - w).abs() < 0.05) return;
+    _profileSeen = w; // so adoptProfile does not make an entry of it
+    app.updateProfile({'weight_kg': w}).catchError((_) => <String, dynamic>{});
+  }
+
   /// F19: entries Notion has not got yet (saved without a connection, or a
   /// write that never went out), as queue ops — the sync sends them along.
   /// Last 62 days; values hidden from the list have no name and stay out.

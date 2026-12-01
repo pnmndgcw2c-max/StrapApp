@@ -92,6 +92,7 @@ class _OpggShellState extends State<OpggShell> {
   bool _prof = false; // profile page open (7b)
   OpggDay? _day; // last loaded day, for the profile page
   num? _profileKg; // profile weight last handed to BodyStore (F18)
+  Map<String, dynamic>? _lastUser; // profile last handed to NotionStore (8b)
   bool _bandPop = false;
   bool _syncPop = false;
   int _bandLogAt = 0;
@@ -112,8 +113,19 @@ class _OpggShellState extends State<OpggShell> {
     FitStore.instance.buzz = app.buzzBand;
     FitStore.instance.addListener(_onFit);
     _focus.addListener(_onFocus);
-    // F19: Körperwerte without a Notion row go along with the next sync.
+    // Values typed before "Körperwerte" existed go along once.
     _notion.bodyBackfill = BodyStore.instance.forNotion;
+    // Paket 8b: Notion is the source for Körperwerte and Profil.
+    _notion.bodyApply = (rows, keep) {
+      BodyStore.instance.applyNotion(rows, keep);
+      BodyStore.instance.weightToProfile(app);
+    };
+    _notion.profileLocal = () => app.user;
+    _notion.profileApply = (f) => app.updateProfile(f).catchError((_) => <String, dynamic>{});
+    _notion.trainingsLocal = () => [
+          for (final w in FitStore.instance.recent) (id: w.id, startMs: w.start.millisecondsSinceEpoch)
+        ];
+    _notion.trainingsGone = FitStore.instance.hideSessions;
     _notion.addListener(_onFocus);
   }
 
@@ -257,6 +269,14 @@ class _OpggShellState extends State<OpggShell> {
         _notion.planToday(Energy.of(d).total);
         return d;
       });
+    }
+
+    // Paket 8b: a profile change (OPGG profile page or OpenStrap's form)
+    // goes to Notion "Profil".
+    if (!identical(app.user, _lastUser)) {
+      _lastUser = app.user;
+      final u = app.user;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _notion.profileChanged(u));
     }
 
     final kg = app.user?['weight_kg'] as num?;

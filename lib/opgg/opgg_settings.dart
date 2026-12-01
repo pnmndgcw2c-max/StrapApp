@@ -317,6 +317,7 @@ class _OpggSettingsState extends State<OpggSettings> {
           (kSessionsTitle, n.sessionsDs, null),
           (kTrainTitle, n.trainDs, null),
           (kBodyTitle, n.bodyDs, null),
+          (kProfileTitle, n.profileDs, null),
           (kReportsTitle, n.reportsDs, null),
           (kLogTitle, n.logDs, null),
         ])

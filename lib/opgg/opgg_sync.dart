@@ -25,6 +25,7 @@ const kReportsTitle = 'Berichte';
 const kLogTitle = 'Sync-Protokoll';
 const kTrainTitle = 'Trainings';
 const kBodyTitle = 'Körperwerte';
+const kProfileTitle = 'Profil';
 const kStatusOpen = 'Offen', kStatusDoing = 'In Arbeit', kStatusDone = 'Erledigt';
 const kEnergies = ['niedrig', 'mittel', 'hoch'];
 const kEfforts = ['kurz', 'mittel', 'lang'];
@@ -110,6 +111,21 @@ Map<String, Object?> bodySchema() => {
       'Einheit': {'rich_text': {}},
       'Datum': {'date': {}},
     };
+
+/// Paket 8b (Jonas, 01.12.): exactly one row with the fixed values; the app
+/// works out the age from the birth year. Weight stays in "Körperwerte".
+Map<String, Object?> profileSchema() => {
+      'Name': {'title': {}},
+      'Geburtsjahr': _num(),
+      'Größe (cm)': _num(),
+      'Geschlecht': _sel(const [('männlich', 'blue'), ('weiblich', 'pink'), ('keine Angabe', 'gray')]),
+    };
+
+/// OpenStrap's sex codes ↔ the Notion choices.
+const kSexToNotion = {'m': 'männlich', 'f': 'weiblich', 'other': 'keine Angabe'};
+
+/// A Körperwerte row as the app takes it over (Paket 8b).
+typedef BodyRow = ({String eid, String metric, double v, String unit, int t});
 
 Map<String, Object?> logSchema() => {
       'Name': {'title': {}},
@@ -261,6 +277,9 @@ class NotionStore extends ChangeNotifier {
   static const _kSessPages = 'opgg_session_pages';
   static const _kReportsDs = 'opgg_notion_reports_ds', _kLogDs = 'opgg_notion_log_ds';
   static const _kTrainDs = 'opgg_notion_train_ds', _kBodyDs = 'opgg_notion_body_ds';
+  static const _kProfileDs = 'opgg_notion_profile_ds', _kProfileRow = 'opgg_notion_profile_row';
+  static const _kProfileSeen = 'opgg_notion_profile_seen', _kBodyAdopted = 'opgg_body_adopted';
+  static const _kProfileMade = 'opgg_notion_profile_made';
   static const _kLogOn = 'opgg_notion_log_on', _kLogUntil = 'opgg_notion_log_until';
 
   static const _kWriteBack = 'opgg_notion_writeback', _kPlanned = 'opgg_notion_planned_day';
@@ -365,30 +384,24 @@ class NotionStore extends ChangeNotifier {
   }
   Map<String, String> _sessionPages = {};
 
-  /// Körperwerte the app holds (set by the shell from BodyStore). Before each
-  /// push, those without a Notion row and not queued go into the queue (F19).
+  /// Körperwerte the app holds (set by the shell from BodyStore). Only used
+  /// once, when the "Körperwerte" table does not exist yet: then the values
+  /// already in the app go over. After that Notion is the source (8b).
   List<Map<String, dynamic>> Function()? bodyBackfill;
 
-  /// Forgets links to Körperwerte rows that no longer exist in Notion
-  /// (deleted or in the trash). One query per sync.
-  Future<void> _pruneBodyLinks(NotionApi api) async {
-    final List<Map<String, dynamic>> rows;
-    try {
-      rows = await api.query(bodyDs!);
-    } on NotionError catch (e) {
-      if (e.status != 400 && e.status != 404) rethrow;
-      // The whole table is gone: make it again on the next body write.
-      bodyDs = null;
-      Prefs.setString(_kBodyDs, '');
-      _sessionPages.removeWhere((k, _) => k.startsWith('body:'));
-      Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
-      return;
-    }
-    final alive = {for (final row in rows) _bare('${row['id']}')};
-    final before = _sessionPages.length;
-    _sessionPages.removeWhere((k, v) => k.startsWith('body:') && !alive.contains(_bare(v)));
-    if (_sessionPages.length != before) Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
-  }
+  /// Paket 8b: takes over the Körperwerte rows from Notion. [keep] are entry
+  /// ids still waiting in the queue (not in Notion yet).
+  void Function(List<BodyRow> rows, Set<String> keep)? bodyApply;
+
+  /// Paket 8b: the profile as OpenStrap has it (name, age, height_cm, sex)
+  /// and a way to set it from Notion. Set by the shell.
+  Map<String, dynamic>? Function()? profileLocal;
+  void Function(Map<String, dynamic> fields)? profileApply;
+
+  /// Paket 8b/10: finished workouts (OpenStrap session id, start) and a way
+  /// to hide those whose Trainings row was deleted in Notion. Set by the shell.
+  List<({String id, int startMs})> Function()? trainingsLocal;
+  void Function(Set<String> ids)? trainingsGone;
 
   static String _bare(String id) => id.replaceAll('-', '');
 
@@ -404,7 +417,9 @@ class NotionStore extends ChangeNotifier {
     }
   }
 
+  /// First time only: values typed before "Körperwerte" existed go to Notion.
   void _backfillBody() {
+    Prefs.setBool(_kBodyAdopted, true);
     final items = bodyBackfill?.call() ?? const <Map<String, dynamic>>[];
     final queued = {for (final o in queue) if (o['op'] == 'body') '${o['eid']}'};
     final add = [
@@ -415,6 +430,226 @@ class NotionStore extends ChangeNotifier {
     if (add.isEmpty) return;
     queue = [...queue, ...add];
     _persistQueue();
+  }
+
+  /// Paket 8b: Notion wins. Rows deleted there disappear from the app and
+  /// are not written again; rows added there show up in the app.
+  Future<void> _pullBody(NotionApi api) async {
+    if (bodyDs == null || bodyApply == null) return;
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await api.query(bodyDs!);
+    } on NotionError catch (e) {
+      if (e.status != 400 && e.status != 404) rethrow;
+      // The whole table is gone: the next body value makes a new one.
+      bodyDs = null;
+      Prefs.setString(_kBodyDs, '');
+      _sessionPages.removeWhere((k, _) => k.startsWith('body:'));
+      Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+      return;
+    }
+    final byPage = {
+      for (final kv in _sessionPages.entries)
+        if (kv.key.startsWith('body:')) _bare(kv.value): kv.key.substring(5)
+    };
+    final out = <BodyRow>[];
+    final links = <String, String>{};
+    for (final row in rows) {
+      final p = (row['properties'] as Map?) ?? const {};
+      final m = OTask._selOf(p, 'Messwert');
+      final v = OTask._numOf(p, 'Wert');
+      if (m == null || m.trim().isEmpty || v == null) continue;
+      final d = p['Datum'];
+      final at = (d is Map && d['date'] is Map ? DateTime.tryParse('${d['date']['start']}') : null) ??
+          DateTime.tryParse('${row['created_time']}');
+      if (at == null) continue;
+      final pid = '${row['id']}';
+      final eid = byPage[_bare(pid)] ?? 'n${_bare(pid)}';
+      links['body:$eid'] = pid;
+      final u = p['Einheit'];
+      out.add((
+        eid: eid,
+        metric: m.trim(),
+        v: v.toDouble(),
+        unit: u is Map ? NotionApi.richText(u['rich_text']).trim() : '',
+        t: at.toLocal().millisecondsSinceEpoch,
+      ));
+    }
+    // Entries saved while this query ran are still in the queue: keep them
+    // and their links.
+    final keep = {for (final o in queue) if (o['op'] == 'body') '${o['eid']}'};
+    _sessionPages
+      ..removeWhere((k, _) => k.startsWith('body:') && !keep.contains(k.substring(5)))
+      ..addAll(links);
+    Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+    out.sort((a, b) => a.t.compareTo(b.t));
+    bodyApply!(out, keep);
+  }
+
+  /// Paket 10: a Trainings row deleted in Notion hides that workout in OPGG
+  /// (OpenStrap keeps its session). Workouts from before the link was kept
+  /// are linked once by their start minute.
+  Future<void> _pullTrainings(NotionApi api) async {
+    if (trainDs == null || trainingsGone == null) return;
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await api.query(trainDs!);
+    } on NotionError catch (e) {
+      if (e.status != 400 && e.status != 404) rethrow;
+      trainDs = null;
+      Prefs.setString(_kTrainDs, '');
+      _sessionPages.removeWhere((k, _) => k.startsWith('train:'));
+      Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+      return;
+    }
+    final alive = {for (final r in rows) _bare('${r['id']}')};
+    final byStart = <int, String>{};
+    for (final r in rows) {
+      final z = ((r['properties'] as Map?) ?? const {})['Zeit'];
+      final a = z is Map && z['date'] is Map ? DateTime.tryParse('${z['date']['start']}') : null;
+      if (a != null) byStart[a.millisecondsSinceEpoch ~/ 60000] = '${r['id']}';
+    }
+    var changed = false;
+    for (final w in trainingsLocal?.call() ?? const <({String id, int startMs})>[]) {
+      final k = 'train:${w.id}';
+      if (_sessionPages.containsKey(k)) continue;
+      final m = w.startMs ~/ 60000;
+      final pid = byStart[m] ?? byStart[m - 1] ?? byStart[m + 1];
+      if (pid != null) {
+        _sessionPages[k] = pid;
+        changed = true;
+      }
+    }
+    final gone = <String>{};
+    _sessionPages.removeWhere((k, v) {
+      if (!k.startsWith('train:') || alive.contains(_bare(v))) return false;
+      gone.add(k.substring(6));
+      return true;
+    });
+    if (changed || gone.isNotEmpty) Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+    if (gone.isNotEmpty) trainingsGone!(gone);
+  }
+
+  // ── profile (Paket 8b) ──
+
+  String? profileDs;
+
+  static String _profileSig(Map<String, dynamic>? u) => jsonEncode([
+        _nameOf(u?['name']),
+        (u?['age'] as num?)?.round(),
+        (u?['height_cm'] as num?)?.round(),
+        (u?['sex'] as String?)?.toLowerCase(),
+      ]);
+
+  static String? _nameOf(Object? v) {
+    final s = v == null ? '' : '$v'.trim();
+    return s.isEmpty ? null : s;
+  }
+
+  /// Called by the shell whenever OpenStrap's profile may have changed (OPGG
+  /// profile page or OpenStrap's own form). A change OPGG did not get from
+  /// Notion goes to Notion through the queue. The first look only remembers.
+  void profileChanged(Map<String, dynamic>? u) {
+    final sig = _profileSig(u);
+    final seen = Prefs.getString(_kProfileSeen, '');
+    if (sig == seen) return;
+    Prefs.setString(_kProfileSeen, sig);
+    if (seen.isEmpty || !configured) return;
+    queue = [
+      ...queue.where((o) => o['op'] != 'profile'),
+      {'op': 'profile', 'uid': 'pf${DateTime.now().microsecondsSinceEpoch}', 'nb': 0, 'f': _profileProps(u)},
+    ];
+    _persistQueue();
+    syncSoon();
+  }
+
+  /// Profile → Notion columns. The birth year is worked out from the age
+  /// (OpenStrap keeps only the age); missing values stay empty.
+  static Map<String, dynamic> _profileProps(Map<String, dynamic>? u) {
+    final age = (u?['age'] as num?)?.round();
+    return {
+      'name': _nameOf(u?['name']) ?? '',
+      'year': age == null ? null : DateTime.now().year - age,
+      'height': (u?['height_cm'] as num?)?.round(),
+      'sex': kSexToNotion[(u?['sex'] as String?)?.toLowerCase()],
+    };
+  }
+
+  static Map<String, Object?> _profileNotion(Map f) => {
+        'Name': NotionApi.title('${f['name'] ?? ''}'),
+        'Geburtsjahr': NotionApi.number(f['year'] as num?),
+        'Größe (cm)': NotionApi.number(f['height'] as num?),
+        'Geschlecht': NotionApi.select(f['sex'] as String?),
+      };
+
+  Future<void> _writeProfile(NotionApi api, Map f) async {
+    profileDs ??= await _ensureDs(api, kProfileTitle, '👤', profileSchema(), _kProfileDs);
+    final props = _profileNotion(f);
+    final known = _nz(Prefs.getString(_kProfileRow, ''));
+    if (known != null) {
+      try {
+        await api.updatePage(known, props);
+        return;
+      } on NotionError catch (e) {
+        if (e.status != 400 && e.status != 404) rethrow;
+      }
+    }
+    final rows = await api.query(profileDs!);
+    final String row;
+    if (rows.isEmpty) {
+      row = await api.createPage(profileDs!, props);
+    } else {
+      row = '${rows.first['id']}';
+      await api.updatePage(row, props);
+    }
+    Prefs.setString(_kProfileRow, row);
+  }
+
+  /// Notion → OpenStrap profile. Makes the table and its one row the first
+  /// time, from the values OpenStrap has (nothing made up).
+  Future<void> _pullProfile(NotionApi api) async {
+    if (profileApply == null || pageId == null) return;
+    // A profile change still waiting goes first; pull on the next sync.
+    if (queue.any((o) => o['op'] == 'profile')) return;
+    profileDs ??= await _ensureDs(api, kProfileTitle, '👤', profileSchema(), _kProfileDs);
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await api.query(profileDs!);
+    } on NotionError catch (e) {
+      if (e.status != 400 && e.status != 404) rethrow;
+      // Table gone: made again on the next sync.
+      profileDs = null;
+      Prefs.setString(_kProfileDs, '');
+      Prefs.setString(_kProfileRow, '');
+      return;
+    }
+    if (rows.isEmpty) {
+      // Paket 10: a row deleted in Notion is not made again. Only the very
+      // first time the OpenStrap values go over (nothing made up).
+      if (Prefs.getBool(_kProfileMade, false)) return;
+      final u = profileLocal?.call();
+      Prefs.setString(_kProfileRow, await api.createPage(profileDs!, _profileNotion(_profileProps(u))));
+      Prefs.setBool(_kProfileMade, true);
+      Prefs.setString(_kProfileSeen, _profileSig(u));
+      return;
+    }
+    Prefs.setBool(_kProfileMade, true);
+    final known = _nz(Prefs.getString(_kProfileRow, ''));
+    final row = rows.firstWhere((r) => known != null && _bare('${r['id']}') == _bare(known),
+        orElse: () => rows.first);
+    Prefs.setString(_kProfileRow, '${row['id']}');
+    final p = (row['properties'] as Map?) ?? const {};
+    final year = OTask._numOf(p, 'Geburtsjahr')?.round();
+    final sex = OTask._selOf(p, 'Geschlecht');
+    final fields = <String, dynamic>{
+      'name': _nameOf(NotionApi.pageTitle(row)),
+      'age': year == null ? null : DateTime.now().year - year,
+      'height_cm': OTask._numOf(p, 'Größe (cm)')?.round(),
+      'sex': kSexToNotion.entries.where((e) => e.value == sex).firstOrNull?.key,
+    };
+    // Remember first, so the change OPGG makes now is not sent back.
+    Prefs.setString(_kProfileSeen, _profileSig(fields));
+    profileApply!(fields);
   }
 
   /// Notion link of a logged session, once it has been uploaded.
@@ -466,6 +701,9 @@ class NotionStore extends ChangeNotifier {
     logDs = _nz(Prefs.getString(_kLogDs, ''));
     trainDs = _nz(Prefs.getString(_kTrainDs, ''));
     bodyDs = _nz(Prefs.getString(_kBodyDs, ''));
+    profileDs = _nz(Prefs.getString(_kProfileDs, ''));
+    // A table made before Paket 8b already has the app's values (F19).
+    if (bodyDs != null) Prefs.setBool(_kBodyAdopted, true);
     lastOk = Prefs.getInt(_kLastOk, 0);
     tasks = _list(_kTasks, OTask.fromJson);
     done = _list(_kDone, OTask.fromJson);
@@ -725,12 +963,12 @@ class NotionStore extends ChangeNotifier {
       } catch (_) {}
     }
     _token = null;
-    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs, _kTrainDs, _kBodyDs]) {
+    for (final k in [_kPage, _kPageTitle, _kTasksDs, _kSessDs, _kTasks, _kDone, _kReportsDs, _kLogDs, _kTrainDs, _kBodyDs, _kProfileDs, _kProfileRow, _kProfileSeen]) {
       Prefs.setString(k, '');
     }
     Prefs.setBool(_kDoneCol, false);
     done = [];
-    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = bodyDs = null;
+    pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = bodyDs = profileDs = null;
     tasks = [];
     _timer?.cancel();
     addLog('Notion', true, 'Getrennt');
@@ -930,10 +1168,8 @@ class NotionStore extends ChangeNotifier {
         Prefs.setBool(_kDoneCol, true);
       }
       // 1. push queued writes in order; a transient failure stops the run.
-      //    Körperwerte rows deleted in Notion lose their link first, so the
-      //    entries go out again as new rows (F19).
-      if (bodyDs != null && bodyBackfill != null) await _pruneBodyLinks(api);
-      _backfillBody();
+      //    Values typed before "Körperwerte" existed go along once (8b).
+      if (bodyDs == null && bodyBackfill != null && !Prefs.getBool(_kBodyAdopted, false)) _backfillBody();
       while (queue.isNotEmpty) {
         final op = queue.first;
         try {
@@ -973,6 +1209,10 @@ class NotionStore extends ChangeNotifier {
       });
       done = [for (final r in doneRows) OTask.fromNotion(r)];
       _saveTasks();
+      // 4. Paket 8b: Körperwerte and Profil come from Notion (Notion wins).
+      await _pullBody(api);
+      await _pullProfile(api);
+      await _pullTrainings(api);
       lastOk = DateTime.now().millisecondsSinceEpoch;
       Prefs.setInt(_kLastOk, lastOk);
       lastError = null;
@@ -980,7 +1220,7 @@ class NotionStore extends ChangeNotifier {
         addLog('Notion', true,
             '${sent > 0 ? '$sent hochgeladen · ' : ''}${tasks.length} offene Aufgaben');
       }
-      // 4. Protokoll → Notion (after the log line above, so it goes along).
+      // 5. Protokoll → Notion (after the log line above, so it goes along).
       await _pushLog(api);
     } on NotionError catch (e) {
       lastError = e.human;
@@ -1066,11 +1306,13 @@ class NotionStore extends ChangeNotifier {
           _sessionPages[key] = await api.createPage(bodyDs!, props);
           Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
         }
+      case 'profile':
+        await _writeProfile(api, (op['f'] as Map?) ?? const {});
       case 'training':
         trainDs ??= await _ensureDs(api, kTrainTitle, '🏋️', trainSchema(), _kTrainDs);
         final a = DateTime.fromMillisecondsSinceEpoch((op['a'] as num).toInt());
         final tpl = op['tpl'] as String?;
-        await api.createPage(trainDs!, {
+        final tid = await api.createPage(trainDs!, {
           'Name': NotionApi.title('${tpl ?? 'Training'} · ${a.day}.${a.month}.'),
           if (tpl != null) 'Vorlage': NotionApi.select(tpl),
           'Zeit': NotionApi.date(a, DateTime.fromMillisecondsSinceEpoch((op['b'] as num).toInt())),
@@ -1083,6 +1325,9 @@ class NotionStore extends ChangeNotifier {
           'Max Puls': NotionApi.number(op['max'] as num?),
           'Strain': NotionApi.number(op['strain'] == null ? null : ((op['strain'] as num) * 10).round() / 10),
         });
+        // Paket 10: remembered, so a row deleted in Notion hides the workout.
+        _sessionPages['train:${op['id']}'] = tid;
+        Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
         addLog('Notion', true, 'Training gespeichert: ${tpl ?? 'Training'}');
       case 'due':
         // Only if Notion still has no date (Jonas may have set one meanwhile).

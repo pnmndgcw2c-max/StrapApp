@@ -114,6 +114,19 @@ class FitStore extends ChangeNotifier {
 
   static const _kTpl = 'opgg_fit_templates', _kCur = 'opgg_fit_current', _kRun = 'opgg_fit_run';
   static const _kRest = 'opgg_fit_rest', _kMeta = 'opgg_fit_meta', _kNames = 'opgg_fit_names';
+  static const _kHidden = 'opgg_fit_hidden';
+
+  /// Paket 10: workouts whose Trainings row was deleted in Notion. OPGG no
+  /// longer shows them; OpenStrap keeps its session (strain, history there).
+  Set<String> hidden = {};
+
+  void hideSessions(Set<String> ids) {
+    final before = hidden.length;
+    hidden = {...hidden, ...ids};
+    if (hidden.length == before) return;
+    Prefs.setString(_kHidden, jsonEncode(hidden.toList()));
+    unawaited(reload());
+  }
 
   List<FitTemplate> templates = [];
   String? current;
@@ -153,6 +166,10 @@ class FitStore extends ChangeNotifier {
     try {
       final m = jsonDecode(Prefs.getString(_kMeta, '{}')) as Map;
       meta = {for (final e in m.entries) '${e.key}': Map<String, Object?>.from(e.value as Map)};
+    } catch (_) {}
+    try {
+      final h = jsonDecode(Prefs.getString(_kHidden, '[]'));
+      if (h is List) hidden = {for (final x in h) '$x'};
     } catch (_) {}
     try {
       final m = jsonDecode(Prefs.getString(_kNames, '{}')) as Map;
@@ -300,7 +317,7 @@ class FitStore extends ChangeNotifier {
       final out = <FitSession>[];
       for (final r in rows) {
         final id = '${r['id']}';
-        if (id == workoutId) continue; // still running
+        if (id == workoutId || hidden.contains(id)) continue; // running / deleted in Notion
         if (r['status'] != null && r['status'] != 'done') continue;
         final s = bySession[id] ?? const <LoggedSet>[];
         final strength = '${r['type']}'.toLowerCase().replaceAll(' ', '_') == kFitType;
@@ -324,6 +341,7 @@ class FitStore extends ChangeNotifier {
       final newestSession = <String, String>{};
       for (final r in cand.previous) {
         final k = '${r['exercise_key']}';
+        if (hidden.contains('${r['session_id']}')) continue;
         newestSession.putIfAbsent(k, () => '${r['session_id']}');
       }
       _lastByEx.clear();
@@ -350,7 +368,7 @@ class FitStore extends ChangeNotifier {
     final when = <String, DateTime>{};
     for (final r in rows) {
       final sid = '${r['session_id']}';
-      if (sid == workoutId || r['reps'] == null) continue;
+      if (sid == workoutId || hidden.contains(sid) || r['reps'] == null) continue;
       final at = DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000);
       (by[sid] ??= []).add(LoggedSet(key, (r['reps'] as num).toInt(),
           loadKg: (r['load_kg'] as num?)?.toDouble(), at: at));

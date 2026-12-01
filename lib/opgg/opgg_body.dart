@@ -245,8 +245,10 @@ class BodyStore extends ChangeNotifier {
 
   /// Saves [v] for the selected value. An entry from today is replaced
   /// ("Eintrag aktualisieren", as in the mockup). Returns an undo callback.
-  VoidCallback save(AppState app, double v) {
-    final m = cur;
+  VoidCallback save(AppState app, double v) => saveTo(app, cur, v);
+
+  /// Like the "Eintragen" button, for any value (Diktat, Paket 7c).
+  VoidCallback saveTo(AppState app, BodyMetric m, double v) {
     final rec = _record(m, v);
     final e = rec.e, today = rec.today, uid = rec.uid;
     notifyListeners();

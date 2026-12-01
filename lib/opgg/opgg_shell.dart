@@ -23,6 +23,7 @@ import 'opgg_focus.dart';
 import 'opgg_overview.dart';
 import 'opgg_profile.dart';
 import 'opgg_sleep.dart';
+import 'opgg_dictate.dart';
 import 'opgg_settings.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
@@ -128,6 +129,7 @@ class _OpggShellState extends State<OpggShell> {
         ];
     _notion.trainingsGone = FitStore.instance.hideSessions;
     _notion.addListener(_onFocus);
+    DictStore.instance.addListener(_onDict);
     _armMidnight();
   }
 
@@ -150,6 +152,7 @@ class _OpggShellState extends State<OpggShell> {
     FitStore.instance.removeListener(_onFit);
     _notion.removeListener(_onFocus);
     _midnight?.cancel();
+    DictStore.instance.removeListener(_onDict);
     _pager.dispose();
     _page.dispose();
     super.dispose();
@@ -175,6 +178,30 @@ class _OpggShellState extends State<OpggShell> {
     _prof = false;
     _bandPop = false;
     _syncPop = false;
+    if (DictStore.instance.open) DictStore.instance.close();
+  }
+
+  /// Only opening/closing matters here; the panel follows the voice level
+  /// itself, so the shell does not rebuild with every sound.
+  bool _dictOpen = false;
+  void _onDict() {
+    final o = DictStore.instance.open;
+    if (o != _dictOpen && mounted) setState(() => _dictOpen = o);
+  }
+
+  /// Paket 7c: the mic button opens the dictation (tab list and profile close).
+  void _dictate() {
+    final d = DictStore.instance;
+    if (d.open) {
+      d.close();
+      return;
+    }
+    setState(() {
+      _closePops();
+      _set = false;
+    });
+    HapticFeedback.selectionClick();
+    unawaited(d.start());
   }
 
   /// Paket 8 (11): the settings are a layer of the tab list, like a pop-up.
@@ -400,7 +427,7 @@ class _OpggShellState extends State<OpggShell> {
               onDismiss: _focus.dismissReminder,
             ),
           ),
-        if (pages.length > 1 && !_menu && !_prof)
+        if (pages.length > 1 && !_menu && !_prof && !_dictOpen)
           Positioned(
             bottom: 30,
             left: 0,
@@ -447,6 +474,23 @@ class _OpggShellState extends State<OpggShell> {
                 OToast.instance.undo();
                 setState(() => _syncPop = false);
               }),
+        // Paket 7c: dictation panel over the bottom buttons.
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: 96,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: _dictOpen
+                ? const DictPanel(key: ValueKey('dict'))
+                : const SizedBox.shrink(key: ValueKey('none')),
+          ),
+        ),
+        Positioned(
+          left: 20,
+          bottom: 24,
+          child: _MicButton(open: _dictOpen, onTap: _dictate),
+        ),
         Positioned(
           right: 20,
           bottom: 24,
@@ -819,6 +863,39 @@ class _NavButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Mic button at the bottom left (Paket 7c): Milchglas, light while dictating.
+class _MicButton extends StatelessWidget {
+  final bool open;
+  final VoidCallback onTap;
+  const _MicButton({required this.open, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final stroke = open ? '#1d1d20' : '#f4f4f5';
+    return Semantics(
+      button: true,
+      toggled: open,
+      label: open ? 'Diktat schließen' : 'Diktieren',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Glass(
+          width: 56,
+          height: 56,
+          color: open ? const Color(0xF2F4F4F5) : const Color(0xB81E1E22),
+          child: Center(
+            child: SvgPicture.string(
+              '<svg viewBox="0 0 24 24" fill="none" stroke="$stroke" stroke-width="2" stroke-linecap="round" '
+              'stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/>'
+              '<path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+              width: 22,
+              height: 22,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Tab list (full screen, Milchglas): gear → settings, then one card per tab.

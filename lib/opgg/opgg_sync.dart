@@ -499,6 +499,11 @@ class NotionStore extends ChangeNotifier {
 
   String? profileDs;
 
+  static const _kTpw = 'opgg_notion_trainings_per_week';
+
+  /// "Trainings pro Woche" from Notion "Profil", null until set there.
+  num? get trainingsPerWeek => num.tryParse(Prefs.getString(_kTpw, ''));
+
   static String _profileSig(Map<String, dynamic>? u) => jsonEncode([
         _nameOf(u?['name']),
         (u?['age'] as num?)?.round(),
@@ -604,6 +609,9 @@ class NotionStore extends ChangeNotifier {
         orElse: () => rows.first);
     Prefs.setString(_kProfileRow, '${row['id']}');
     final p = (row['properties'] as Map?) ?? const {};
+    // Paket 9: "Trainings pro Woche" (shown on the profile page).
+    final tpw = OTask._numOf(p, 'Trainings pro Woche');
+    Prefs.setString(_kTpw, tpw == null ? '' : '$tpw');
     final year = OTask._numOf(p, 'Geburtsjahr')?.round();
     final sex = OTask._selOf(p, 'Geschlecht');
     final fields = <String, dynamic>{

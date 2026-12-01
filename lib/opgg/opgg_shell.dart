@@ -95,6 +95,8 @@ class _OpggShellState extends State<OpggShell> {
   OpggDay? _day; // last loaded day, for the profile page
   num? _profileKg; // profile weight last handed to BodyStore (F18)
   Map<String, dynamic>? _lastUser; // profile last handed to NotionStore (8b)
+  OpggDay? _bandDay; // the band's own data (what "Schlaf"/"Tageswerte" are written from)
+  int _mirrorKey = -1;
   bool _bandPop = false;
   bool _syncPop = false;
   int _bandLogAt = 0;
@@ -299,16 +301,24 @@ class _OpggShellState extends State<OpggShell> {
     final app = context.watch<AppState>();
     // Reload the derived data whenever a sync lands (newest sample moved).
     final key = app.lastSynced?.tsEpoch ?? -1;
-    if (_data == null || key != _syncKey) {
+    // Paket 9: Woche/Monat read Notion ("Schlaf", "Tageswerte"), so a new
+    // mirror also reloads; the band data stays the source for writing them.
+    _notion.repo = app.repo;
+    _notion.bandDay ??= () => _bandDay;
+    _notion.sleepNeed ??= () => _bandDay?.today.sleepNeed.value?.toDouble() ?? 480.0;
+    if (_data == null || key != _syncKey || _notion.mirrorStamp != _mirrorKey) {
+      _mirrorKey = _notion.mirrorStamp;
       // Band syncs go to the Protokoll — at most every 30 min, not per drain.
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (_syncKey != null && key > 0 && now - _bandLogAt > 30 * 60000) {
+      if (_syncKey != null && key > 0 && key != _syncKey && now - _bandLogAt > 30 * 60000) {
         _bandLogAt = now;
         _notion.addLog('Band', true,
             'Daten bis ${hhmm(DateTime.fromMillisecondsSinceEpoch(key * 1000))}');
       }
       _syncKey = key;
-      _data = loadOpggDay(app.repo).then((d) {
+      _data = loadOpggDay(app.repo).then((band) {
+        _bandDay = band;
+        final d = _notion.overlay(band);
         _day = d;
         // "Termine zurückschreiben" (no-op unless switched on and energy known).
         _notion.planToday(Energy.of(d).total);

@@ -251,7 +251,7 @@ List<(String, String)> _fitBlock(List<DateTime> days) {
   final mins = ss.fold<int>(0, (a, s) => a + s.durMin);
   final vols = [for (final s in ss) ?s.volumeKg];
   final sets = ss.fold<int>(0, (a, s) => a + s.sets.length);
-  final withPause = [for (final s in ss) if (f.meta.containsKey(s.id)) s];
+  final withPause = [for (final s in ss) if (s.hasPause) s];
   final strains = [for (final s in ss) ?s.strain];
   // Best set per exercise in the period (heaviest, then most reps).
   final best = <String, LoggedSet>{};

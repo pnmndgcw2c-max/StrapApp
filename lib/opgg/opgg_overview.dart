@@ -14,6 +14,7 @@ import 'opgg_charts.dart';
 import 'opgg_data.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
+import 'opgg_fitness.dart' show FitStore;
 import 'opgg_focus.dart';
 import 'opgg_tasks.dart';
 import 'opgg_toast.dart';
@@ -365,14 +366,22 @@ List<_Act> _activities(OpggDay d, DateTime now) {
     out.add(_Act('focus', 'Fokus läuft${f.taskTitle == null ? '' : ' · ${f.taskTitle}'}',
         range(f.startedAt ~/ 1000, null), a, nowMin, d.hrAvg(a, nowMin)));
   }
-  for (final w in d.workouts) {
-    final st = (w['start_ts'] as num?)?.toInt();
-    if (st == null) continue;
-    final en = (w['end_ts'] as num?)?.toInt();
-    final a = minOf(st), b = en == null ? nowMin : minOf(en);
-    final name = '${w['title'] ?? w['type'] ?? 'Training'}';
-    out.add(_Act('train', 'Training · $name', range(st, en), a, b,
-        (w['avg_hr'] as num?)?.toDouble() ?? d.hrAvg(a, b)));
+  // Paket 9: trainings only from Notion "Trainings" (and the one running);
+  // OpenStrap's own workout entries no longer appear here.
+  final fit = FitStore.instance;
+  for (final w in fit.recent) {
+    if (!(w.start.year == now.year && w.start.month == now.month && w.start.day == now.day)) continue;
+    final st = w.start.millisecondsSinceEpoch ~/ 1000;
+    final en = st + (w.durMin * 60 + w.breakMs ~/ 1000);
+    final a = minOf(st), b = minOf(en);
+    out.add(_Act('train', 'Training · ${w.template ?? 'Training'}', range(st, en), a, b,
+        w.avgHr?.toDouble() ?? d.hrAvg(a, b)));
+  }
+  if (fit.workoutId != null) {
+    final st = fit.startMs ~/ 1000;
+    final a = minOf(st);
+    out.add(_Act('train', 'Training läuft${fit.runTemplate == null ? '' : ' · ${fit.runTemplate}'}',
+        range(st, null), a, nowMin, d.hrAvg(a, nowMin)));
   }
   out.sort((x, y) => x.a.compareTo(y.a));
   return out;

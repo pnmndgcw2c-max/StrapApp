@@ -57,6 +57,53 @@ bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month 
 class BodyStore extends ChangeNotifier {
   BodyStore._() {
     _load();
+    final n = NotionStore.instance;
+    n.metricsSeed = () => [for (final m in metrics) (name: m.name, unit: m.unit, step: m.step)];
+    n.addListener(_syncChips);
+  }
+
+  int _chipStamp = -1;
+
+  /// Paket 9: the chips come from Notion "Messwerte" (order by "Reihenfolge"),
+  /// plus own values that wait for the sync. Entries keep their metric id,
+  /// found by name; without "Messwerte" the app's own list stays.
+  void _syncChips() {
+    final n = NotionStore.instance;
+    final pend = [for (final o in n.pendingOps('metric_add')) o];
+    final stamp = n.mirrorStamp * 1000 + pend.length;
+    if (stamp == _chipStamp) return;
+    _chipStamp = stamp;
+    if (!n.configured || n.mMetrics.rows.isEmpty) return;
+    final rows = [...n.mMetrics.rows]
+      ..sort((a, b) => (a.n('Reihenfolge') ?? 999).compareTo(b.n('Reihenfolge') ?? 999));
+    final out = <BodyMetric>[];
+    BodyMetric? byName(String name) {
+      for (final m in [...metrics, ...kBodyDefaults]) {
+        if (m.name.toLowerCase() == name.toLowerCase()) return m;
+      }
+      return null;
+    }
+
+    for (final r in rows) {
+      final name = r.s('Name');
+      if (name == null || out.any((m) => m.name.toLowerCase() == name.toLowerCase())) continue;
+      final old = byName(name);
+      final unit = r.s('Einheit') ?? old?.unit ?? '';
+      final step = r.n('Schrittweite')?.toDouble() ?? old?.step ?? (unit == 'cm' ? 0.5 : 0.1);
+      out.add(BodyMetric(old?.id ?? 'm${r.id.replaceAll('-', '')}', name, unit, step <= 0 ? 0.1 : step));
+    }
+    for (final o in pend) {
+      final name = '${o['name']}';
+      if (out.any((m) => m.name.toLowerCase() == name.toLowerCase())) continue;
+      final old = byName(name);
+      out.add(old ?? BodyMetric('k${name.hashCode.abs()}', name, '${o['unit']}', (o['step'] as num?)?.toDouble() ?? 0.1));
+    }
+    if (out.isEmpty) return;
+    if (jsonEncode([for (final m in out) m.toJson()]) == jsonEncode([for (final m in metrics) m.toJson()])) return;
+    metrics = out;
+    if (!metrics.any((m) => m.id == sel)) sel = metrics.first.id;
+    _save();
+    notifyListeners();
   }
   static final BodyStore instance = BodyStore._();
 
@@ -217,6 +264,8 @@ class BodyStore extends ChangeNotifier {
     entries = next;
     if (!metrics.any((m) => m.id == sel)) sel = metrics.first.id;
     _save();
+    _chipStamp = -1;
+    _syncChips(); // chips only from "Messwerte" (Paket 9)
     notifyListeners();
   }
 
@@ -278,8 +327,10 @@ class BodyStore extends ChangeNotifier {
     final n = name.trim();
     if (n.isEmpty || metrics.any((m) => m.name.toLowerCase() == n.toLowerCase())) return false;
     final u = unit.trim().isEmpty ? 'cm' : unit.trim();
-    final m = BodyMetric('k${DateTime.now().millisecondsSinceEpoch}', n, u, u == 'cm' ? 0.5 : 0.1);
+    final m = BodyMetric('k${n.hashCode.abs()}', n, u, u == 'cm' ? 0.5 : 0.1);
     metrics = [...metrics, m];
+    // Paket 9: a new chip goes to Notion "Messwerte".
+    NotionStore.instance.queueMetric(n, u, m.step, metrics.length);
     sel = m.id;
     _save();
     notifyListeners();

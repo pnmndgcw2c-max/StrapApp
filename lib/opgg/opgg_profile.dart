@@ -17,6 +17,7 @@ import '../state/app_state.dart';
 import 'opgg_body.dart';
 import 'opgg_data.dart';
 import 'opgg_style.dart';
+import 'opgg_sync.dart' show NotionStore;
 import 'opgg_toast.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -196,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
         child: Column(children: [
           _line('Schlafziel', _sleepGoal(d), first: true),
-          _line('Trainings pro Woche', '—'),
+          _line('Trainings pro Woche', NotionStore.instance.trainingsPerWeek == null ? '—' : de(NotionStore.instance.trainingsPerWeek!, 0)),
           _line('Recovery', _recovery(d)),
         ]),
       ),

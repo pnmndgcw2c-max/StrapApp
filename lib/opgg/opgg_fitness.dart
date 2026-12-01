@@ -26,6 +26,7 @@ import '../ui2/activity/catalogue.dart' show ExerciseDef, exerciseByKey, exercis
 import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
+import 'opgg_mirror.dart' show NRow, bareId;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
@@ -64,10 +65,13 @@ class FitSession {
   final double? strain;
   final int? maxHr;
   final List<LoggedSet> sets;
-  final String? template; // OPGG meta
-  final int breakMs; // OPGG meta (0 when unknown)
+  final String? template; // Einheit
+  final int breakMs; // 0 when unknown
+  final bool hasPause; // pauses were counted (Paket 5 on)
+  final int? avgHr;
+  final bool pending; // finished, not in Notion yet ("wartet auf Sync")
   const FitSession(this.id, this.start, this.durMin, this.strain, this.maxHr, this.sets,
-      this.template, this.breakMs);
+      this.template, this.breakMs, {this.hasPause = false, this.avgHr, this.pending = false});
 
   double? get volumeKg {
     var t = 0.0;
@@ -83,8 +87,83 @@ class FitSession {
 
 enum WPhase { idle, running, paused }
 
-String exName(String key) =>
-    exerciseByKey(key)?.labelFor('de') ?? FitStore.instance.customNames[key] ?? key;
+/// Name of an exercise: Notion "Übungen" first, then OpenStrap's catalogue
+/// and the app's own names.
+String exName(String key) => exerciseNameOf(key) ?? FitStore.instance.customNames[key] ?? key;
+
+String? exerciseNameOf(String key) {
+  for (final r in NotionStore.instance.mEx.rows) {
+    if (r.s('Schlüssel') == key) return r.s('Name');
+  }
+  return exerciseByKey(key)?.labelFor('de');
+}
+
+String _low(String s) => s.trim().toLowerCase();
+
+/// Key for an exercise name: "Übungen" in Notion, the catalogue (German name,
+/// name, alias), the app's own names, else a new own key.
+String exerciseKeyFor(String name) {
+  final q = _low(name);
+  for (final r in NotionStore.instance.mEx.rows) {
+    if (_low(r.s('Name') ?? '') == q) return r.s('Schlüssel') ?? 'opgg_${_slug(name)}';
+  }
+  for (final e in exerciseLibrary) {
+    if (_low(e.labelFor('de')) == q || _low(e.label) == q || e.aliases.any((a) => _low(a) == q)) return e.key;
+  }
+  for (final e in FitStore.instance.customNames.entries) {
+    if (_low(e.value) == q) return e.key;
+  }
+  return 'opgg_${_slug(name)}';
+}
+
+/// "Übungen" text of a unit: "Bankdrücken · 3 × 10 · 60 kg; Klimmzüge · 3 × 8 · KG".
+String unitText(List<FitEx> ex) =>
+    [for (final e in ex) '${e.name} · ${e.sets} × ${e.reps} · ${fmtKg(e.kg)}'].join('; ');
+
+/// Reads the "Übungen" text back (also when edited by hand in Notion: only
+/// the name is needed, the rest falls back to 3 × 10 · KG).
+List<FitEx> parseUnitText(String t) {
+  final out = <FitEx>[];
+  for (final part in t.split(RegExp(r'[;\n]'))) {
+    final bits = part.split('·').map((x) => x.trim()).toList();
+    final name = bits.first;
+    if (name.isEmpty) continue;
+    var sets = 3, reps = 10;
+    double? kg;
+    for (final b in bits.skip(1)) {
+      final sr = RegExp(r'^(\d+)\s*[×x]\s*(\d+)$').firstMatch(b);
+      if (sr != null) {
+        sets = int.parse(sr[1]!);
+        reps = int.parse(sr[2]!);
+        continue;
+      }
+      final w = RegExp(r'^(\d+(?:[.,]\d+)?)\s*kg$', caseSensitive: false).firstMatch(b);
+      if (w != null) kg = double.tryParse(w[1]!.replaceAll(',', '.'));
+    }
+    final k = exerciseKeyFor(name);
+    if (out.any((e) => e.key == k)) continue;
+    out.add(FitEx(k, name, sets: sets, reps: reps, kg: kg));
+  }
+  return out;
+}
+
+/// The old "Sätze" text of a training (before the table "Sätze"):
+/// "Bankdrücken: 8 × 40 kg, 8 × 40 kg; Klimmzüge: 8 × KG".
+List<LoggedSet> parseSetsText(String t, DateTime at) {
+  final out = <LoggedSet>[];
+  for (final part in t.split(';')) {
+    final i = part.indexOf(':');
+    if (i <= 0) continue;
+    final k = exerciseKeyFor(part.substring(0, i));
+    for (final s in part.substring(i + 1).split(',')) {
+      final m = RegExp(r'(\d+)\s*×\s*(KG|(\d+(?:[.,]\d+)?)\s*kg)', caseSensitive: false).firstMatch(s);
+      if (m == null) continue;
+      out.add(LoggedSet(k, int.parse(m[1]!),
+          loadKg: m[3] == null ? null : double.tryParse(m[3]!.replaceAll(',', '.')), at: at));
+    }
+  }
+  return out;
+}
 
 String fmtKg(double? kg) => kg == null ? 'KG' : '${de(kg, kg % 1 == 0 ? 0 : 1)} kg';
 String fmtSet(LoggedSet s) => '${s.reps} × ${fmtKg(s.loadKg)}';
@@ -109,26 +188,23 @@ String setsText(List<LoggedSet> sets) {
 class FitStore extends ChangeNotifier {
   FitStore._() {
     _load();
+    NotionStore.instance.addListener(_onNotion);
+    NotionStore.instance.exCatalog = () => [
+          for (final e in exerciseLibrary)
+            (key: e.key, name: e.labelFor('de'), bw: e.bodyweight, group: e.category),
+          for (final e in customNames.entries) (key: e.key, name: e.value, bw: false, group: 'eigene'),
+        ];
   }
   static final FitStore instance = FitStore._();
 
   static const _kTpl = 'opgg_fit_templates', _kCur = 'opgg_fit_current', _kRun = 'opgg_fit_run';
-  static const _kRest = 'opgg_fit_rest', _kMeta = 'opgg_fit_meta', _kNames = 'opgg_fit_names';
-  static const _kHidden = 'opgg_fit_hidden';
+  static const _kRest = 'opgg_fit_rest', _kNames = 'opgg_fit_names';
+  static const _kLocal = 'opgg_fit_units_local', _kWiped = 'opgg_p9_fit_wiped';
 
-  /// Paket 10: workouts whose Trainings row was deleted in Notion. OPGG no
-  /// longer shows them; OpenStrap keeps its session (strain, history there).
-  Set<String> hidden = {};
-
-  void hideSessions(Set<String> ids) {
-    final before = hidden.length;
-    hidden = {...hidden, ...ids};
-    if (hidden.length == before) return;
-    Prefs.setString(_kHidden, jsonEncode(hidden.toList()));
-    unawaited(reload());
-  }
-
-  List<FitTemplate> templates = [];
+  /// Paket 9: units come from Notion "Einheiten". [_local] holds the app's
+  /// own changes until they reached Notion (new units, edits).
+  List<FitTemplate> _local = [];
+  Set<String> _deleted = {};
   String? current;
   Map<String, String> customNames = {};
   int restSel = 90; // seconds, 0 = aus
@@ -144,33 +220,69 @@ class FitStore extends ChangeNotifier {
   bool _restBuzzed = false;
   final Map<String, (double?, int)> draft = {}; // key → (kg, reps)
 
-  /// sessionId → {t: template, b: breakMs, n: breaks}
-  Map<String, Map<String, Object?>> meta = {};
-
-  /// Finished sessions of the last ~62 days (Woche/Monat, Bericht), newest first.
+  /// Every finished training from Notion ("Trainings" + "Sätze") and the ones
+  /// still waiting for the sync, newest first.
   List<FitSession> recent = [];
   bool loaded = false;
 
   Future<void> Function()? buzz;
   Timer? _watch;
 
-  FitTemplate? get tpl => templates.where((t) => t.id == current).firstOrNull ?? templates.firstOrNull;
+  int _stamp = -1;
+  void _onNotion() {
+    final n = NotionStore.instance;
+    if (n.mirrorStamp == _stamp && n.queue.length == _qLen) return;
+    unawaited(reload());
+  }
+
+  int _qLen = -1;
+
+  /// Units as Notion has them, with the app's changes still on their way.
+  List<FitTemplate> get templates {
+    final n = NotionStore.instance;
+    final out = <FitTemplate>[];
+    final pendingIds = {for (final o in n.pendingOps('unit')) '${o['lid']}'};
+    final localById = {for (final t in _local) t.id: t};
+    for (final r in n.mUnits.rows) {
+      if (_deleted.contains(r.id)) continue;
+      final own = localById[r.id];
+      out.add(own != null && pendingIds.contains(r.id)
+          ? own
+          : FitTemplate(r.id, r.s('Name') ?? 'Einheit', parseUnitText(r.s('Übungen') ?? '')));
+    }
+    final have = {for (final t in out) bareId(t.id)};
+    for (final t in _local) {
+      final pid = n.unitPage(t.id);
+      if (have.contains(bareId(t.id)) || (pid != null && have.contains(bareId(pid)))) continue;
+      if (_deleted.contains(t.id) || !pendingIds.contains(t.id)) continue;
+      out.add(t);
+    }
+    return out;
+  }
+
+  FitTemplate? get tpl {
+    final ts = templates;
+    final cur = current == null ? null : (NotionStore.instance.unitPage(current!) ?? current);
+    return ts.where((t) => t.id == current || (cur != null && bareId(t.id) == bareId(cur))).firstOrNull ??
+        ts.firstOrNull;
+  }
 
   void _load() {
+    // Paket 9 (Jonas): old local templates are deleted, not copied.
+    if (!Prefs.getBool(_kWiped, false)) {
+      Prefs.setString(_kTpl, '[]');
+      Prefs.setString(_kCur, '');
+      Prefs.setBool(_kWiped, true);
+    }
     try {
-      final t = jsonDecode(Prefs.getString(_kTpl, '[]'));
-      templates = [for (final x in (t as List)) if (x is Map) FitTemplate.fromJson(x)];
+      final t = jsonDecode(Prefs.getString(_kLocal, '{}'));
+      if (t is Map) {
+        _local = [for (final x in (t['u'] as List? ?? const [])) if (x is Map) FitTemplate.fromJson(x)];
+        _deleted = {for (final x in (t['d'] as List? ?? const [])) '$x'};
+      }
     } catch (_) {}
     current = Prefs.getString(_kCur, '').isEmpty ? null : Prefs.getString(_kCur, '');
     restSel = Prefs.getInt(_kRest, 90);
-    try {
-      final m = jsonDecode(Prefs.getString(_kMeta, '{}')) as Map;
-      meta = {for (final e in m.entries) '${e.key}': Map<String, Object?>.from(e.value as Map)};
-    } catch (_) {}
-    try {
-      final h = jsonDecode(Prefs.getString(_kHidden, '[]'));
-      if (h is List) hidden = {for (final x in h) '$x'};
-    } catch (_) {}
     try {
       final m = jsonDecode(Prefs.getString(_kNames, '{}')) as Map;
       customNames = {for (final e in m.entries) '${e.key}': '${e.value}'};
@@ -202,7 +314,10 @@ class FitStore extends ChangeNotifier {
   }
 
   void _saveTpl() {
-    Prefs.setString(_kTpl, jsonEncode([for (final t in templates) t.toJson()]));
+    Prefs.setString(_kLocal, jsonEncode({
+      'u': [for (final t in _local) t.toJson()],
+      'd': _deleted.toList(),
+    }));
     Prefs.setString(_kCur, current ?? '');
     Prefs.setString(_kNames, jsonEncode(customNames));
   }
@@ -224,7 +339,7 @@ class FitStore extends ChangeNotifier {
         }));
   }
 
-  // ── templates ──
+  // ── units (Notion "Einheiten") ──
 
   void pick(String id) {
     current = id;
@@ -232,66 +347,62 @@ class FitStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void createTemplate(String name) {
-    final n = name.trim();
-    if (n.isEmpty) return;
-    final t = FitTemplate('t${DateTime.now().millisecondsSinceEpoch}', n, const []);
-    templates = [...templates, t];
-    current = t.id;
+  /// Keeps a changed unit until Notion has it and queues it.
+  void _put(FitTemplate t) {
+    _local = [for (final x in _local) if (x.id != t.id) x, t];
     _saveTpl();
+    final n = NotionStore.instance;
+    final isPage = t.id.contains('-');
+    n.queueUnit(t.id, isPage ? t.id : null, t.name, unitText(t.ex));
     notifyListeners();
   }
 
+  void createTemplate(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    final t = FitTemplate('u${DateTime.now().millisecondsSinceEpoch}', n, const []);
+    current = t.id;
+    _put(t);
+  }
+
   void deleteTemplate(String id) {
-    templates = [for (final t in templates) if (t.id != id) t];
+    final n = NotionStore.instance;
+    _deleted = {..._deleted, id};
+    _local = [for (final t in _local) if (t.id != id) t];
+    n.queueUnitDelete(id, id.contains('-') ? id : n.unitPage(id));
     if (current == id) current = templates.firstOrNull?.id;
     _saveTpl();
     notifyListeners();
   }
 
-  /// Adds an exercise by name: a catalogue entry when the name matches one
-  /// (German label, label or alias), else an own exercise.
+  /// Adds an exercise by name: one from Notion "Übungen" (or OpenStrap's
+  /// catalogue while "Übungen" is still empty) when the name matches, else an
+  /// own exercise, which also goes to "Übungen".
   void addExercise(String raw, {String? key}) {
     final t = tpl;
     final n = raw.trim();
     if (t == null || (n.isEmpty && key == null)) return;
-    ExerciseDef? def = key == null ? null : exerciseByKey(key);
-    if (def == null && key == null) {
-      final q = n.toLowerCase();
-      for (final e in exerciseLibrary) {
-        if (e.labelFor('de').toLowerCase() == q ||
-            e.label.toLowerCase() == q ||
-            e.aliases.any((a) => a.toLowerCase() == q)) {
-          def = e;
-          break;
-        }
-      }
-    }
-    final k = key ?? def?.key ?? 'opgg_${_slug(n)}';
+    final k = key ?? exerciseKeyFor(n);
     if (t.ex.any((e) => e.key == k)) return;
-    if (def == null && exerciseByKey(k) == null) customNames[k] = n;
+    final def = exerciseByKey(k);
+    final known = exerciseNameOf(k);
+    if (known == null) {
+      customNames[k] = n;
+      NotionStore.instance.queueExercise(k, n, false);
+    }
     final last = lastOf(k);
-    final ex = FitEx(k, def?.labelFor('de') ?? customNames[k] ?? n,
+    final ex = FitEx(k, known ?? n,
         reps: last?.reps ?? 10, kg: last?.loadKg ?? (def == null || def.bodyweight ? null : 20));
-    templates = [
-      for (final x in templates) x.id == t.id ? FitTemplate(x.id, x.name, [...x.ex, ex]) : x
-    ];
-    _saveTpl();
-    notifyListeners();
+    _put(FitTemplate(t.id, t.name, [...t.ex, ex]));
   }
 
   void removeExercise(String key) {
     final t = tpl;
     if (t == null) return;
-    templates = [
-      for (final x in templates)
-        x.id == t.id ? FitTemplate(x.id, x.name, [for (final e in x.ex) if (e.key != key) e]) : x
-    ];
-    _saveTpl();
-    notifyListeners();
+    _put(FitTemplate(t.id, t.name, [for (final e in t.ex) if (e.key != key) e]));
   }
 
-  // ── history (read from OpenStrap's tables) ──
+  // ── history (Notion "Trainings" + "Sätze") ──
 
   /// Sets of the newest finished session per exercise ("zuletzt").
   final Map<String, List<LoggedSet>> _lastByEx = {};
@@ -299,83 +410,103 @@ class FitStore extends ChangeNotifier {
   LoggedSet? lastOf(String key) => lastSets(key).lastOrNull;
 
   Future<void> reload() async {
+    final n = NotionStore.instance;
+    _stamp = n.mirrorStamp;
+    _qLen = n.queue.length;
     try {
-      final now = DateTime.now();
-      final from = DateTime(now.year, now.month - 2, 1).millisecondsSinceEpoch ~/ 1000;
-      final rows = await LocalDb.sessionsInRange(from, now.millisecondsSinceEpoch ~/ 1000);
-      final db = await LocalDb.instance;
-      final setRows = await db.rawQuery(
-          'SELECT * FROM strength_set WHERE at_ts >= ? ORDER BY session_id, seq', [from]);
-      final bySession = <String, List<LoggedSet>>{};
-      for (final r in setRows) {
-        final reps = (r['reps'] as num?)?.toInt();
-        if (reps == null) continue;
-        (bySession['${r['session_id']}'] ??= []).add(LoggedSet('${r['exercise_key']}', reps,
-            loadKg: (r['load_kg'] as num?)?.toDouble(),
-            at: DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000)));
+      final setsBy = <String, List<NRow>>{};
+      for (final r in n.mSets.rows) {
+        for (final t in r.rel('Training')) {
+          (setsBy[bareId(t)] ??= []).add(r);
+        }
       }
       final out = <FitSession>[];
-      for (final r in rows) {
-        final id = '${r['id']}';
-        if (id == workoutId || hidden.contains(id)) continue; // running / deleted in Notion
-        if (r['status'] != null && r['status'] != 'done') continue;
-        final s = bySession[id] ?? const <LoggedSet>[];
-        final strength = '${r['type']}'.toLowerCase().replaceAll(' ', '_') == kFitType;
-        if (!strength && s.isEmpty) continue;
-        final m = meta[id];
+      for (final r in n.mTrain.rows) {
+        final a = r.start('Zeit');
+        if (a == null) continue;
+        final rows = setsBy[bareId(r.id)];
+        List<LoggedSet> s;
+        if (rows != null && rows.isNotEmpty) {
+          rows.sort((x, y) => (x.n('Nr') ?? 0).compareTo(y.n('Nr') ?? 0));
+          s = [
+            for (final x in rows)
+              if (x.n('Wiederholungen') != null)
+                LoggedSet(x.s('Schlüssel') ?? exerciseKeyFor(x.s('Übung') ?? ''), x.n('Wiederholungen')!.round(),
+                    loadKg: x.n('Gewicht (kg)')?.toDouble(), at: x.start('Zeit') ?? a)
+          ];
+        } else {
+          s = parseSetsText(r.s('Sätze') ?? '', a); // trainings from before "Sätze"
+        }
+        final pause = r.n('Pausen gesamt (min)') ?? r.n('Pausen (min)');
         out.add(FitSession(
-          id,
-          DateTime.fromMillisecondsSinceEpoch(((r['start_ts'] as num?)?.toInt() ?? 0) * 1000),
-          (r['duration_min'] as num?)?.toInt() ?? 0,
-          (r['strain'] as num?)?.toDouble(),
-          (r['max_hr'] as num?)?.toInt(),
+          r.id,
+          a,
+          r.n('Dauer (min)')?.round() ?? 0,
+          r.n('Strain')?.toDouble(),
+          r.n('Max Puls')?.round(),
           s,
-          m?['t'] as String?,
-          (m?['b'] as num?)?.toInt() ?? 0,
+          r.s('Einheit') ?? r.s('Vorlage'),
+          pause == null ? 0 : (pause * 60000).round(),
+          hasPause: pause != null,
+          avgHr: r.n('Ø Puls')?.round(),
         ));
       }
-      recent = out;
-      // "zuletzt" per exercise: newest finished session that has it, over all
-      // history (an exercise may be older than two months).
-      final cand = await LocalDb.strengthHistoryCandidates();
-      final newestSession = <String, String>{};
-      for (final r in cand.previous) {
-        final k = '${r['exercise_key']}';
-        if (hidden.contains('${r['session_id']}')) continue;
-        newestSession.putIfAbsent(k, () => '${r['session_id']}');
+      // Finished but not in Notion yet: "wartet auf Sync".
+      for (final o in n.pendingOps('training')) {
+        if (o['tid'] != null && n.mTrain.rows.any((r) => bareId(r.id) == bareId('${o['tid']}'))) continue;
+        final a = DateTime.fromMillisecondsSinceEpoch((o['a'] as num).toInt());
+        out.add(FitSession(
+          '${o['id']}',
+          a,
+          (o['dur'] as num?)?.toInt() ?? 0,
+          (o['strain'] as num?)?.toDouble(),
+          (o['max'] as num?)?.toInt(),
+          [
+            for (final x in (o['sl'] as List? ?? const []))
+              if (x is Map)
+                LoggedSet('${x['k']}', (x['r'] as num).toInt(),
+                    loadKg: (x['kg'] as num?)?.toDouble(),
+                    at: DateTime.fromMillisecondsSinceEpoch((x['t'] as num?)?.toInt() ?? 0))
+          ],
+          o['tpl'] as String?,
+          ((o['pause'] as num?)?.toInt() ?? 0) * 60000,
+          hasPause: o['pause'] != null,
+          avgHr: (o['avg'] as num?)?.toInt(),
+          pending: true,
+        ));
       }
+      out.sort((x, y) => y.start.compareTo(x.start));
+      recent = out;
       _lastByEx.clear();
-      for (final e in newestSession.entries) {
-        if (e.value == workoutId) continue;
-        final rs = await LocalDb.strengthSets(e.value);
-        _lastByEx[e.key] = [
-          for (final r in rs)
-            if ('${r['exercise_key']}' == e.key && r['reps'] != null)
-              LoggedSet(e.key, (r['reps'] as num).toInt(),
-                  loadKg: (r['load_kg'] as num?)?.toDouble(),
-                  at: DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000))
-        ];
+      for (final s in out) {
+        for (final x in s.sets) {
+          if (_lastByEx.containsKey(x.exerciseKey)) continue;
+          _lastByEx[x.exerciseKey] = [for (final y in s.sets) if (y.exerciseKey == x.exerciseKey) y];
+        }
       }
     } catch (_) {/* keeps what it had */}
+    // Units that reached Notion no longer need the local copy.
+    final pendingIds = {for (final o in n.pendingOps('unit')) '${o['lid']}'};
+    final delPending = {for (final o in n.pendingOps('unit_del')) '${o['lid']}'};
+    final before = _local.length + _deleted.length;
+    _local = [for (final t in _local) if (pendingIds.contains(t.id)) t];
+    _deleted = {for (final d in _deleted) if (delPending.contains(d)) d};
+    if (current != null && !current!.contains('-')) {
+      final pid = n.unitPage(current!);
+      if (pid != null) current = pid;
+    }
+    if (_local.length + _deleted.length != before) _saveTpl();
     loaded = true;
     notifyListeners();
   }
 
   /// Every finished session of [key], oldest first: (day, sets).
   Future<List<(DateTime, List<LoggedSet>)>> historyOf(String key) async {
-    final rows = await LocalDb.recentSetsFor(key, limit: 400);
-    final by = <String, List<LoggedSet>>{};
-    final when = <String, DateTime>{};
-    for (final r in rows) {
-      final sid = '${r['session_id']}';
-      if (sid == workoutId || hidden.contains(sid) || r['reps'] == null) continue;
-      final at = DateTime.fromMillisecondsSinceEpoch(((r['at_ts'] as num?)?.toInt() ?? 0) * 1000);
-      (by[sid] ??= []).add(LoggedSet(key, (r['reps'] as num).toInt(),
-          loadKg: (r['load_kg'] as num?)?.toDouble(), at: at));
-      final w = when[sid];
-      if (w == null || at.isBefore(w)) when[sid] = at;
+    final out = <(DateTime, List<LoggedSet>)>[];
+    for (final s in recent) {
+      final l = [for (final x in s.sets) if (x.exerciseKey == key) x];
+      if (l.isNotEmpty) out.add((s.start, l));
     }
-    final out = [for (final sid in by.keys) (when[sid]!, by[sid]!.reversed.toList())];
     out.sort((a, b) => a.$1.compareTo(b.$1));
     return out;
   }
@@ -491,7 +622,8 @@ class FitStore extends ChangeNotifier {
   }
 
   /// Ends the workout: OpenStrap closes its session, the sets are written
-  /// once more, the Notion copy is queued. Returns false if nothing ran.
+  /// once more (OpenStrap needs them), and the training with its sets is
+  /// queued for Notion ("Trainings" + "Sätze"). Returns false if nothing ran.
   Future<bool> finish(AppState app) async {
     final id = workoutId;
     if (id == null) return false;
@@ -513,9 +645,6 @@ class FitStore extends ChangeNotifier {
       OToast.instance.show('Speichern fehlgeschlagen – Sätze bleiben, bitte nochmal beenden');
       return false;
     }
-    meta[id] = {'t': runTemplate, 'b': breakMs, 'n': breaks};
-    if (meta.length > 500) meta.remove(meta.keys.first);
-    Prefs.setString(_kMeta, jsonEncode(meta));
     var vol = 0.0;
     for (final s in done) {
       if (s.loadKg != null) vol += s.loadKg! * s.reps;
@@ -530,6 +659,11 @@ class FitStore extends ChangeNotifier {
       volumeKg: done.any((s) => s.loadKg != null) ? vol : null,
       setCount: done.length,
       setsText: setsText(done),
+      setList: [
+        for (final s in done)
+          {'k': s.exerciseKey, 'n': exName(s.exerciseKey), 'kg': s.loadKg, 'r': s.reps, 't': s.at.millisecondsSinceEpoch}
+      ],
+      breakCount: breaks,
       avgHr: avgHr?.round(),
       maxHr: maxHr,
       strain: strain,
@@ -949,10 +1083,22 @@ class _FitnessTodayState extends State<FitnessToday> {
       if (q.isEmpty || n.toLowerCase().contains(q)) out.add((k, n));
     }
     if (q.isNotEmpty) {
-      for (final e in exerciseLibrary) {
-        if (out.length >= 8) break;
-        if (inT.contains(e.key) || used.contains(e.key)) continue;
-        if (e.matches(q, 'de')) out.add((e.key, e.labelFor('de')));
+      // Paket 9: suggestions from Notion "Übungen" (OpenStrap's catalogue
+      // only while "Übungen" is still empty).
+      final ex = NotionStore.instance.mEx.rows;
+      if (ex.isNotEmpty) {
+        for (final r in ex) {
+          if (out.length >= 8) break;
+          final k = r.s('Schlüssel'), nm = r.s('Name');
+          if (k == null || nm == null || inT.contains(k) || used.contains(k)) continue;
+          if (nm.toLowerCase().contains(q)) out.add((k, nm));
+        }
+      } else {
+        for (final e in exerciseLibrary) {
+          if (out.length >= 8) break;
+          if (inT.contains(e.key) || used.contains(e.key)) continue;
+          if (e.matches(q, 'de')) out.add((e.key, e.labelFor('de')));
+        }
       }
     }
     if (out.isEmpty) return const SizedBox.shrink();
@@ -1269,11 +1415,11 @@ class FitnessPeriod extends StatelessWidget {
           final vol = [for (final l in per) sumOr(l, (s) => s.volumeKg == null ? null : s.volumeKg! / 1000)];
           final time = [for (final l in per) l.isEmpty ? null : sumOr(l, (s) => s.durMin / 60)];
           final pause = [
-            for (final l in per) sumOr(l, (s) => f.meta.containsKey(s.id) ? s.breakMs / 60000 : null)
+            for (final l in per) sumOr(l, (s) => s.hasPause ? s.breakMs / 60000 : null)
           ];
           final strain = [for (final l in per) sumOr(l, (s) => s.strain)];
           final trainDays = per.where((l) => l.isNotEmpty).length;
-          final withPause = all.where((s) => f.meta.containsKey(s.id)).toList();
+          final withPause = all.where((s) => s.hasPause).toList();
           final avgPause = withPause.isEmpty
               ? null
               : withPause.fold<int>(0, (a, s) => a + s.breakMs) / withPause.length / 60000;

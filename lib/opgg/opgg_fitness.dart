@@ -22,7 +22,7 @@ import 'package:provider/provider.dart';
 import '../data/db.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
-import '../ui2/activity/catalogue.dart' show ExerciseDef, exerciseByKey, exerciseLibrary;
+import '../ui2/activity/catalogue.dart' show exerciseByKey, exerciseLibrary;
 import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';

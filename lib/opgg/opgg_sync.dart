@@ -645,6 +645,7 @@ class NotionStore extends ChangeNotifier {
   final mUnits = Mirror('einheiten'), mEx = Mirror('uebungen'), mMetrics = Mirror('messwerte');
   final mSleep = Mirror('schlaf'), mDays = Mirror('tageswerte'), mReports = Mirror('berichte');
   bool mirrorsLoaded = false;
+  void _changed() => notifyListeners();
   int mirrorStamp = 0; // changes whenever a mirror changed (screens reload)
   bool _fullDone = false; // first sync of this run pulls everything
 

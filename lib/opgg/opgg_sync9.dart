@@ -144,7 +144,7 @@ extension NotionMirrors on NotionStore {
     metricsDs = NotionStore._nz(Prefs.getString(_k9Metrics, ''));
     mirrorsLoaded = true;
     mirrorStamp++;
-    notifyListeners();
+    _changed();
   }
 
   Future<void> _clearMirrors() async {

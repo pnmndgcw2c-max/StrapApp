@@ -55,7 +55,11 @@ String syncLabel(SyncState s, NotionStore n) => switch (s) {
       SyncState.off => 'nicht verbunden',
       SyncState.syncing => 'synchronisiert …',
       SyncState.ok => 'aktuell',
-      SyncState.idle => n.queue.isEmpty ? 'wartet auf nächsten Sync' : '${n.queue.length} ausstehend',
+      SyncState.idle => n.offline
+          ? 'offline · letzter Notion-Stand ${agoLabel(n.lastOk)}'
+          : n.queue.isEmpty
+              ? 'wartet auf nächsten Sync'
+              : '${n.queue.length} ausstehend',
       SyncState.error => n.lastError ?? 'lange nicht synchronisiert',
     };
 

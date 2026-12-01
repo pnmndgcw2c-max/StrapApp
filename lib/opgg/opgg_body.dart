@@ -512,7 +512,9 @@ class _BodyTodayState extends State<BodyToday> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(m.name, style: O.body),
               const SizedBox(height: 2),
-              Text(_when(last), style: O.small),
+              Text(
+                  '${_when(last)}${last != null && NotionStore.instance.pendingOps('body').any((o) => o['eid'] == last.id) ? ' · wartet auf Sync' : ''}',
+                  style: O.small),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

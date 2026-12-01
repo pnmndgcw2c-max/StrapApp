@@ -669,9 +669,14 @@ class NotionStore extends ChangeNotifier {
   bool get configured => _token != null && tasksDs != null && sessionsDs != null;
   bool get hasToken => _token != null;
 
+  /// Paket 9: no connection → the app shows the last Notion state and the
+  /// Sync pill is orange (not red).
+  bool offline = false;
+
   SyncState get state {
     if (!configured) return SyncState.off;
     if (syncing) return SyncState.syncing;
+    if (offline) return SyncState.idle;
     final age = DateTime.now().millisecondsSinceEpoch - lastOk;
     if (lastError != null || age > const Duration(hours: 2).inMilliseconds) {
       return SyncState.error;
@@ -1219,6 +1224,7 @@ class NotionStore extends ChangeNotifier {
       lastOk = DateTime.now().millisecondsSinceEpoch;
       Prefs.setInt(_kLastOk, lastOk);
       lastError = null;
+      offline = false;
       final summary = syncSummary(count);
       if (manual || summary.isNotEmpty) {
         addLog('Notion', true, summary.isEmpty ? '${tasks.length} offene Aufgaben' : summary);
@@ -1226,7 +1232,8 @@ class NotionStore extends ChangeNotifier {
       // 6. one line per sync in "Sync-Protokoll".
       await _pushLog(api, summary, true);
     } on NotionError catch (e) {
-      lastError = e.human;
+      offline = e.status == 0;
+      lastError = offline ? null : e.human;
       addLog('Notion', false, e.human);
       final summary = syncSummary(count);
       if (summary.isNotEmpty) await _pushLog(api, '$summary (dann: ${e.human})', false);

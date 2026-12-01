@@ -1,0 +1,53 @@
+# OPGG on Codemagic: the same unsigned IPA as .github/workflows/opgg-ios.yml,
+# for when GitHub hands out no macOS runner (since 30.11.2026).
+# Jonas installs it with Sideloadly (free Apple ID), so nothing is signed here
+# and no secrets are needed. The IPA is downloaded from the build page.
+#
+# Build numbers continue OPGG's count: b = Codemagic build number + 27
+# (the first Codemagic build is b28). Failed builds use a number too.
+
+workflows:
+  opgg-ios:
+    name: OPGG iOS (unsigniert)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.41.6 # same pin as upstream
+      xcode: latest
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: opgg/build
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      # No backend, no health-data upload, no Firebase secrets.
+      - name: Write .env
+        script: |
+          echo "COMPANION_URL=" > .env
+          echo "BACKEND_URL=" >> .env
+          echo "ENABLE_HEALTH_DATA_CONTRIBUTION=false" >> .env
+      - name: Install flutterfire (Crashlytics build phase expects it)
+        script: |
+          dart pub global activate flutterfire_cli 1.4.0
+          echo "PATH=$PATH:$HOME/.pub-cache/bin" >> $CM_ENV
+      - name: flutter pub get
+        script: flutter pub get
+      - name: Build unsigned IPA
+        script: |
+          set -e
+          N=$((BUILD_NUMBER + 27))
+          SHA=$(git rev-parse --short HEAD)
+          flutter build ios --release --no-codesign --dart-define-from-file=.env \
+            --dart-define=OPGG_BUILD=$N --dart-define=OPGG_SHA=$SHA
+          # The Watch companion breaks free-account resigning.
+          rm -rf build/ios/iphoneos/Runner.app/Watch
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -qr "OPGG-b$N-$SHA.ipa" Payload
+          echo "IPA: OPGG-b$N-$SHA.ipa"
+    artifacts:
+      - build/ios/iphoneos/OPGG-b*.ipa

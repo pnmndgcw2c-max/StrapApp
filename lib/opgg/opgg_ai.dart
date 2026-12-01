@@ -25,6 +25,7 @@ import 'opgg_charts.dart' show avgOf;
 import 'opgg_data.dart';
 import 'opgg_fitness.dart' show FitSession, FitStore, exName, fmtSet;
 import 'opgg_focus.dart';
+import 'opgg_mirror.dart' show NRow;
 import 'opgg_overview.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
@@ -333,9 +334,13 @@ List<String> _notes(OpggDay? d, RKind k) => [
     ];
 
 /// The filled prompt for [k], built from what the screens already have.
+/// Title of the report for [p] – also how a saved one is found in Notion.
+String reportTitle(RKind k, RPeriod p) =>
+    '${k.reportName} ${k.area} · ${_span(k == RKind.day ? p.fwd : [p.fwd.first, DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1)])}';
+
 ({String title, String prompt, RPeriod p}) buildReport(RKind k, OpggDay? d) {
   final p = RPeriod.of(k);
-  final title = '${k.reportName} ${k.area} · ${_span(k == RKind.day ? p.fwd : [p.fwd.first, DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1)])}';
+  final title = reportTitle(k, p);
   final until = DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1);
   final energy = d == null ? null : Energy.of(d).total;
   final List<(String, String)> back, fwd;
@@ -345,7 +350,7 @@ List<String> _notes(OpggDay? d, RKind k) => [
       ..._fitBlock(p.fwd),
       ('Tage übrig', '${p.left}'),
       if (d != null) ('Energie heute (0–100)', energy == null ? _na : '${energy.round()}'),
-      ('Vorlagen', FitStore.instance.templates.isEmpty ? _na : [for (final t in FitStore.instance.templates) t.name].join('; ')),
+      ('Einheiten', FitStore.instance.templates.isEmpty ? _na : [for (final t in FitStore.instance.templates) t.name].join('; ')),
     ];
   } else if (k.isTasks) {
     back = _tasksBlock(p.back);
@@ -439,13 +444,43 @@ List<RSection> parseAnswer(String raw, RPeriod p) {
 
 // ── store ────────────────────────────────────────────────────────────────────
 
+/// A report saved in Notion, read back from its page text.
+Report reportFromNotion(RKind k, NRow row, String text) {
+  final secs = <RSection>[];
+  String? head;
+  final body = <String>[], pts = <String>[];
+  void flush() {
+    if (head == null && body.isEmpty && pts.isEmpty) return;
+    secs.add(RSection(head ?? 'BERICHT', body.join('\n').trim(), [...pts]));
+    body.clear();
+    pts.clear();
+  }
+
+  for (final l in text.split('\n')) {
+    if (l.startsWith('## ')) {
+      flush();
+      head = l.substring(3).trim();
+    } else if (l.startsWith('- ')) {
+      pts.add(l.substring(2).trim());
+    } else if (l.trim().isNotEmpty) {
+      body.add(l.trim());
+    }
+  }
+  flush();
+  final p = RPeriod.of(k);
+  final at = row.start('Erstellt') ?? DateTime.fromMillisecondsSinceEpoch(row.created);
+  final first = p.fwd.first;
+  return Report(k, p.key, row.s('Name') ?? reportTitle(k, p), row.s('Modell') ?? '—', '',
+      at.millisecondsSinceEpoch, secs, first, DateTime(first.year, first.month, first.day + p.total - 1),
+      savedAt: at.millisecondsSinceEpoch);
+}
+
 class ReportStore extends ChangeNotifier {
   ReportStore._() {
+    // Paket 9: a written report stays only in memory until it is saved;
+    // saved reports are read from Notion "Berichte". Old local copies go.
     for (final k in RKind.values) {
-      try {
-        final r = Report.fromJson(jsonDecode(Prefs.getString(_pref(k), '')));
-        if (r != null) _last[k] = r;
-      } catch (_) {}
+      Prefs.setString(_pref(k), '');
     }
   }
   static final ReportStore instance = ReportStore._();
@@ -468,16 +503,41 @@ class ReportStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pen: opens the saved report of the current period, else writes one;
-  /// pressed while a report is open, it writes a new one.
+  final Set<RKind> _loading = {};
+  bool isLoading(RKind k) => _loading.contains(k);
+
+  /// Pen: opens the report of the current period (the one just written, else
+  /// the one saved in Notion), else writes one; pressed while a report is
+  /// open, it writes a new one.
   Future<void> pen(RKind k, CoachConfig cfg, OpggDay? day) async {
-    if (_busy.contains(k)) return;
+    if (_busy.contains(k) || _loading.contains(k)) return;
     final cached = _last[k];
     if (!_open.contains(k) && cached != null && cached.key == RPeriod.of(k).key) {
       _open.add(k);
       _err.remove(k);
       notifyListeners();
       return;
+    }
+    if (!_open.contains(k)) {
+      final n = NotionStore.instance;
+      final title = reportTitle(k, RPeriod.of(k));
+      final row = n.mReports.rows.where((r) => r.s('Name') == title).toList()
+        ..sort((a, b) => b.created.compareTo(a.created));
+      if (row.isNotEmpty) {
+        _loading.add(k);
+        _open.add(k);
+        _err.remove(k);
+        notifyListeners();
+        final text = await n.reportText(row.first.id);
+        _loading.remove(k);
+        if (text != null) {
+          _last[k] = reportFromNotion(k, row.first, text);
+        } else {
+          _err[k] = 'Der gespeicherte Bericht ließ sich nicht aus Notion laden. Ist das Handy online?';
+        }
+        notifyListeners();
+        return;
+      }
     }
     await write(k, cfg, day);
   }
@@ -504,8 +564,7 @@ class ReportStore extends ChangeNotifier {
       final first = b.p.fwd.first;
       final r = Report(k, b.p.key, b.title, cfg.model, b.prompt, DateTime.now().millisecondsSinceEpoch,
           parseAnswer(raw, b.p), first, DateTime(first.year, first.month, first.day + b.p.total - 1));
-      _last[k] = r;
-      Prefs.setString(_pref(k), jsonEncode(r.toJson()));
+      _last[k] = r; // only in memory until "In Notion speichern" (Paket 9)
       NotionStore.instance.addLog('KI', true, '${k.reportName} ${k.area} geschrieben');
     } on CoachException catch (e) {
       _err[k] = 'Bericht fehlgeschlagen: ${e.message}';
@@ -530,9 +589,7 @@ class ReportStore extends ChangeNotifier {
     final err = await NotionStore.instance.saveReport(r);
     _saving.remove(k);
     if (err == null) {
-      final s = r.saved(DateTime.now().millisecondsSinceEpoch);
-      _last[k] = s;
-      Prefs.setString(_pref(k), jsonEncode(s.toJson()));
+      _last[k] = r.saved(DateTime.now().millisecondsSinceEpoch);
       OToast.instance.show('Bericht in Notion gespeichert');
     } else {
       OToast.instance.show(err);
@@ -626,11 +683,12 @@ class _ReportPanelState extends State<ReportPanel> {
           Widget child;
           if (!s.isOpen(k)) {
             child = const SizedBox(width: double.infinity);
-          } else if (busy) {
+          } else if (busy || s.isLoading(k)) {
             child = _box(Row(children: [
               const Dot(O.ink, size: 7),
               const SizedBox(width: 8),
-              Text('${k.reportName} wird geschrieben …', style: const TextStyle(fontSize: 13, color: O.ink2)),
+              Text(busy ? '${k.reportName} wird geschrieben …' : '${k.reportName} wird aus Notion geladen …',
+                  style: const TextStyle(fontSize: 13, color: O.ink2)),
             ]));
           } else if (err != null) {
             child = _box(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -672,10 +730,10 @@ class _ReportPanelState extends State<ReportPanel> {
               Row(children: [
                 Expanded(
                   child: GestureDetector(
-                    onTap: () => setState(() => _inputs = !_inputs),
+                    onTap: r.prompt.isEmpty ? null : () => setState(() => _inputs = !_inputs),
                     child: Text(
-                        'Erstellt um ${hhmm(DateTime.fromMillisecondsSinceEpoch(r.at))} · ${r.model}\n'
-                        '${_inputs ? 'Werte ausblenden' : 'Werte anzeigen'}',
+                        'Erstellt ${wdDm(DateTime.fromMillisecondsSinceEpoch(r.at))} um ${hhmm(DateTime.fromMillisecondsSinceEpoch(r.at))} · ${r.model}'
+                        '${r.prompt.isEmpty ? '\naus Notion' : _inputs ? '\nWerte ausblenden' : '\nWerte anzeigen'}',
                         style: const TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
                   ),
                 ),
@@ -695,7 +753,7 @@ class _ReportPanelState extends State<ReportPanel> {
                           : () => s.saveToNotion(k)),
                 ),
               ]),
-              if (_inputs) ...[
+              if (_inputs && r.prompt.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(10),

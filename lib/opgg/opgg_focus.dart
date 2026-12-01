@@ -19,6 +19,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'opgg_charts.dart';
 import 'opgg_style.dart';
+import 'opgg_mirror.dart' show bareId;
 import 'opgg_sync.dart' show NotionStore;
 import 'opgg_toast.dart';
 
@@ -91,6 +92,7 @@ class FocusStore extends ChangeNotifier {
   static const _kLog = 'opgg_focus_log';
   static const _kType = 'opgg_focus_type';
   static const _kRemind = 'opgg_focus_remind'; // -1 auto, 0 off, else minutes
+  static const _kWiped = 'opgg_p9_focus_wiped';
 
   FPhase phase = FPhase.idle;
   String type = 'learn';
@@ -99,7 +101,56 @@ class FocusStore extends ChangeNotifier {
   String? taskId, taskTitle;
   int remind = -1;
   int _buzzedBlock = 0; // reminder blocks already buzzed since lastResume
+
+  /// Paket 9: only sessions that are not in Notion yet ("wartet auf Sync").
+  /// Everything else comes from the Notion table "Sessions" ([all]).
   List<FocusSession> log = [];
+
+  /// Every session: Notion's "Sessions" (mirror) plus the ones still waiting.
+  List<FocusSession> get all {
+    final n = NotionStore.instance;
+    final key = '${n.mirrorStamp}:${log.length}:${n.configured}';
+    if (key == _allKey) return _all;
+    final out = <FocusSession>[];
+    if (n.configured) {
+      for (final r in n.mSessions.rows) {
+        final a = r.start('Zeit');
+        if (a == null) continue;
+        final b = r.end('Zeit') ?? a;
+        final min = r.n('Dauer (min)') ?? b.difference(a).inMinutes;
+        final p = r.n('Fortschritt');
+        final hr = r.n('Ø Puls');
+        if (hr != null) _hr[r.id] = hr.round();
+        out.add(FocusSession(
+          id: r.id,
+          type: 'learn',
+          title: r.s('Name'),
+          taskId: r.rel('Aufgabe').firstOrNull,
+          start: a.millisecondsSinceEpoch,
+          end: b.millisecondsSinceEpoch,
+          studiedMs: (min * 60000).round(),
+          breakMs: ((r.n('Pausen (min)') ?? 0) * 60000).round(),
+          breaks: 0,
+          progress: p == null ? null : (p * 100).round(),
+        ));
+      }
+    }
+    final seen = {for (final x in out) bareId(x.id)};
+    _all = [...out, for (final x in log) if (!seen.contains(bareId(x.id))) x]
+      ..sort((x, y) => x.start.compareTo(y.start));
+    _allKey = key;
+    return _all;
+  }
+
+  List<FocusSession> _all = const [];
+  String _allKey = '';
+
+  /// The queued session reached Notion: it now comes from the mirror.
+  void uploaded(String id) {
+    log = [for (final x in log) if (x.id != id) x];
+    _saveLog();
+    notifyListeners();
+  }
 
   /// Set by the shell: buzzes the band (best-effort, never throws).
   Future<void> Function()? buzz;
@@ -108,6 +159,11 @@ class FocusStore extends ChangeNotifier {
   void _load() {
     type = Prefs.getString(_kType, 'learn') == 'work' ? 'work' : 'learn';
     remind = Prefs.getInt(_kRemind, -1);
+    // Paket 9 (Jonas): the old local list is deleted, not copied to Notion.
+    if (!Prefs.getBool(_kWiped, false)) {
+      Prefs.setString(_kLog, '[]');
+      Prefs.setBool(_kWiped, true);
+    }
     try {
       final raw = jsonDecode(Prefs.getString(_kLog, '[]'));
       log = [
@@ -201,9 +257,6 @@ class FocusStore extends ChangeNotifier {
   }
 
   void _saveLog() {
-    // Keep ~100 days locally; Notion is the long-term store.
-    final cut = DateTime.now().subtract(const Duration(days: 100)).millisecondsSinceEpoch;
-    log = [for (final s in log) if (s.end >= cut) s];
     Prefs.setString(_kLog, jsonEncode([for (final s in log) s.toJson()]));
   }
 
@@ -365,7 +418,7 @@ class FocusStore extends ChangeNotifier {
 
   // ── stats ──
   List<FocusSession> onDay(DateTime day) => [
-        for (final s in log)
+        for (final s in all)
           if (_sameDay(DateTime.fromMillisecondsSinceEpoch(s.start), day)) s,
       ];
 
@@ -947,12 +1000,13 @@ class _SessionRow extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 14, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
             const SizedBox(height: 2),
-            FutureBuilder<int?>(
-              future: FocusStore.instance.avgHr(s),
-              builder: (c, snap) => Text(
-                  snap.data == null ? 'wartet auf Sync' : 'Ø ${snap.data} bpm',
-                  style: O.small),
-            ),
+            if (NotionStore.instance.sessionPending(s.id))
+              const Text('wartet auf Sync', style: O.small)
+            else
+              FutureBuilder<int?>(
+                future: FocusStore.instance.avgHr(s),
+                builder: (c, snap) => Text(snap.data == null ? 'Ø —' : 'Ø ${snap.data} bpm', style: O.small),
+              ),
           ]),
         ]),
       ),

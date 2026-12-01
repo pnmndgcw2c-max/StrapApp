@@ -11,11 +11,18 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../data/local_repository.dart';
+import '../models/payloads.dart' show TrendPoint;
 import '../state/prefs.dart';
 import 'notion_api.dart';
 import 'opgg_ai.dart' show Report;
+import 'opgg_data.dart';
+import 'opgg_focus.dart' show FocusSession, FocusStore;
+import 'opgg_mirror.dart';
+import 'opgg_style.dart' show wdDm, de;
 import 'opgg_tasks.dart' show suggest;
-import 'opgg_focus.dart' show FocusSession;
+
+part 'opgg_sync9.dart';
 
 // ── schema (created by OPGG on the shared "OPGG" page) ─────────────────────
 
@@ -72,6 +79,7 @@ Map<String, Object?> sessionsSchema(String tasksDs) => {
       'Fortschritt': {
         'number': {'format': 'percent'}
       },
+      'Ø Puls': _num(),
     };
 
 Map<String, Object?> reportsSchema() => {
@@ -91,10 +99,12 @@ Map<String, Object?> _num() => {
 /// "Bankdrücken: 8 × 40 kg, 8 × 40 kg; Klimmzüge: 8 × KG, …".
 Map<String, Object?> trainSchema() => {
       'Name': {'title': {}},
-      'Vorlage': _sel(const []),
+      'Einheit': _sel(const []),
       'Zeit': {'date': {}},
       'Dauer (min)': _num(),
       'Pausen (min)': _num(),
+      'Anzahl Pausen': _num(),
+      'Pausen gesamt (min)': _num(),
       'Volumen (kg)': _num(),
       'Satzanzahl': _num(),
       'Sätze': {'rich_text': {}},
@@ -119,6 +129,7 @@ Map<String, Object?> profileSchema() => {
       'Geburtsjahr': _num(),
       'Größe (cm)': _num(),
       'Geschlecht': _sel(const [('männlich', 'blue'), ('weiblich', 'pink'), ('keine Angabe', 'gray')]),
+      'Trainings pro Woche': _num(),
     };
 
 /// OpenStrap's sex codes ↔ the Notion choices.
@@ -355,6 +366,8 @@ class NotionStore extends ChangeNotifier {
     double? volumeKg,
     required int setCount,
     required String setsText,
+    List<Map<String, Object?>> setList = const [],
+    int breakCount = 0,
     int? avgHr,
     int? maxHr,
     double? strain,
@@ -366,7 +379,7 @@ class NotionStore extends ChangeNotifier {
         'op': 'training', 'uid': '${DateTime.now().microsecondsSinceEpoch}', 'nb': 0,
         'id': id, 'tpl': template, 'a': start.millisecondsSinceEpoch, 'b': end.millisecondsSinceEpoch,
         'dur': activeMin, 'pause': breakMin, 'vol': volumeKg, 'n': setCount, 'sets': setsText,
-        'avg': avgHr, 'max': maxHr, 'strain': strain,
+        'avg': avgHr, 'max': maxHr, 'strain': strain, 'sl': setList, 'np': breakCount,
       }
     ];
     _persistQueue();
@@ -398,10 +411,6 @@ class NotionStore extends ChangeNotifier {
   Map<String, dynamic>? Function()? profileLocal;
   void Function(Map<String, dynamic> fields)? profileApply;
 
-  /// Paket 8b/10: finished workouts (OpenStrap session id, start) and a way
-  /// to hide those whose Trainings row was deleted in Notion. Set by the shell.
-  List<({String id, int startMs})> Function()? trainingsLocal;
-  void Function(Set<String> ids)? trainingsGone;
 
   static String _bare(String id) => id.replaceAll('-', '');
 
@@ -484,50 +493,6 @@ class NotionStore extends ChangeNotifier {
     Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
     out.sort((a, b) => a.t.compareTo(b.t));
     bodyApply!(out, keep);
-  }
-
-  /// Paket 10: a Trainings row deleted in Notion hides that workout in OPGG
-  /// (OpenStrap keeps its session). Workouts from before the link was kept
-  /// are linked once by their start minute.
-  Future<void> _pullTrainings(NotionApi api) async {
-    if (trainDs == null || trainingsGone == null) return;
-    final List<Map<String, dynamic>> rows;
-    try {
-      rows = await api.query(trainDs!);
-    } on NotionError catch (e) {
-      if (e.status != 400 && e.status != 404) rethrow;
-      trainDs = null;
-      Prefs.setString(_kTrainDs, '');
-      _sessionPages.removeWhere((k, _) => k.startsWith('train:'));
-      Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
-      return;
-    }
-    final alive = {for (final r in rows) _bare('${r['id']}')};
-    final byStart = <int, String>{};
-    for (final r in rows) {
-      final z = ((r['properties'] as Map?) ?? const {})['Zeit'];
-      final a = z is Map && z['date'] is Map ? DateTime.tryParse('${z['date']['start']}') : null;
-      if (a != null) byStart[a.millisecondsSinceEpoch ~/ 60000] = '${r['id']}';
-    }
-    var changed = false;
-    for (final w in trainingsLocal?.call() ?? const <({String id, int startMs})>[]) {
-      final k = 'train:${w.id}';
-      if (_sessionPages.containsKey(k)) continue;
-      final m = w.startMs ~/ 60000;
-      final pid = byStart[m] ?? byStart[m - 1] ?? byStart[m + 1];
-      if (pid != null) {
-        _sessionPages[k] = pid;
-        changed = true;
-      }
-    }
-    final gone = <String>{};
-    _sessionPages.removeWhere((k, v) {
-      if (!k.startsWith('train:') || alive.contains(_bare(v))) return false;
-      gone.add(k.substring(6));
-      return true;
-    });
-    if (changed || gone.isNotEmpty) Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
-    if (gone.isNotEmpty) trainingsGone!(gone);
   }
 
   // ── profile (Paket 8b) ──
@@ -654,7 +619,8 @@ class NotionStore extends ChangeNotifier {
 
   /// Notion link of a logged session, once it has been uploaded.
   String? sessionUrl(String sessionId) {
-    final id = _sessionPages[sessionId];
+    // Sessions from the mirror carry their Notion page id themselves.
+    final id = _sessionPages[sessionId] ?? (sessionId.contains('-') ? sessionId : null);
     return id == null ? null : 'https://www.notion.so/${id.replaceAll('-', '')}';
   }
 
@@ -664,6 +630,23 @@ class NotionStore extends ChangeNotifier {
 
   String? _token;
   String? pageId, pageTitle, tasksDs, sessionsDs, reportsDs, logDs, trainDs, bodyDs;
+
+  // ── Paket 9: mirrors of the tables the app reads (see opgg_sync9.dart) ──
+  String? unitsDs, exDs, setsDs, sleepDs, daysDs, metricsDs;
+  final mSessions = Mirror('sessions'), mTrain = Mirror('trainings'), mSets = Mirror('saetze');
+  final mUnits = Mirror('einheiten'), mEx = Mirror('uebungen'), mMetrics = Mirror('messwerte');
+  final mSleep = Mirror('schlaf'), mDays = Mirror('tageswerte'), mReports = Mirror('berichte');
+  bool mirrorsLoaded = false;
+  int mirrorStamp = 0; // changes whenever a mirror changed (screens reload)
+  bool _fullDone = false; // first sync of this run pulls everything
+
+  /// Set by the screens: OpenStrap's catalogue and Körper chips (copied to
+  /// Notion once), the band data and repository for "Schlaf"/"Tageswerte".
+  List<ExSeed> Function()? exCatalog;
+  List<MetricSeed> Function()? metricsSeed;
+  OpggDay? Function()? bandDay;
+  double Function()? sleepNeed;
+  LocalRepository? repo;
   List<OTask> tasks = [];
   List<OTask> done = []; // finished in the last ~62 days (Woche/Monat + Monatsbericht)
   List<Map<String, dynamic>> queue = [];
@@ -723,6 +706,7 @@ class NotionStore extends ChangeNotifier {
       queue = [];
     }
     unawaited(_readToken());
+    unawaited(loadMirrors());
   }
 
   /// Reads the Notion key. A failed or empty read while a connection is on
@@ -808,8 +792,11 @@ class NotionStore extends ChangeNotifier {
   void _persistQueue() => Prefs.setString(_kQueue, jsonEncode(queue));
 
   void addLog(String src, bool ok, String msg) {
-    log = [SyncLogEntry(DateTime.now().millisecondsSinceEpoch, src, ok, msg), ...log];
-    if (log.length > 80) log = log.sublist(0, 80);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // Paket 9: on the device the Protokoll keeps 7 days.
+    final cut = now - const Duration(days: 7).inMilliseconds;
+    log = [SyncLogEntry(now, src, ok, msg), for (final e in log) if (e.t >= cut) e];
+    if (log.length > 400) log = log.sublist(0, 400);
     Prefs.setString(_kLog, jsonEncode([for (final e in log) e.toJson()]));
     notifyListeners();
   }
@@ -903,7 +890,7 @@ class NotionStore extends ChangeNotifier {
     try {
       reportsDs ??= await _ensureDs(api, kReportsTitle, '📝', reportsSchema(), _kReportsDs);
       final art = r.title.split(' ').first;
-      await api.createPage(reportsDs!, {
+      final row = await api.createRow(reportsDs!, {
         'Name': NotionApi.title(r.title),
         'Art': NotionApi.select(art),
         'Bereich': NotionApi.select(r.kind.name.startsWith('tasks')
@@ -921,6 +908,9 @@ class NotionStore extends ChangeNotifier {
           for (final p in s.points) NotionApi.block('bulleted_list_item', p),
         ],
       ]);
+      mReports.put(NRow.fromPage(row));
+      await mReports.save();
+      mirrorStamp++;
       addLog('Notion', true, 'Bericht gespeichert: ${r.title}');
       return null;
     } on NotionError catch (e) {
@@ -931,29 +921,19 @@ class NotionStore extends ChangeNotifier {
     }
   }
 
-  /// Copies new Protokoll entries to "Sync-Protokoll". Never fails the sync.
-  Future<void> _pushLog(NotionApi api) async {
-    if (!logToNotion || pageId == null) return;
-    var until = Prefs.getInt(_kLogUntil, 0);
-    if (until == 0) {
-      // First run: start from now, not with the whole local history.
-      until = DateTime.now().millisecondsSinceEpoch - 1;
-      Prefs.setInt(_kLogUntil, until);
-    }
-    final fresh = [for (final e in log.reversed) if (e.t > until) e];
-    if (fresh.isEmpty) return;
+  /// Paket 9: one row per sync in "Sync-Protokoll" saying what and how much
+  /// went to Notion. Never fails the sync.
+  Future<void> _pushLog(NotionApi api, String summary, bool ok) async {
+    if (!logToNotion || pageId == null || summary.isEmpty) return;
     try {
       logDs ??= await _ensureDs(api, kLogTitle, '🧾', logSchema(), _kLogDs);
-      for (final e in fresh.take(20)) {
-        await api.createPage(logDs!, {
-          'Name': NotionApi.title(e.msg),
-          'Quelle': NotionApi.select(e.src),
-          'Status': NotionApi.select(e.ok ? 'ok' : 'Fehler'),
-          'Zeit': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(e.t)),
-        });
-        Prefs.setInt(_kLogUntil, e.t);
-      }
-    } catch (_) {/* next sync tries again */}
+      await api.createPage(logDs!, {
+        'Name': NotionApi.title(summary),
+        'Quelle': NotionApi.select('Notion'),
+        'Status': NotionApi.select(ok ? 'ok' : 'Fehler'),
+        'Zeit': NotionApi.date(DateTime.now()),
+      });
+    } catch (_) {/* the next sync writes its own line */}
   }
 
   Future<void> disconnect() async {
@@ -971,6 +951,7 @@ class NotionStore extends ChangeNotifier {
     pageId = pageTitle = tasksDs = sessionsDs = reportsDs = logDs = trainDs = bodyDs = profileDs = null;
     tasks = [];
     _timer?.cancel();
+    unawaited(_clearMirrors());
     addLog('Notion', true, 'Getrennt');
   }
 
@@ -1160,21 +1141,27 @@ class NotionStore extends ChangeNotifier {
     syncing = true;
     notifyListeners();
     final api = NotionApi(_token!);
-    var sent = 0;
+    final count = <String, int>{};
+    // Paket 9: on start (and by hand) everything is pulled whole, so rows
+    // deleted in Notion disappear; otherwise only changes (and about hourly
+    // the whole table again, see Mirror.pull).
+    final full = manual || !_fullDone;
     try {
+      if (!mirrorsLoaded) await loadMirrors();
       // 0. databases made before 'Erledigt am' existed get the column once.
       if (!Prefs.getBool(_kDoneCol, false)) {
         await api.updateDataSource(tasksDs!, {'Erledigt am': {'date': {}}});
         Prefs.setBool(_kDoneCol, true);
       }
+      // Paket 9 tables and new columns (once).
+      await _ensure9(api);
       // 1. push queued writes in order; a transient failure stops the run.
       //    Values typed before "Körperwerte" existed go along once (8b).
       if (bodyDs == null && bodyBackfill != null && !Prefs.getBool(_kBodyAdopted, false)) _backfillBody();
       while (queue.isNotEmpty) {
         final op = queue.first;
         try {
-          await _push(api, op);
-          sent++;
+          await _push(api, op, count);
         } on NotionError catch (e) {
           final transient = e.status == 0 || e.status == 409 || e.status == 429 || e.status >= 500;
           if (transient) rethrow;
@@ -1183,7 +1170,7 @@ class NotionStore extends ChangeNotifier {
         queue = queue.sublist(1);
         _persistQueue();
       }
-      // 2. pull open tasks.
+      // 2. pull open tasks (the local list is replaced).
       final rows = await api.query(tasksDs!,
           filter: {
             'property': 'Status',
@@ -1209,22 +1196,32 @@ class NotionStore extends ChangeNotifier {
       });
       done = [for (final r in doneRows) OTask.fromNotion(r)];
       _saveTasks();
-      // 4. Paket 8b: Körperwerte and Profil come from Notion (Notion wins).
+      // 4. Körperwerte and Profil come from Notion (Notion wins, 8b).
       await _pullBody(api);
       await _pullProfile(api);
-      await _pullTrainings(api);
+      // 5. Paket 9: the other tables, one-time copies, nights and days.
+      await _pull9(api, full: full);
+      count['Übung'] = (count['Übung'] ?? 0) + await _seedExercises(api);
+      count['Messwert'] = (count['Messwert'] ?? 0) + await _seedMetrics(api);
+      final (nights, days) = await _writeNights(api);
+      count['Nacht'] = nights;
+      count['Tag'] = days;
+      _fullDone = true;
+      mirrorStamp++;
       lastOk = DateTime.now().millisecondsSinceEpoch;
       Prefs.setInt(_kLastOk, lastOk);
       lastError = null;
-      if (manual || sent > 0) {
-        addLog('Notion', true,
-            '${sent > 0 ? '$sent hochgeladen · ' : ''}${tasks.length} offene Aufgaben');
+      final summary = syncSummary(count);
+      if (manual || summary.isNotEmpty) {
+        addLog('Notion', true, summary.isEmpty ? '${tasks.length} offene Aufgaben' : summary);
       }
-      // 5. Protokoll → Notion (after the log line above, so it goes along).
-      await _pushLog(api);
+      // 6. one line per sync in "Sync-Protokoll".
+      await _pushLog(api, summary, true);
     } on NotionError catch (e) {
       lastError = e.human;
       addLog('Notion', false, e.human);
+      final summary = syncSummary(count);
+      if (summary.isNotEmpty) await _pushLog(api, '$summary (dann: ${e.human})', false);
     } catch (e) {
       lastError = 'Sync fehlgeschlagen';
       addLog('Notion', false, 'Sync fehlgeschlagen');
@@ -1234,7 +1231,9 @@ class NotionStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _push(NotionApi api, Map<String, dynamic> op) async {
+  Future<void> _push(NotionApi api, Map<String, dynamic> op, Map<String, int> count) async {
+    if (await _push9(api, op, count)) return;
+    void add(String k) => count[k] = (count[k] ?? 0) + 1;
     switch (op['op']) {
       case 'session':
         final s = FocusSession.fromJson(op['s']);
@@ -1244,16 +1243,24 @@ class NotionStore extends ChangeNotifier {
         final taskId = s.taskId;
         // Notion only knows real task ids (UUIDs).
         final linked = taskId != null && !taskId.startsWith('local');
-        final pid = await api.createPage(sessionsDs!, {
+        // Paket 9: "Ø Puls" from the band's 1 Hz data of the session time.
+        final hr = await FocusStore.instance.avgHr(s);
+        final row = await api.createRow(sessionsDs!, {
           'Name': NotionApi.title(s.label),
           'Zeit': NotionApi.date(start, end),
           'Dauer (min)': NotionApi.number((s.studiedMs / 60000).round()),
           'Pausen (min)': NotionApi.number((s.breakMs / 60000).round()),
           if (linked) 'Aufgabe': NotionApi.relation([taskId]),
           if (s.progress != null) 'Fortschritt': NotionApi.number(s.progress! / 100),
+          'Ø Puls': NotionApi.number(hr),
         });
+        final pid = '${row['id']}';
         _sessionPages[s.id] = pid;
         Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+        mSessions.put(NRow.fromPage(row));
+        await mSessions.save();
+        FocusStore.instance.uploaded(s.id);
+        add('Session');
         if (linked) {
           // Add the minutes onto what Notion has now (not our cached copy).
           final page = await api.getPage(taskId);
@@ -1267,12 +1274,14 @@ class NotionStore extends ChangeNotifier {
           });
         }
       case 'done':
+        add('Aufgabe');
         await api.updatePage('${op['id']}', {
           'Status': NotionApi.select(kStatusDone),
           'Fortschritt': NotionApi.number(1),
           'Erledigt am': NotionApi.dateOnly(DateTime.now()),
         });
       case 'reopen':
+        add('Aufgabe');
         final p = (op['p'] as num?)?.toInt() ?? 0;
         await api.updatePage('${op['id']}', {
           'Status': NotionApi.select(p > 0 ? kStatusDoing : kStatusOpen),
@@ -1280,6 +1289,7 @@ class NotionStore extends ChangeNotifier {
           'Erledigt am': NotionApi.dateOnly(null),
         });
       case 'body':
+        add('Körperwert');
         bodyDs ??= await _ensureDs(api, kBodyTitle, '📏', bodySchema(), _kBodyDs);
         final t = DateTime.fromMillisecondsSinceEpoch((op['t'] as num).toInt());
         final key = 'body:${op['eid']}';
@@ -1307,28 +1317,10 @@ class NotionStore extends ChangeNotifier {
           Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
         }
       case 'profile':
+        add('Profil');
         await _writeProfile(api, (op['f'] as Map?) ?? const {});
       case 'training':
-        trainDs ??= await _ensureDs(api, kTrainTitle, '🏋️', trainSchema(), _kTrainDs);
-        final a = DateTime.fromMillisecondsSinceEpoch((op['a'] as num).toInt());
-        final tpl = op['tpl'] as String?;
-        final tid = await api.createPage(trainDs!, {
-          'Name': NotionApi.title('${tpl ?? 'Training'} · ${a.day}.${a.month}.'),
-          if (tpl != null) 'Vorlage': NotionApi.select(tpl),
-          'Zeit': NotionApi.date(a, DateTime.fromMillisecondsSinceEpoch((op['b'] as num).toInt())),
-          'Dauer (min)': NotionApi.number(op['dur'] as num?),
-          'Pausen (min)': NotionApi.number(op['pause'] as num?),
-          'Volumen (kg)': NotionApi.number((op['vol'] as num?)?.round()),
-          'Satzanzahl': NotionApi.number(op['n'] as num?),
-          'Sätze': NotionApi.longText('${op['sets'] ?? ''}'),
-          'Ø Puls': NotionApi.number(op['avg'] as num?),
-          'Max Puls': NotionApi.number(op['max'] as num?),
-          'Strain': NotionApi.number(op['strain'] == null ? null : ((op['strain'] as num) * 10).round() / 10),
-        });
-        // Paket 10: remembered, so a row deleted in Notion hides the workout.
-        _sessionPages['train:${op['id']}'] = tid;
-        Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
-        addLog('Notion', true, 'Training gespeichert: ${tpl ?? 'Training'}');
+        await _pushTraining(api, op, count);
       case 'due':
         // Only if Notion still has no date (Jonas may have set one meanwhile).
         final page = await api.getPage('${op['id']}');
@@ -1338,6 +1330,7 @@ class NotionStore extends ChangeNotifier {
           });
         }
       case 'progress':
+        add('Aufgabe');
         final p = (op['p'] as num).toInt();
         await api.updatePage('${op['id']}', {
           'Fortschritt': NotionApi.number(p / 100),

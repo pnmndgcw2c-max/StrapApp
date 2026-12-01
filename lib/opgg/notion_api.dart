@@ -38,8 +38,34 @@ class NotionApi {
 
   static final _base = Uri.parse('https://api.notion.com/v1/');
 
-  Future<Map<String, dynamic>> _call(String method, String path,
+  // Paket 9: Notion allows about 3 requests per second. Calls are spaced
+  // 350 ms apart; a 429 waits as long as Notion asks (Retry-After) and tries
+  // again, twice at most.
+  static int _next = 0;
+  static Future<void> _pace() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final at = _next > now ? _next : now;
+    _next = at + 350;
+    if (at > now) await Future<void>.delayed(Duration(milliseconds: at - now));
+  }
+
+  Future<Map<String, dynamic>> _call(String method, String path, [Map<String, Object?>? body]) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _call1(method, path, body);
+      } on NotionError catch (e) {
+        if (e.status != 429 || attempt >= 2) rethrow;
+        final wait = (_retryAfter ?? 1).clamp(1, 30);
+        await Future<void>.delayed(Duration(seconds: wait));
+      }
+    }
+  }
+
+  int? _retryAfter;
+
+  Future<Map<String, dynamic>> _call1(String method, String path,
       [Map<String, Object?>? body]) async {
+    await _pace();
     final req = http.Request(method, _base.resolve(path))
       ..headers.addAll({
         'Authorization': 'Bearer $token',
@@ -65,6 +91,7 @@ class NotionApi {
     } catch (_) {
       j = {};
     }
+    _retryAfter = int.tryParse(res.headers['retry-after'] ?? '');
     if (res.statusCode >= 300) {
       throw NotionError(res.statusCode, '${j['code'] ?? ''}', '${j['message'] ?? text}');
     }
@@ -161,13 +188,41 @@ class NotionApi {
   }
 
   Future<String> createPage(String dataSourceId, Map<String, Object?> properties,
-      {List<Map<String, Object?>>? children}) async {
-    final j = await _call('POST', 'pages', {
-      'parent': {'type': 'data_source_id', 'data_source_id': dataSourceId},
-      'properties': properties,
-      'children': ?children,
-    });
-    return '${j['id']}';
+          {List<Map<String, Object?>>? children}) async =>
+      '${(await createRow(dataSourceId, properties, children: children))['id']}';
+
+  /// Like [createPage], but returns the whole new page (for the mirror).
+  Future<Map<String, dynamic>> createRow(String dataSourceId, Map<String, Object?> properties,
+          {List<Map<String, Object?>>? children}) =>
+      _call('POST', 'pages', {
+        'parent': {'type': 'data_source_id', 'data_source_id': dataSourceId},
+        'properties': properties,
+        'children': ?children,
+      });
+
+  /// Text of a page's paragraphs/headings/list items (a saved report).
+  Future<String> pageText(String pageId) async {
+    final out = <String>[];
+    String? cursor;
+    do {
+      final j = await _call('GET',
+          'blocks/$pageId/children?page_size=100${cursor == null ? '' : '&start_cursor=$cursor'}');
+      for (final b in (j['results'] as List? ?? const [])) {
+        if (b is! Map) continue;
+        final t = b['type'];
+        final x = b[t];
+        if (x is Map && x['rich_text'] != null) {
+          final line = richText(x['rich_text']);
+          out.add(switch (t) {
+            'heading_1' || 'heading_2' || 'heading_3' => '## $line',
+            'bulleted_list_item' || 'numbered_list_item' => '- $line',
+            _ => line,
+          });
+        }
+      }
+      cursor = j['has_more'] == true ? j['next_cursor'] as String? : null;
+    } while (cursor != null);
+    return out.join('\n');
   }
 
   Future<Map<String, dynamic>> updatePage(String pageId, Map<String, Object?> properties) =>

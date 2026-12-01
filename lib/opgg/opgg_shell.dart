@@ -124,10 +124,6 @@ class _OpggShellState extends State<OpggShell> {
     };
     _notion.profileLocal = () => app.user;
     _notion.profileApply = (f) => app.updateProfile(f).catchError((_) => <String, dynamic>{});
-    _notion.trainingsLocal = () => [
-          for (final w in FitStore.instance.recent) (id: w.id, startMs: w.start.millisecondsSinceEpoch)
-        ];
-    _notion.trainingsGone = FitStore.instance.hideSessions;
     _notion.addListener(_onFocus);
     DictStore.instance.addListener(_onDict);
     _armMidnight();

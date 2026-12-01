@@ -692,7 +692,7 @@ class OverviewPeriod extends StatelessWidget {
         const SizedBox(height: 10),
         Row(children: [
           Expanded(
-              child: SumTile('Ø Energie', avg == null ? '--' : '${avg.round()}',
+              child: SumTile('Ø Energie', avg == null ? '—' : '${avg.round()}',
                   avg == null ? recoveryWait(day).replaceFirst('lernt noch · ', 'Recovery lernt: ') : energyWord(avg).toLowerCase(),
                   bar: avg == null ? null : avg / 100, height: 118)),
           const SizedBox(width: 8),
@@ -700,7 +700,7 @@ class OverviewPeriod extends StatelessWidget {
               child: SumTile(
                   'Bester Tag',
                   best == null
-                      ? '--'
+                      ? '—'
                       : n == 7
                           ? kWd[days[best].weekday - 1]
                           : '${days[best].day}.${days[best].month}.',

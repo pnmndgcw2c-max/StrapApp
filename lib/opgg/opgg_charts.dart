@@ -72,7 +72,7 @@ class _TrendCardState extends State<TrendCard> {
     final sel = _sel;
     final headValue = sel != null
         ? (vals[sel] == null ? '—' : de(vals[sel]!, s.dec))
-        : (avg == null ? '--' : de(avg, s.dec));
+        : (avg == null ? '—' : de(avg, s.dec));
     final headSub = sel != null
         ? wdDm(widget.days[sel])
         : (avg == null ? (widget.emptyNote ?? 'noch keine Daten') : 'Ø pro Tag');

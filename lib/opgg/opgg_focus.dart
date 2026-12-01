@@ -535,7 +535,7 @@ class _FocusTodayState extends State<FocusToday> {
                         '${f.breaks} · ${_dur(f.breakMs + f.curBreak)}')),
                 const SizedBox(width: 8),
                 Expanded(
-                    child: _Mini('Puls jetzt', hr == null ? '–' : '$hr bpm',
+                    child: _Mini('Puls jetzt', hr == null ? '—' : '$hr bpm',
                         dot: hr == null ? O.grey : O.green)),
               ]),
               const SizedBox(height: 12),
@@ -1026,12 +1026,12 @@ class FocusPeriod extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(
-                      child: SumTile('Fokuszeit', sessions.isEmpty ? '--' : '${de(total, 1)} h',
+                      child: SumTile('Fokuszeit', sessions.isEmpty ? '—' : '${de(total, 1)} h',
                           sessions.isEmpty ? 'noch keine Sessions' : '${sessions.length} Sessions',
                           height: 118)),
                   const SizedBox(width: 8),
                   Expanded(
-                      child: SumTile('Ruhigster Fokus', calm ?? '--',
+                      child: SumTile('Ruhigster Fokus', calm ?? '—',
                           calm == null ? 'braucht ein paar Sessions mit Puls' : 'niedrigster Puls',
                           height: 118)),
                 ]),

@@ -369,6 +369,41 @@ class NotionStore extends ChangeNotifier {
   /// push, those without a Notion row and not queued go into the queue (F19).
   List<Map<String, dynamic>> Function()? bodyBackfill;
 
+  /// Forgets links to Körperwerte rows that no longer exist in Notion
+  /// (deleted or in the trash). One query per sync.
+  Future<void> _pruneBodyLinks(NotionApi api) async {
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await api.query(bodyDs!);
+    } on NotionError catch (e) {
+      if (e.status != 400 && e.status != 404) rethrow;
+      // The whole table is gone: make it again on the next body write.
+      bodyDs = null;
+      Prefs.setString(_kBodyDs, '');
+      _sessionPages.removeWhere((k, _) => k.startsWith('body:'));
+      Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+      return;
+    }
+    final alive = {for (final row in rows) _bare('${row['id']}')};
+    final before = _sessionPages.length;
+    _sessionPages.removeWhere((k, v) => k.startsWith('body:') && !alive.contains(_bare(v)));
+    if (_sessionPages.length != before) Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
+  }
+
+  static String _bare(String id) => id.replaceAll('-', '');
+
+  /// Notion link of the table behind data source [ds] (Einstellungen →
+  /// Notion), or null without a connection or table.
+  Future<String?> tableUrl(String? ds) async {
+    if (_token == null || ds == null) return null;
+    try {
+      final db = await NotionApi(_token!).databaseOf(ds).timeout(const Duration(seconds: 15));
+      return db == null ? null : 'https://www.notion.so/${_bare(db)}';
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _backfillBody() {
     final items = bodyBackfill?.call() ?? const <Map<String, dynamic>>[];
     final queued = {for (final o in queue) if (o['op'] == 'body') '${o['eid']}'};
@@ -895,6 +930,9 @@ class NotionStore extends ChangeNotifier {
         Prefs.setBool(_kDoneCol, true);
       }
       // 1. push queued writes in order; a transient failure stops the run.
+      //    Körperwerte rows deleted in Notion lose their link first, so the
+      //    entries go out again as new rows (F19).
+      if (bodyDs != null && bodyBackfill != null) await _pruneBodyLinks(api);
       _backfillBody();
       while (queue.isNotEmpty) {
         final op = queue.first;
@@ -1013,9 +1051,18 @@ class NotionStore extends ChangeNotifier {
           'Datum': NotionApi.date(t),
         };
         final pid = _sessionPages[key];
+        var made = pid == null;
         if (pid != null) {
-          await api.updatePage(pid, props);
-        } else {
+          try {
+            await api.updatePage(pid, props);
+          } on NotionError catch (e) {
+            // The row was deleted in Notion (archived → 400, gone → 404):
+            // write a new one instead of dropping the value (F19).
+            if (e.status != 400 && e.status != 404) rethrow;
+            made = true;
+          }
+        }
+        if (made) {
           _sessionPages[key] = await api.createPage(bodyDs!, props);
           Prefs.setString(_kSessPages, jsonEncode(_sessionPages));
         }

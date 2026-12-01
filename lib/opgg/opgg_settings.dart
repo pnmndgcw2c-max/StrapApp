@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
@@ -309,18 +310,23 @@ class _OpggSettingsState extends State<OpggSettings> {
 
   Widget _connected(NotionStore n, SyncState s) => _card([
         _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'OPGG'}“', syncLabel(s, n)),
-        _row('Aufgaben', sub: 'Felder: Energie, Aufwand, Fällig', value: '${n.tasks.length} offen'),
+        // Paket 8a: the tables one below the other; tapping opens the table in
+        // Notion. A table that does not exist yet shows "—".
+        for (final (title, ds, sub) in [
+          (kTasksTitle, n.tasksDs, '${n.tasks.length} offen'),
+          (kSessionsTitle, n.sessionsDs, null),
+          (kTrainTitle, n.trainDs, null),
+          (kBodyTitle, n.bodyDs, null),
+          (kReportsTitle, n.reportsDs, null),
+          (kLogTitle, n.logDs, null),
+        ])
+          _tableRow(n, title, ds, sub),
         _row('Termine zurückschreiben',
             sub: !n.writeBack
                 ? 'Datum je nach Energie in Notion setzen'
                 : 'legt morgens bis zu 3 passende Aufgaben ohne Datum auf heute'
                     '${n.plannedDay.isEmpty ? ' · wartet auf die erste Energie-Zahl' : ''}',
             toggle: (n.writeBack, (v) => n.writeBack = v)),
-        _row('Trainings-Log',
-            sub: n.trainDs == null ? 'Tabelle entsteht beim ersten beendeten Training' : 'Tabelle „$kTrainTitle“'),
-        _row('Körperwerte',
-            sub: n.bodyDs == null ? 'Tabelle entsteht beim ersten Eintrag' : 'Tabelle „$kBodyTitle“'),
-        _row('Berichte', sub: n.reportsDs == null ? 'Tabelle entsteht beim ersten Speichern' : 'Tabelle „$kReportsTitle“'),
         _row('Automatisch synchronisieren', sub: 'solange die App offen ist und beim Öffnen', value: 'alle 15 min'),
         _row('Warteschlange', sub: 'Einträge, die noch nicht in Notion sind', value: '${n.queue.length} Einträge'),
         _row('Letzter Sync', value: agoLabel(n.lastOk)),
@@ -330,6 +336,22 @@ class _OpggSettingsState extends State<OpggSettings> {
           if (ok) await n.disconnect();
         })),
       ]);
+
+  Widget _tableRow(NotionStore n, String title, String? ds, String? sub) {
+    final row = _row(title, sub: sub, value: ds == null ? '—' : 'öffnen ›');
+    if (ds == null) return row;
+    return InkWell(
+      onTap: () async {
+        final url = await n.tableUrl(ds);
+        if (url == null) {
+          OToast.instance.show('Tabelle nicht gefunden');
+          return;
+        }
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      },
+      child: row,
+    );
+  }
 
   // ── KI ──
 

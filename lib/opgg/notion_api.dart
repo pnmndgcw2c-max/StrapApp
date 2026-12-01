@@ -175,6 +175,13 @@ class NotionApi {
 
   Future<Map<String, dynamic>> getPage(String pageId) => _call('GET', 'pages/$pageId');
 
+  /// The database a data source belongs to (for a link that opens it).
+  Future<String?> databaseOf(String dataSourceId) async {
+    final j = await _call('GET', 'data_sources/$dataSourceId');
+    final p = j['parent'];
+    return p is Map ? p['database_id'] as String? : null;
+  }
+
   Future<Map<String, dynamic>> trashPage(String pageId) =>
       _call('PATCH', 'pages/$pageId', {'in_trash': true});
 

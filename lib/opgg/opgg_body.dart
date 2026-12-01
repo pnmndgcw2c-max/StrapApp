@@ -7,6 +7,7 @@
 // entry also becomes OpenStrap's profile weight (Jonas, 30.11.), the same
 // `updateProfile({'weight_kg': …})` OpenStrap's own profile screen uses.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -79,6 +80,10 @@ class BodyStore extends ChangeNotifier {
           '${kv.key}': [for (final x in (kv.value as List)) if (x is Map) BodyEntry.fromJson(x)]
       };
     } catch (_) {}
+    // Paket 8a: hiding is gone — default values hidden earlier come back.
+    for (final d in kBodyDefaults) {
+      if (!metrics.any((m) => m.id == d.id)) metrics = [...metrics, d];
+    }
     sel = Prefs.getString(_kSel, 'w');
     if (!metrics.any((m) => m.id == sel)) sel = metrics.first.id;
   }
@@ -218,14 +223,6 @@ class BodyStore extends ChangeNotifier {
     return true;
   }
 
-  /// Hides a value from the list. Its entries (and the Notion rows) stay.
-  void removeMetric(String id) {
-    if (id == 'w') return;
-    metrics = [for (final m in metrics) if (m.id != id) m];
-    if (sel == id) sel = metrics.first.id;
-    _save();
-    notifyListeners();
-  }
 }
 
 String _fmt(double v, BodyMetric m) => de(v, m.dec);
@@ -277,6 +274,13 @@ class _BodyTodayState extends State<BodyToday> {
                 : '${delta > 0 ? '+' : '−'}${de(delta.abs(), m.dec)} ${m.unit} zum letzten Eintrag';
         final todayEntry = last != null && _sameDay(last.at, DateTime.now());
         double round(double v) => (v / m.step).round() * m.step;
+        // One step from the current value (read fresh, so holding works).
+        void stepBy(int dir) {
+          final cur = b.draft[m.id] ?? b.lastOf(m.id)?.v ?? (m.id == 'w' ? profileKg : null) ?? 0;
+          final nv = round(cur + dir * m.step);
+          if (nv < 0) return;
+          b.setDraft(nv);
+        }
         return ListView(
           padding: pagePad(context),
           children: [
@@ -289,7 +293,6 @@ class _BodyTodayState extends State<BodyToday> {
                     padding: const EdgeInsets.only(right: 6),
                     child: GestureDetector(
                       onTap: () => b.pick(x.id),
-                      onLongPress: x.id == 'w' ? null : () => _remove(x),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.center,
@@ -312,7 +315,7 @@ class _BodyTodayState extends State<BodyToday> {
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   _RoundBtn(Icons.remove, '${m.name} weniger',
-                      draft == null || draft - m.step < 0 ? null : () => b.setDraft(round(draft - m.step))),
+                      draft == null || draft - m.step < 0 ? null : () => stepBy(-1)),
                   const SizedBox(width: 18),
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 130),
@@ -328,7 +331,7 @@ class _BodyTodayState extends State<BodyToday> {
                     ),
                   ),
                   const SizedBox(width: 18),
-                  _RoundBtn(Icons.add, '${m.name} mehr', () => b.setDraft(round((draft ?? 0) + m.step))),
+                  _RoundBtn(Icons.add, '${m.name} mehr', () => stepBy(1)),
                 ]),
                 const SizedBox(height: 8),
                 Text(sub, style: O.small),
@@ -439,40 +442,59 @@ class _BodyTodayState extends State<BodyToday> {
       FocusScope.of(context).unfocus();
     }
   }
-
-  Future<void> _remove(BodyMetric m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        backgroundColor: O.tile,
-        title: Text('„${m.name}“ ausblenden?', style: const TextStyle(fontSize: 16, color: O.ink)),
-        content: const Text('Der Wert verschwindet aus der Liste. Eingetragene Werte bleiben gespeichert, auch in Notion.',
-            style: TextStyle(color: O.ink2)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(d).pop(false),
-              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
-          TextButton(
-              onPressed: () => Navigator.of(d).pop(true),
-              child: const Text('Ausblenden', style: TextStyle(color: O.red))),
-        ],
-      ),
-    );
-    if (ok == true) BodyStore.instance.removeMetric(m.id);
-  }
 }
 
-class _RoundBtn extends StatelessWidget {
+/// − / + button: a tap is one step; holding repeats, after a few steps
+/// faster; letting go stops (Paket 8a).
+class _RoundBtn extends StatefulWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   const _RoundBtn(this.icon, this.label, this.onTap);
   @override
-  Widget build(BuildContext context) => Semantics(
+  State<_RoundBtn> createState() => _RoundBtnState();
+}
+
+class _RoundBtnState extends State<_RoundBtn> {
+  Timer? _t;
+  int _n = 0;
+
+  void _tick() {
+    final f = widget.onTap;
+    if (f == null) return _stop();
+    f();
+    _n++;
+    _t = Timer(Duration(milliseconds: _n < 6 ? 160 : _n < 20 ? 80 : 40), _tick);
+  }
+
+  void _stop() {
+    _t?.cancel();
+    _t = null;
+    _n = 0;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = widget.icon, onTap = widget.onTap;
+    return Semantics(
         button: true,
-        label: label,
+        label: widget.label,
         child: GestureDetector(
           onTap: onTap,
+          onLongPressStart: onTap == null
+              ? null
+              : (_) {
+                  HapticFeedback.selectionClick();
+                  _tick();
+                },
+          onLongPressEnd: (_) => _stop(),
+          onLongPressCancel: _stop,
           child: Container(
             width: 48,
             height: 48,
@@ -485,6 +507,7 @@ class _RoundBtn extends StatelessWidget {
           ),
         ),
       );
+  }
 }
 
 // ── Woche / Monat ────────────────────────────────────────────────────────────
@@ -525,7 +548,7 @@ class BodyPeriod extends StatelessWidget {
                 Expanded(
                     child: SumTile(
                         'Gewicht',
-                        ch == null ? '--' : '${ch >= 0 ? '+' : '−'}${de(ch.abs(), 1)} kg',
+                        ch == null ? '—' : '${ch >= 0 ? '+' : '−'}${de(ch.abs(), 1)} kg',
                         ch == null ? 'braucht zwei Einträge' : 'im Zeitraum',
                         height: 118)),
                 const SizedBox(width: 8),
@@ -537,12 +560,6 @@ class BodyPeriod extends StatelessWidget {
                 const SizedBox(height: 12),
                 TrendCard(spec: spec(m, vals(m.id)), days: days, values: vals(m.id), emptyNote: 'noch keine Einträge'),
               ],
-              const SizedBox(height: 12),
-              TrendCard(
-                  spec: const TrendSpec('resting_hr', 'Ruhepuls', 'bpm', min: 35),
-                  days: days,
-                  values: valuesFor(day, const TrendSpec('resting_hr', 'Ruhepuls', 'bpm'), days),
-                  emptyNote: 'kommt vom Band, sobald Nächte ausgewertet sind'),
             ],
           );
         },

@@ -110,6 +110,7 @@ class _OpggShellState extends State<OpggShell> {
     final app = context.read<AppState>();
     _focus.buzz = app.buzzBand;
     FitStore.instance.buzz = app.buzzBand;
+    FitStore.instance.addListener(_onFit);
     _focus.addListener(_onFocus);
     // F19: Körperwerte without a Notion row go along with the next sync.
     _notion.bodyBackfill = BodyStore.instance.forNotion;
@@ -120,9 +121,19 @@ class _OpggShellState extends State<OpggShell> {
     if (mounted) setState(() {});
   }
 
+  WPhase _fitPhase = WPhase.idle;
+
+  /// Only a workout starting, pausing or ending matters here (orange dot);
+  /// the per-second rest timer does not rebuild the shell.
+  void _onFit() {
+    final p = FitStore.instance.phase;
+    if (p != _fitPhase && mounted) setState(() => _fitPhase = p);
+  }
+
   @override
   void dispose() {
     _focus.removeListener(_onFocus);
+    FitStore.instance.removeListener(_onFit);
     _notion.removeListener(_onFocus);
     _pager.dispose();
     _page.dispose();
@@ -191,8 +202,14 @@ class _OpggShellState extends State<OpggShell> {
       final t = started.first;
       out[OTab.tasks] = '„${t.name}“ weitermachen (${t.progress} %)';
     }
-    if (_focus.phase == FPhase.paused) {
-      out[OTab.focus] = 'Fokus pausiert${_focus.taskTitle == null ? '' : ' · ${_focus.taskTitle}'}';
+    // Paket 8a: something running counts too (Fokus, Training).
+    if (_focus.phase != FPhase.idle) {
+      out[OTab.focus] = '${_focus.phase == FPhase.paused ? 'Fokus pausiert' : 'Fokus läuft'}'
+          '${_focus.taskTitle == null ? '' : ' · ${_focus.taskTitle}'}';
+    }
+    final fit = FitStore.instance.phase;
+    if (fit != WPhase.idle) {
+      out[OTab.fitness] = fit == WPhase.paused ? 'Training pausiert' : 'Training läuft';
     }
     if (app.isPaired && !app.alarmSchedule.any((e) => e.enabled)) {
       out[OTab.sleep] = 'Kein Wecker am Band';
@@ -295,6 +312,7 @@ class _OpggShellState extends State<OpggShell> {
           ),
         ),
         _TopBar(
+          settings: _set,
           title: _set ? 'Einstellungen' : _tab.label,
           app: app,
           sync: _notion.state,
@@ -353,7 +371,7 @@ class _OpggShellState extends State<OpggShell> {
               ),
             ),
           ),
-        ToastBar(dot: syncColor(_notion.state)),
+        ToastBar(dot: syncColor(_notion.state), top: head + 4),
         if (_bandPop || _syncPop)
           Positioned.fill(
             child: GestureDetector(
@@ -381,7 +399,13 @@ class _OpggShellState extends State<OpggShell> {
           ),
         ),
         if (_bandPop) _BandPopover(app: app),
-        if (_syncPop) _SyncPopover(n: _notion),
+        if (_syncPop)
+          _SyncPopover(
+              n: _notion,
+              onUndo: () {
+                OToast.instance.undo();
+                setState(() => _syncPop = false);
+              }),
         Positioned(
           right: 20,
           bottom: 24,
@@ -395,6 +419,8 @@ class _OpggShellState extends State<OpggShell> {
                     '${todos.isEmpty ? '' : ', ${todos.length} offen'}',
             onTap: () => setState(() {
               final v = !_menu;
+              // In the settings, × leads back to the last tab (Paket 8a).
+              if (!v && _set) _set = false;
               _closePops();
               _menu = v;
             }),
@@ -572,12 +598,14 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
 /// Floating, see-through header (Paket 7a): profile button and the tab name
 /// on the left, Band and Sync on the right. Nothing else.
 class _TopBar extends StatelessWidget {
+  final bool settings; // settings page: title only, no profile/Band/Sync
   final String title;
   final AppState app;
   final VoidCallback onProfile, onBand, onBandHold, onSync, onSyncHold;
   final SyncState sync;
   final bool holdSync, holdBand;
   const _TopBar({
+    required this.settings,
     required this.title,
     required this.app,
     required this.onProfile,
@@ -604,6 +632,7 @@ class _TopBar extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
             child: Row(children: [
+              if (!settings) ...[
               Semantics(
                 button: true,
                 label: 'Profil',
@@ -617,6 +646,7 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Text(title,
                     maxLines: 1,
@@ -628,6 +658,7 @@ class _TopBar extends StatelessWidget {
                         color: O.ink,
                         shadows: [Shadow(color: Color(0x73000000), blurRadius: 10, offset: Offset(0, 2))])),
               ),
+              if (!settings) ...[
               _Pill(
                 onTap: onBand,
                 onLongPress: onBandHold,
@@ -647,8 +678,20 @@ class _TopBar extends StatelessWidget {
                   const SizedBox(width: 6),
                   const Text('Sync',
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+                  // Paket 8a: while an entry can still be taken back, the
+                  // pill carries the undo mark; tapping it offers "Rückgängig".
+                  ListenableBuilder(
+                    listenable: OToast.instance,
+                    builder: (_, __) => OToast.instance.canUndo
+                        ? const Padding(
+                            padding: EdgeInsets.only(left: 6),
+                            child: Icon(Icons.undo_rounded, size: 14, color: O.orange),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ],
               ),
+              ],
             ]),
           ),
         ),
@@ -836,9 +879,6 @@ class _TabList extends StatelessWidget {
                   if (todo != null) ...[
                     const SizedBox(width: 8),
                     const Dot(O.orange, blink: false),
-                  ] else if (t == OTab.focus && focus == FPhase.running) ...[
-                    const SizedBox(width: 8),
-                    const Dot(O.green),
                   ],
                 ]),
                 const SizedBox(height: 3),
@@ -910,7 +950,8 @@ class _BandPopover extends StatelessWidget {
 
 class _SyncPopover extends StatelessWidget {
   final NotionStore n;
-  const _SyncPopover({required this.n});
+  final VoidCallback onUndo;
+  const _SyncPopover({required this.n, required this.onUndo});
   @override
   Widget build(BuildContext context) {
     final st = n.state;
@@ -940,6 +981,36 @@ class _SyncPopover extends StatelessWidget {
             const SizedBox(height: 8),
             const Text('Gedrückt halten: Band und Notion jetzt abgleichen · automatisch alle 15 min',
                 style: TextStyle(fontSize: 11, color: O.ink3)),
+            ListenableBuilder(
+              listenable: OToast.instance,
+              builder: (_, __) {
+                final t = OToast.instance;
+                if (!t.canUndo) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(t.msg ?? '',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: O.ink2))),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: onUndo,
+                      child: Container(
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: O.ink, borderRadius: BorderRadius.circular(9)),
+                        child: Text('Rückgängig ${t.secondsLeft} s',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w600, color: O.bg, fontFeatures: O.tabular)),
+                      ),
+                    ),
+                  ]),
+                );
+              },
+            ),
           ]),
         ),
       ),

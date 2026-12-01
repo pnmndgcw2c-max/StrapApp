@@ -665,14 +665,14 @@ class TasksPeriod extends StatelessWidget {
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
-                  child: SumTile('Erledigt', total == 0 ? '--' : '$total',
+                  child: SumTile('Erledigt', total == 0 ? '—' : '$total',
                       total == 0 ? 'noch keine' : '${pts.round()} Aufwandspunkte',
                       height: 118)),
               const SizedBox(width: 8),
               Expanded(
                   child: SumTile(
                       'Schätzung vs. echt',
-                      dev == null ? '--' : '${dev >= 0 ? '+' : '−'}${dev.abs()} %',
+                      dev == null ? '—' : '${dev >= 0 ? '+' : '−'}${dev.abs()} %',
                       dev == null
                           ? 'braucht erledigte Aufgaben mit Fokuszeit'
                           : dev >= 0

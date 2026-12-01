@@ -55,10 +55,13 @@ class OToast extends ChangeNotifier {
   }
 }
 
-/// Bottom toast bar; place it in the shell's Stack.
+/// Paket 8a: small capsule under the header. Undo no longer sits here –
+/// while an entry can be taken back, the Sync pill carries the mark and its
+/// popover offers "Rückgängig".
 class ToastBar extends StatelessWidget {
   final Color dot;
-  const ToastBar({super.key, required this.dot});
+  final double top;
+  const ToastBar({super.key, required this.dot, required this.top});
   @override
   Widget build(BuildContext context) {
     final t = OToast.instance;
@@ -69,51 +72,43 @@ class ToastBar extends StatelessWidget {
         return AnimatedPositioned(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          left: 16,
-          right: 16,
-          // Paket 7a: above the round buttons at the bottom (mockup: 104 px).
-          bottom: m == null ? -90 : 104,
-          child: m == null
-              ? const SizedBox.shrink()
-              : Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                  constraints: const BoxConstraints(minHeight: 52),
-                  decoration: BoxDecoration(
-                    color: O.raised,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 12))
-                    ],
-                  ),
-                  child: Row(children: [
-                    Dot(dot, blink: false),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: Text(m, style: const TextStyle(fontSize: 13, color: O.ink))),
-                    if (t.canUndo)
-                      GestureDetector(
-                        onTap: t.undo,
-                        child: Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [O.ink, Color(0xFFE2E2E5)]),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text('Rückgängig ${t.secondsLeft} s',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: O.bg,
-                                  fontFeatures: O.tabular)),
+          left: 0,
+          right: 0,
+          top: m == null ? top - 60 : top,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 180),
+              opacity: m == null ? 0 : 1,
+              child: Center(
+                child: m == null
+                    ? const SizedBox.shrink()
+                    : Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        constraints: const BoxConstraints(maxWidth: 300),
+                        decoration: BoxDecoration(
+                          color: O.raised,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))
+                          ],
                         ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Dot(dot, blink: false),
+                          const SizedBox(width: 8),
+                          Flexible(
+                              child: Text(m,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: O.ink))),
+                          if (t.canUndo) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.undo_rounded, size: 13, color: O.orange),
+                          ],
+                        ]),
                       ),
-                  ]),
-                ),
+              ),
+            ),
+          ),
         );
       },
     );

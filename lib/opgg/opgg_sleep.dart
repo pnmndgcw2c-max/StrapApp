@@ -874,11 +874,11 @@ class SleepPeriod extends StatelessWidget {
         const SizedBox(height: 10),
         Row(children: [
           Expanded(
-              child: SumTile('Ø Schlaf', avg == null ? '--' : de(avg, 1), 'h pro Nacht',
+              child: SumTile('Ø Schlaf', avg == null ? '—' : de(avg, 1), 'h pro Nacht',
                   bar: avg == null ? null : avg / goalH, height: 118)),
           const SizedBox(width: 8),
           Expanded(
-              child: SumTile('Schlafschuld', nights.isEmpty ? '--' : hMin(debt * 60),
+              child: SumTile('Schlafschuld', nights.isEmpty ? '—' : hMin(debt * 60),
                   nights.isEmpty ? 'noch keine Nächte' : 'unter Ziel · ${nights.length} Nächte',
                   height: 118)),
         ]),

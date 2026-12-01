@@ -1269,12 +1269,12 @@ class FitnessPeriod extends StatelessWidget {
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
-                    child: SumTile('Trainings', all.isEmpty ? '--' : '${all.length}',
+                    child: SumTile('Trainings', all.isEmpty ? '—' : '${all.length}',
                         all.isEmpty ? 'noch keine Trainings' : 'an $trainDays von ${days.length} Tagen · ${de(hours, 1)} h',
                         height: 118)),
                 const SizedBox(width: 8),
                 Expanded(
-                    child: SumTile('Ø Pause pro Training', avgPause == null ? '--' : '${avgPause.round()} min',
+                    child: SumTile('Ø Pause pro Training', avgPause == null ? '—' : '${avgPause.round()} min',
                         avgPause == null ? 'wird ab jetzt erfasst' : '${withPause.length} Trainings mit Pausen',
                         height: 118)),
               ]),

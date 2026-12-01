@@ -145,7 +145,7 @@ class _TasksPageState extends State<TasksPage> {
             : null;
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
+          padding: pagePad(context),
           children: [
             Seg(
                 labels: const ['Passt jetzt', 'Alle'],
@@ -657,7 +657,7 @@ class TasksPeriod extends StatelessWidget {
         final dev = est == 0 ? null : ((real - est) / est * 100).round();
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+          padding: pagePad(context),
           children: [
             SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
                 hint: '${wdDm(days.first)} – ${wdDm(days.last)}',

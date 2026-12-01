@@ -226,7 +226,7 @@ class _BodyTodayState extends State<BodyToday> {
         final todayEntry = last != null && _sameDay(last.at, DateTime.now());
         double round(double v) => (v / m.step).round() * m.step;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+          padding: pagePad(context),
           children: [
             // Chips
             SizedBox(
@@ -464,7 +464,7 @@ class BodyPeriod extends StatelessWidget {
           }
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            padding: pagePad(context),
             children: [
               SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
                   hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),

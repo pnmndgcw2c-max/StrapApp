@@ -630,7 +630,7 @@ class _FitnessTodayState extends State<FitnessToday> {
           GestureDetector(
             onTap: () => setState(() => _selSet = null),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+              padding: pagePad(context),
               children: [
                 // Einheit
                 GestureDetector(
@@ -1014,7 +1014,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: GestureDetector(
                 onTap: () => setState(() => _tplMenu = false), child: Container(color: Colors.transparent))),
         Positioned(
-          top: 70,
+          top: pageTop(context) + 70,
           left: 16,
           right: 16,
           child: Material(
@@ -1132,7 +1132,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: GestureDetector(
                 onTap: () => setState(() => _restMenu = false), child: Container(color: Colors.transparent))),
         Positioned(
-          top: 124,
+          top: pageTop(context) + 124,
           right: 28,
           width: 200,
           child: Material(
@@ -1261,7 +1261,7 @@ class FitnessPeriod extends StatelessWidget {
               : withPause.fold<int>(0, (a, s) => a + s.breakMs) / withPause.length / 60000;
           final hours = time.whereType<double>().fold<double>(0, (a, b) => a + b);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            padding: pagePad(context),
             children: [
               SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
                   hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
@@ -1331,7 +1331,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
             for (final s in f.recent) for (final x in s.sets) x.exerciseKey,
           }.toList();
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            padding: pagePad(context),
             children: [
               SectionHead('Fortschritt je Übung', hint: keys.isEmpty ? null : '${keys.length}'),
               const SizedBox(height: 10),

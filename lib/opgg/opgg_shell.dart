@@ -1,8 +1,12 @@
-// OPGG shell: fixed top bar (tab logo, tab menu with status dot, band pill,
-// settings), Heute/Woche/Monat pager, and the tabs. Built on the existing
-// OpenStrap engine — every value is read from AppState / the repository.
+// OPGG shell (Paket 7a, "Wetter-Stil"): a see-through header floating over
+// the content (profile button, tab name, Band and Sync pills), page dots at
+// the bottom centre, a round tab button at the bottom right that opens the
+// tab list (with the way to the settings), and the tabs on a Milchglas
+// background. Built on the existing OpenStrap engine — every value is read
+// from AppState / the repository.
 
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../ui2/profile/devices.dart' show RePair;
+import '../ui2/profile/settings.dart' show EditProfile;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
 import 'opgg_fitness.dart';
@@ -25,9 +30,9 @@ import 'opgg_toast.dart';
 
 enum OTab {
   overview('Überblick', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
-  tasks('Aufgaben', 'aus Notion, nach Energie', Icons.check_box_outlined, true),
-  fitness('Fitness', 'Einheiten, Sätze, Satzpause', Icons.fitness_center, true),
-  focus('Fokus', 'Sessions mit Pausen', Icons.timer_outlined, true),
+  tasks('Aufgaben', 'Notion nach Aufwand und Energie', Icons.check_box_outlined, true),
+  fitness('Fitness', 'Workouts, Sätze, Gewicht', Icons.fitness_center, true),
+  focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
   body('Körper', 'Gewicht und eigene Werte', Icons.monitor_weight_outlined, true),
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
 
@@ -79,8 +84,9 @@ class OpggShell extends StatefulWidget {
 class _OpggShellState extends State<OpggShell> {
   OTab _tab = OTab.overview;
   int _page = 0;
-  final _pager = PageController();
-  bool _menu = false;
+  PageController _pager = PageController();
+  int _gen = 0; // bumps on every tab pick → fresh pages, scrolled to the top
+  bool _menu = false; // tab list open
   bool _bandPop = false;
   bool _syncPop = false;
   int _bandLogAt = 0;
@@ -115,14 +121,19 @@ class _OpggShellState extends State<OpggShell> {
     super.dispose();
   }
 
+  /// Pick a tab: closes the tab list and the settings, goes to "Heute" and
+  /// starts at the top (new pages with a new pager).
   void _go(OTab t) {
+    final old = _pager;
     setState(() {
       _tab = t;
       _set = false;
-      _menu = false;
+      _closePops();
       _page = 0;
+      _gen++;
+      _pager = PageController();
     });
-    if (_pager.hasClients) _pager.jumpToPage(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _closePops() {
@@ -131,10 +142,18 @@ class _OpggShellState extends State<OpggShell> {
     _syncPop = false;
   }
 
+  /// Settings open from the gear in the tab list (or "Einrichten" in Aufgaben).
   void _settings() => setState(() {
         _closePops();
-        _set = !_set;
+        _set = true;
       });
+
+  void _profile() {
+    setState(_closePops);
+    // Until the OPGG profile page (Paket 7b) exists: OpenStrap's profile form.
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const EditProfile()));
+  }
 
   void _startTask(OTask t) {
     HapticFeedback.mediumImpact();
@@ -219,60 +238,27 @@ class _OpggShellState extends State<OpggShell> {
                 ? const ['Heute', 'Woche', 'Monat', 'Übungen']
                 : const ['Heute', 'Woche', 'Monat'];
     final todos = _todos(app);
-    final top = MediaQuery.of(context).padding.top + 48 + (pages.isEmpty ? 0 : 44);
+    final mq = MediaQuery.of(context);
+    final head = mq.padding.top + 48;
+    final glyph = _set
+        ? 'settings'
+        : _tab == OTab.sleep && _sleepSub == 2
+            ? 'wind'
+            : _tab.name;
 
     return Scaffold(
       backgroundColor: O.bg,
       body: Stack(children: [
-        Column(children: [
-          _TopBar(
-            dot: todos.isEmpty ? O.green : O.orange,
-            glyph: _set
-                ? 'settings'
-                : _tab == OTab.sleep && _sleepSub == 2
-                    ? 'wind'
-                    : _tab.name,
-            tab: _tab,
-            settingsOpen: _set,
-            app: app,
-            sync: _notion.state,
-            holdSync: _holdSync,
-            holdBand: _holdBand,
-            onMenu: () => setState(() {
-              final v = !_menu;
-              _closePops();
-              _menu = v;
-            }),
-            onBand: () => setState(() {
-              final v = !_bandPop;
-              _closePops();
-              _bandPop = v;
-            }),
-            onSync: () => setState(() {
-              final v = !_syncPop;
-              _closePops();
-              _syncPop = v;
-            }),
-            onSyncHold: () => _held(() async {
-                  if (app.isPaired) {
-                    try {
-                      await app.syncNow();
-                    } catch (_) {}
-                  }
-                  await _notion.sync(manual: true);
-                }, (v) => _holdSync = v),
-            onBandHold: () => _held(() async {
-                  if (!app.isPaired) return;
-                  try {
-                    await app.syncNow();
-                  } catch (_) {}
-                }, (v) => _holdBand = v),
-            onSettings: _settings,
-            pages: pages,
-            page: _page,
-            onPage: _goPage,
-          ),
-          Expanded(
+        const Positioned.fill(child: GlassBackdrop()),
+        // Content runs under the header; pages pad themselves (pagePad).
+        Positioned.fill(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            child: PageInsets(
+            top: head,
+            bottom: 80,
             child: FutureBuilder<OpggDay>(
               future: _data,
               builder: (c, snap) {
@@ -285,11 +271,44 @@ class _OpggShellState extends State<OpggShell> {
                 return _body(d, app);
               },
             ),
+            ),
           ),
-        ]),
-        if (_focus.reminderDue)
+        ),
+        _TopBar(
+          title: _set ? 'Einstellungen' : _tab.label,
+          app: app,
+          sync: _notion.state,
+          holdSync: _holdSync,
+          holdBand: _holdBand,
+          onProfile: _profile,
+          onBand: () => setState(() {
+            final v = !_bandPop;
+            _closePops();
+            _bandPop = v;
+          }),
+          onSync: () => setState(() {
+            final v = !_syncPop;
+            _closePops();
+            _syncPop = v;
+          }),
+          onSyncHold: () => _held(() async {
+                if (app.isPaired) {
+                  try {
+                    await app.syncNow();
+                  } catch (_) {}
+                }
+                await _notion.sync(manual: true);
+              }, (v) => _holdSync = v),
+          onBandHold: () => _held(() async {
+                if (!app.isPaired) return;
+                try {
+                  await app.syncNow();
+                } catch (_) {}
+              }, (v) => _holdBand = v),
+        ),
+        if (_focus.reminderDue && !_menu)
           Positioned(
-            top: top + 8,
+            top: head + 8,
             left: 12,
             right: 12,
             child: PauseNudge(
@@ -302,18 +321,52 @@ class _OpggShellState extends State<OpggShell> {
               onDismiss: _focus.dismissReminder,
             ),
           ),
+        if (pages.length > 1 && !_menu)
+          Positioned(
+            bottom: 30,
+            left: 0,
+            right: 0,
+            child: Center(child: _Dots(n: pages.length, page: _page, labels: pages, onPage: _goPage)),
+          ),
         ToastBar(dot: syncColor(_notion.state)),
-        if (_menu || _bandPop || _syncPop)
+        if (_bandPop || _syncPop)
           Positioned.fill(
             child: GestureDetector(
               onTap: () => setState(_closePops),
-              child: Container(color: Colors.black.withValues(alpha: _menu ? .4 : 0)),
+              child: const ColoredBox(color: Colors.transparent),
             ),
           ),
         if (_menu)
-          _TabMenu(current: _tab, onPick: _go, focus: _focus.phase, todos: todos),
+          Positioned.fill(
+            child: _TabList(
+              current: _set ? null : _tab,
+              settingsOpen: _set,
+              onPick: _go,
+              onSettings: _settings,
+              focus: _focus.phase,
+              todos: todos,
+            ),
+          ),
         if (_bandPop) _BandPopover(app: app),
         if (_syncPop) _SyncPopover(n: _notion),
+        Positioned(
+          right: 20,
+          bottom: 24,
+          child: _NavButton(
+            glyph: glyph,
+            open: _menu,
+            todo: todos.isNotEmpty,
+            label: _menu
+                ? 'Tab-Liste schließen'
+                : '${_set ? 'Einstellungen' : _tab.label} – Tabs zeigen'
+                    '${todos.isEmpty ? '' : ', ${todos.length} offen'}',
+            onTap: () => setState(() {
+              final v = !_menu;
+              _closePops();
+              _menu = v;
+            }),
+          ),
+        ),
       ]),
     );
   }
@@ -351,6 +404,7 @@ class _OpggShellState extends State<OpggShell> {
           _ => FocusToday(energy: Energy.of(d).total),
         };
         return PageView(
+          key: ValueKey('${_tab.name}-$_gen'),
           controller: _pager,
           onPageChanged: (i) => setState(() => _page = i),
           children: [
@@ -381,7 +435,7 @@ class _Pill extends StatefulWidget {
       {required this.children,
       this.onTap,
       this.onLongPress,
-      this.height = 30,
+      this.height = 28,
       this.padding = const EdgeInsets.symmetric(horizontal: 10)});
   @override
   State<_Pill> createState() => _PillState();
@@ -414,14 +468,13 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
             return Transform.rotate(
                 angle: math.sin(t * math.pi * 6) * 0.09 * (1 - t), child: child);
           },
-          child: Container(
+          // Milchglas pill (mockup 7a): white 6 %, rim 9 %, blur 20.
+          child: Glass(
             height: widget.height,
             padding: widget.padding,
-            decoration: BoxDecoration(
-              color: O.pill,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: O.line),
-            ),
+            blur: 20,
+            color: const Color(0x0FFFFFFF),
+            rim: const Color(0x17FFFFFF),
             child: Row(mainAxisSize: MainAxisSize.min, children: widget.children),
           ),
         ),
@@ -442,194 +495,282 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
   };
 }
 
+/// Floating, see-through header (Paket 7a): profile button and the tab name
+/// on the left, Band and Sync on the right. Nothing else.
 class _TopBar extends StatelessWidget {
-  final OTab tab;
+  final String title;
   final AppState app;
-  final VoidCallback onMenu, onBand, onBandHold, onSettings, onSync, onSyncHold;
+  final VoidCallback onProfile, onBand, onBandHold, onSync, onSyncHold;
   final SyncState sync;
-  final bool holdSync, holdBand, settingsOpen;
-  final String glyph;
-  final List<String> pages;
-  final int page;
-  final ValueChanged<int> onPage;
-  final Color dot;
+  final bool holdSync, holdBand;
   const _TopBar({
-    required this.dot,
-    required this.tab,
+    required this.title,
     required this.app,
-    required this.onMenu,
+    required this.onProfile,
     required this.onBand,
     required this.onBandHold,
     required this.onSync,
     required this.onSyncHold,
     required this.sync,
-    required this.settingsOpen,
-    required this.glyph,
     required this.holdSync,
     required this.holdBand,
-    required this.onSettings,
-    required this.pages,
-    required this.page,
-    required this.onPage,
   });
 
   @override
   Widget build(BuildContext context) {
     final band = bandState(app);
-    return Container(
-      decoration: const BoxDecoration(
-        color: O.bg,
-        border: Border(bottom: BorderSide(color: Color(0xFF2A2A2D))),
-      ),
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
       child: SafeArea(
         bottom: false,
-        child: Column(children: [
-          SizedBox(
-            height: 48,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
-              child: Row(children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFF424246), O.raised2]),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  alignment: Alignment.center,
-                  child: Glyph(glyph),
-                ),
-                const SizedBox(width: 8),
-                _Pill(
-                  onTap: onMenu,
-                  height: 34,
-                  padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
-                  children: [
-                    Text(settingsOpen ? 'Einstellungen' : tab.label,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
-                    const SizedBox(width: 8),
-                    // Status dot: green = all good, orange = something open.
-                    Dot(dot),
-                  ],
-                ),
-                const Spacer(),
-                _Pill(
-                  onTap: onBand,
-                  onLongPress: onBandHold,
-                  children: [
-                    Dot(holdBand ? O.orange : band.color),
-                    const SizedBox(width: 6),
-                    const Text('Band',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
-                  ],
-                ),
-                const SizedBox(width: 6),
-                _Pill(
-                  onTap: onSync,
-                  onLongPress: onSyncHold,
-                  children: [
-                    Dot(holdSync ? O.orange : syncColor(sync)),
-                    const SizedBox(width: 6),
-                    const Text('Sync',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
-                  ],
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: IconButton(
-                    onPressed: onSettings,
-                    tooltip: 'Einstellungen',
-                    style: IconButton.styleFrom(
-                        backgroundColor: settingsOpen ? O.ink : O.pill,
-                        side: BorderSide(color: settingsOpen ? O.ink : O.line)),
-                    icon: Glyph('settings', size: 17, color: settingsOpen ? O.bg : O.ink2),
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
+            child: Row(children: [
+              Semantics(
+                button: true,
+                label: 'Profil',
+                child: GestureDetector(
+                  onTap: onProfile,
+                  child: const Glass(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: Icon(Icons.person_outline_rounded, size: 20, color: O.ink)),
                   ),
                 ),
-              ]),
-            ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: O.ink,
+                        shadows: [Shadow(color: Color(0x73000000), blurRadius: 10, offset: Offset(0, 2))])),
+              ),
+              _Pill(
+                onTap: onBand,
+                onLongPress: onBandHold,
+                children: [
+                  Dot(holdBand ? O.orange : band.color),
+                  const SizedBox(width: 6),
+                  const Text('Band',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+                ],
+              ),
+              const SizedBox(width: 6),
+              _Pill(
+                onTap: onSync,
+                onLongPress: onSyncHold,
+                children: [
+                  Dot(holdSync ? O.orange : syncColor(sync)),
+                  const SizedBox(width: 6),
+                  const Text('Sync',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+                ],
+              ),
+            ]),
           ),
-          if (pages.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 2, 24, 10),
-              child: Seg(labels: pages, index: page, onPick: onPage, height: 32),
-            ),
-        ]),
+        ),
       ),
     );
   }
 }
 
-class _TabMenu extends StatelessWidget {
-  final OTab current;
-  final ValueChanged<OTab> onPick;
-  final FPhase focus;
-  final Map<OTab, String> todos;
-  const _TabMenu(
-      {required this.current, required this.onPick, required this.focus, required this.todos});
+/// Page dots at the bottom centre: one per page, the active one bright and a
+/// little bigger. Tapping a dot jumps to that page; swiping still works.
+class _Dots extends StatelessWidget {
+  final int n, page;
+  final List<String> labels;
+  final ValueChanged<int> onPage;
+  const _Dots({required this.n, required this.page, required this.labels, required this.onPage});
   @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.of(context).padding.top + 46;
-    return Positioned(
-      top: top,
-      left: 48,
-      width: 270,
-      child: Material(
-        color: O.pill,
-        borderRadius: BorderRadius.circular(14),
-        elevation: 12,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final t in OTab.values)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1),
-                child: Material(
-                  color: t == current ? const Color(0xFF232326) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => onPick(t),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      child: Row(children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                              color: const Color(0xFF3E3E42),
-                              borderRadius: BorderRadius.circular(9)),
-                          alignment: Alignment.center,
-                          child: Glyph(t.name, size: 17),
+  Widget build(BuildContext context) => Glass(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < n; i++)
+            Semantics(
+              button: true,
+              selected: i == page,
+              label: labels[i],
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPage(i),
+                child: SizedBox(
+                  width: 24,
+                  height: 44,
+                  child: Center(
+                    child: AnimatedScale(
+                      scale: i == page ? 1.15 : 1,
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeOutBack,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i == page ? O.ink : O.ink.withValues(alpha: 0.35),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(t.label, style: O.body),
-                            Text(todos[t] ?? t.hint,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: todos[t] == null
-                                    ? O.small
-                                    : const TextStyle(fontSize: 12, color: O.orange)),
-                          ]),
-                        ),
-                        if (todos[t] != null)
-                          const Dot(O.orange)
-                        else if (t == OTab.focus && focus == FPhase.running)
-                          const Dot(O.green),
-                      ]),
+                      ),
                     ),
                   ),
                 ),
               ),
+            ),
+        ]),
+      );
+}
+
+/// Round button at the bottom right: the current tab's symbol (× while the
+/// tab list is open), orange dot when something is open (to-dos).
+class _NavButton extends StatelessWidget {
+  final String glyph, label;
+  final bool open, todo;
+  final VoidCallback onTap;
+  const _NavButton(
+      {required this.glyph, required this.label, required this.open, required this.todo, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Glass(
+            width: 56,
+            height: 56,
+            child: Stack(children: [
+              Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: open
+                      ? const Icon(Icons.close_rounded, key: ValueKey('x'), size: 22, color: O.ink)
+                      : Glyph(glyph, key: ValueKey(glyph), size: 22),
+                ),
+              ),
+              if (todo && !open)
+                const Positioned(top: 12, right: 12, child: Dot(O.orange, blink: false)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Tab list (full screen, Milchglas): gear → settings, then one card per tab.
+class _TabList extends StatelessWidget {
+  final OTab? current;
+  final bool settingsOpen;
+  final ValueChanged<OTab> onPick;
+  final VoidCallback onSettings;
+  final FPhase focus;
+  final Map<OTab, String> todos;
+  const _TabList(
+      {required this.current,
+      required this.settingsOpen,
+      required this.onPick,
+      required this.onSettings,
+      required this.focus,
+      required this.todos});
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+        child: ColoredBox(
+          color: const Color(0xC7161619), // rgba(22,22,25,0.78)
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, top + 8, 16, 110),
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4, bottom: 18),
+                  child: Semantics(
+                    button: true,
+                    label: 'Einstellungen',
+                    child: GestureDetector(
+                      onTap: onSettings,
+                      child: Glass(
+                        width: 44,
+                        height: 44,
+                        rim: settingsOpen ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
+                        child: const Center(child: Glyph('settings', size: 18)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              for (final t in OTab.values) ...[
+                _card(t),
+                const SizedBox(height: 12),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(OTab t) {
+    final todo = todos[t];
+    final cur = t == current;
+    return Semantics(
+      button: true,
+      selected: cur,
+      child: GestureDetector(
+        onTap: () => onPick(t),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 84),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          decoration: BoxDecoration(
+            color: const Color(0x0DFFFFFF), // white 5 %
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: cur ? const Color(0x47FFFFFF) : const Color(0x14FFFFFF)),
+          ),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0x14FFFFFF),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: const Color(0x17FFFFFF)),
+              ),
+              alignment: Alignment.center,
+              child: Glyph(t.name, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(t.label,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+                  ),
+                  if (todo != null) ...[
+                    const SizedBox(width: 8),
+                    const Dot(O.orange, blink: false),
+                  ] else if (t == OTab.focus && focus == FPhase.running) ...[
+                    const SizedBox(width: 8),
+                    const Dot(O.green),
+                  ],
+                ]),
+                const SizedBox(height: 3),
+                Text(todo ?? t.hint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: todo == null ? O.ink3 : O.orange)),
+              ]),
+            ),
           ]),
         ),
       ),
@@ -643,13 +784,13 @@ class _BandPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final band = bandState(app);
-    final top = MediaQuery.of(context).padding.top + 44;
+    final top = MediaQuery.of(context).padding.top + 46;
     final batt = app.device.batteryPct;
     final last = app.lastSynced?.tsEpoch;
     final hr = app.liveHr;
     return Positioned(
       top: top,
-      right: 110,
+      right: 34,
       width: 240,
       child: Material(
         color: O.pill,
@@ -696,10 +837,10 @@ class _SyncPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = n.state;
-    final top = MediaQuery.of(context).padding.top + 44;
+    final top = MediaQuery.of(context).padding.top + 46;
     return Positioned(
       top: top,
-      right: 56,
+      right: 12,
       width: 240,
       child: Material(
         color: O.pill,

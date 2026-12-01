@@ -3,6 +3,8 @@
 // Kept separate from `ui2/theme.dart` on purpose: OPGG is its own surface and
 // should not shift when upstream retunes its palette.
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 class O {
@@ -31,18 +33,111 @@ class O {
   static const tabular = [FontFeature.tabularFigures()];
 }
 
-/// Inset well (the dark recessed card).
+/// Card (Paket 7a, Milchglas): half-transparent dark with a fine light rim.
+/// Cards sit on the still background (#1d1d20 + two soft light spots), so a
+/// real blur behind them would look the same — it is left out for speed.
+/// Real blur ([Glass]) is only on what floats over scrolling content.
 BoxDecoration wellDeco({double r = 22}) => BoxDecoration(
-      color: O.well,
+      color: const Color(0x6B0C0C0E), // rgba(12,12,14,0.42)
       borderRadius: BorderRadius.circular(r),
-      boxShadow: const [
-        BoxShadow(color: Color(0x6B000000), blurRadius: 8, offset: Offset(0, 2)),
-      ],
+      border: Border.all(color: const Color(0x12FFFFFF)), // white 7 %
     );
 
-/// Slightly raised tile.
-BoxDecoration tileDeco({double r = 16}) =>
-    BoxDecoration(color: O.tile, borderRadius: BorderRadius.circular(r));
+/// Tile inside or beside a card (Milchglas): faint white with the same rim.
+BoxDecoration tileDeco({double r = 16}) => BoxDecoration(
+      color: const Color(0x0BFFFFFF), // white 4.5 %
+      borderRadius: BorderRadius.circular(r),
+      border: Border.all(color: const Color(0x12FFFFFF)),
+    );
+
+/// Room the shell keeps free for the floating header (top) and the round
+/// buttons at the bottom. The shell removes the system padding for its pages
+/// (so nested lists don't pick it up) and hands these values down instead.
+class PageInsets extends InheritedWidget {
+  final double top, bottom;
+  const PageInsets({super.key, required this.top, required this.bottom, required super.child});
+  static PageInsets? maybeOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<PageInsets>();
+  @override
+  bool updateShouldNotify(PageInsets old) => old.top != top || old.bottom != bottom;
+}
+
+/// Top of the page content area (below the floating header).
+double pageTop(BuildContext c) =>
+    PageInsets.maybeOf(c)?.top ?? MediaQuery.paddingOf(c).top;
+
+/// Page padding below the floating header and above the bottom buttons.
+EdgeInsets pagePad(BuildContext c, {double extraBottom = 0}) {
+  final i = PageInsets.maybeOf(c);
+  final p = MediaQuery.paddingOf(c);
+  return EdgeInsets.fromLTRB(
+      16, (i?.top ?? p.top) + 14, 16, (i?.bottom ?? p.bottom) + 40 + extraBottom);
+}
+
+/// Frosted glass for things that float over content (header buttons, page
+/// dots, the round tab button, the tab list).
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final double blur;
+  final Color color;
+  final Color rim;
+  final double? width, height;
+  final EdgeInsetsGeometry? padding;
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = 999,
+    this.blur = 24,
+    this.color = const Color(0xB81E1E22), // rgba(30,30,34,0.72)
+    this.rim = const Color(0x1AFFFFFF), // white 10 %
+    this.width,
+    this.height,
+    this.padding,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final br = BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius: br,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Container(
+          width: width,
+          height: height,
+          padding: padding,
+          decoration: BoxDecoration(
+              color: color, borderRadius: br, border: Border.all(color: rim)),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The OPGG background: #1d1d20 with two soft light spots (mockup 7a).
+class GlassBackdrop extends StatelessWidget {
+  const GlassBackdrop({super.key});
+  static Widget _spot(double size, double alpha) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [
+            Colors.white.withValues(alpha: alpha),
+            Colors.white.withValues(alpha: 0),
+          ], stops: const [0, 0.7]),
+        ),
+      );
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Stack(children: [
+          const Positioned.fill(child: ColoredBox(color: O.bg)),
+          Positioned(top: 170, left: -90, child: _spot(320, 0.07)),
+          Positioned(top: 520, right: -120, child: _spot(360, 0.055)),
+        ]),
+      );
+}
 
 /// A small round status dot.
 /// Status dot. Live states fade softly in and out; grey (off / nothing)

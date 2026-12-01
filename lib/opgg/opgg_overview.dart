@@ -118,7 +118,7 @@ class _OverviewTodayState extends State<OverviewToday> {
     final dayHr = d.hrAvg(wakeMin + 1, 1440);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+      padding: pagePad(context),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -684,7 +684,7 @@ class OverviewPeriod extends StatelessWidget {
       if (energy[i] != null && (best == null || energy[i]! > energy[best]!)) best = i;
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+      padding: pagePad(context),
       children: [
         SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
             hint: '${wdDm(days.first)} – ${wdDm(days.last)}',

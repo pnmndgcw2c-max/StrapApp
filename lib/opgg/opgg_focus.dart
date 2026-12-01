@@ -462,7 +462,7 @@ class _FocusTodayState extends State<FocusToday> {
 
         return Stack(children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+            padding: pagePad(context),
             children: [
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
@@ -591,7 +591,7 @@ class _FocusTodayState extends State<FocusToday> {
                     onTap: () => setState(() => _menu = false),
                     child: Container(color: Colors.transparent))),
             Positioned(
-              top: 62,
+              top: pageTop(context) + 62,
               right: 28,
               width: 230,
               child: Material(
@@ -1019,7 +1019,7 @@ class FocusPeriod extends StatelessWidget {
             final total = focusH.whereType<double>().fold<double>(0, (a, b) => a + b);
             final calm = _calmest(sessions, hr);
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+              padding: pagePad(context),
               children: [
                 SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
                     hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),

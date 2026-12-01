@@ -71,7 +71,8 @@ class ToastBar extends StatelessWidget {
           curve: Curves.easeOutCubic,
           left: 16,
           right: 16,
-          bottom: m == null ? -90 : 26 + MediaQuery.of(context).padding.bottom,
+          // Paket 7a: above the round buttons at the bottom (mockup: 104 px).
+          bottom: m == null ? -90 : 104,
           child: m == null
               ? const SizedBox.shrink()
               : Container(

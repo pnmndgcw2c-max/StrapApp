@@ -129,7 +129,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         final s = n.state;
         final synced = app.lastSynced?.tsEpoch;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+          padding: pagePad(context),
           children: [
             // ── Band ──
             const SectionHead('Band'),

@@ -27,7 +27,7 @@ class SleepToday extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+      padding: pagePad(context),
       children: [
         Seg(labels: const ['Nacht', 'Wecker', 'Wind-down'], index: sub, onPick: onSub, height: 34),
         const SizedBox(height: 16),
@@ -867,7 +867,7 @@ class SleepPeriod extends StatelessWidget {
     final nights = sl.whereType<double>().toList();
     final debt = nights.fold<double>(0, (a, v) => a + (v < goalH ? goalH - v : 0));
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+      padding: pagePad(context),
       children: [
         SectionHead(n == 7 ? 'Letzte 7 Nächte' : 'Letzte 30 Nächte',
             hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),

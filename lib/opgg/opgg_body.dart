@@ -59,7 +59,8 @@ class BodyStore extends ChangeNotifier {
   }
   static final BodyStore instance = BodyStore._();
 
-  static const _kMetrics = 'opgg_body_metrics', _kEntries = 'opgg_body_entries', _kSel = 'opgg_body_sel';
+  static const _kMetrics = 'opgg_body_metrics', _kEntries = 'opgg_body_entries', _kSel = 'opgg_body_sel',
+      _kProfileSeen = 'opgg_body_profile_kg';
 
   List<BodyMetric> metrics = [...kBodyDefaults];
   Map<String, List<BodyEntry>> entries = {}; // metric id → oldest first
@@ -123,10 +124,33 @@ class BodyStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves [v] for the selected value. An entry from today is replaced
-  /// ("Eintrag aktualisieren", as in the mockup). Returns an undo callback.
-  VoidCallback save(AppState app, double v) {
-    final m = cur;
+  /// The OpenStrap profile weight OPGG last saw or wrote ("" = never).
+  double? get _profileSeen => double.tryParse(Prefs.getString(_kProfileSeen, ''));
+  set _profileSeen(double? v) => Prefs.setString(_kProfileSeen, v == null ? '' : '$v');
+
+  /// F18: the profile weight changed outside the Körper tab (OpenStrap's
+  /// profile form, later the OPGG profile page) → it becomes today's
+  /// Gewicht entry, so both show the same value. Only real profile values
+  /// (25–350 kg); nothing happens when the profile is empty or unchanged.
+  void adoptProfile(num? kg) {
+    if (kg == null || kg < 25 || kg > 350) return;
+    final v = (kg * 10).round() / 10;
+    final seen = _profileSeen;
+    if (seen != null && (seen - v).abs() < 0.05) return;
+    _profileSeen = v;
+    final last = lastOf('w')?.v;
+    if (last != null && (last - v).abs() < 0.05) return;
+    // First run without a stored profile value and no own entries: the
+    // Körper tab already starts at the profile weight, nothing to add.
+    if (seen == null && last == null) return;
+    final m = metrics.firstWhere((x) => x.id == 'w', orElse: () => kBodyDefaults.first);
+    _record(m, v);
+    notifyListeners();
+  }
+
+  /// Puts [v] in as today's entry of [m] (replacing one from today) and
+  /// queues it for Notion. Returns the entry, the replaced one and the queue id.
+  ({BodyEntry e, BodyEntry? today, String? uid}) _record(BodyMetric m, double v) {
     final list = [...?entries[m.id]];
     final today = list.isNotEmpty && _sameDay(list.last.at, DateTime.now()) ? list.last : null;
     final e = BodyEntry(today?.id ?? 'b${DateTime.now().microsecondsSinceEpoch}', v,
@@ -136,20 +160,48 @@ class BodyStore extends ChangeNotifier {
     entries = {...entries, m.id: list};
     draft.remove(m.id);
     _save();
-    notifyListeners();
     final uid = NotionStore.instance.queueBody(entryId: e.id, metric: m.name, value: v, unit: m.unit, at: e.at);
+    return (e: e, today: today, uid: uid);
+  }
+
+  /// F19: entries Notion has not got yet (saved without a connection, or a
+  /// write that never went out), as queue ops — the sync sends them along.
+  /// Last 62 days; values hidden from the list have no name and stay out.
+  List<Map<String, dynamic>> forNotion() {
+    final since = DateTime.now().subtract(const Duration(days: 62)).millisecondsSinceEpoch;
+    return [
+      for (final m in metrics)
+        for (final e in entries[m.id] ?? const <BodyEntry>[])
+          if (e.t >= since)
+            {'op': 'body', 'eid': e.id, 'm': m.name, 'v': e.v, 'u': m.unit, 't': e.t},
+    ];
+  }
+
+  /// Saves [v] for the selected value. An entry from today is replaced
+  /// ("Eintrag aktualisieren", as in the mockup). Returns an undo callback.
+  VoidCallback save(AppState app, double v) {
+    final m = cur;
+    final rec = _record(m, v);
+    final e = rec.e, today = rec.today, uid = rec.uid;
+    notifyListeners();
     // Gewicht → OpenStrap profile weight (Jonas, 30.11.), only in a range a
     // person can weigh; the previous value comes back on "Rückgängig".
     final prevKg = app.user?['weight_kg'] as num?;
     final setsProfile = m.id == 'w' && m.unit == 'kg' && v >= 25 && v <= 350;
-    if (setsProfile) app.updateProfile({'weight_kg': v}).catchError((_) => <String, dynamic>{});
+    if (setsProfile) {
+      _profileSeen = v;
+      app.updateProfile({'weight_kg': v}).catchError((_) => <String, dynamic>{});
+    }
     return () {
       final l = [...?entries[m.id]]..removeWhere((x) => x.id == e.id);
       if (today != null) l.add(today);
       entries = {...entries, m.id: l};
       _save();
       if (uid != null) NotionStore.instance.dropOp(uid);
-      if (setsProfile) app.updateProfile({'weight_kg': prevKg}).catchError((_) => <String, dynamic>{});
+      if (setsProfile) {
+        _profileSeen = prevKg?.toDouble();
+        app.updateProfile({'weight_kg': prevKg}).catchError((_) => <String, dynamic>{});
+      }
       notifyListeners();
     };
   }

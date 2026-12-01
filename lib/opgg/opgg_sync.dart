@@ -365,6 +365,23 @@ class NotionStore extends ChangeNotifier {
   }
   Map<String, String> _sessionPages = {};
 
+  /// Körperwerte the app holds (set by the shell from BodyStore). Before each
+  /// push, those without a Notion row and not queued go into the queue (F19).
+  List<Map<String, dynamic>> Function()? bodyBackfill;
+
+  void _backfillBody() {
+    final items = bodyBackfill?.call() ?? const <Map<String, dynamic>>[];
+    final queued = {for (final o in queue) if (o['op'] == 'body') '${o['eid']}'};
+    final add = [
+      for (final it in items)
+        if (!_sessionPages.containsKey('body:${it['eid']}') && !queued.contains('${it['eid']}'))
+          {...it, 'uid': 'bf${it['eid']}', 'nb': 0},
+    ];
+    if (add.isEmpty) return;
+    queue = [...queue, ...add];
+    _persistQueue();
+  }
+
   /// Notion link of a logged session, once it has been uploaded.
   String? sessionUrl(String sessionId) {
     final id = _sessionPages[sessionId];
@@ -878,6 +895,7 @@ class NotionStore extends ChangeNotifier {
         Prefs.setBool(_kDoneCol, true);
       }
       // 1. push queued writes in order; a transient failure stops the run.
+      _backfillBody();
       while (queue.isNotEmpty) {
         final op = queue.first;
         try {

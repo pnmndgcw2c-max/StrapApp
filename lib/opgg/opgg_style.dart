@@ -100,7 +100,9 @@ class Glass extends StatelessWidget {
     final br = BorderRadius.circular(radius);
     return ClipRRect(
       borderRadius: br,
-      child: BackdropFilter(
+      // Grouped: the shell's BackdropGroup reads the background once for all
+      // glass pieces instead of once per piece.
+      child: BackdropFilter.grouped(
         filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         child: Container(
           width: width,

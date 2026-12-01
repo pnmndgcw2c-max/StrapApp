@@ -15,12 +15,12 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../ui2/profile/devices.dart' show RePair;
-import '../ui2/profile/settings.dart' show EditProfile;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
 import 'opgg_fitness.dart';
 import 'opgg_focus.dart';
 import 'opgg_overview.dart';
+import 'opgg_profile.dart';
 import 'opgg_sleep.dart';
 import 'opgg_settings.dart';
 import 'opgg_style.dart';
@@ -83,10 +83,15 @@ class OpggShell extends StatefulWidget {
 
 class _OpggShellState extends State<OpggShell> {
   OTab _tab = OTab.overview;
-  int _page = 0;
+  // Current page as a notifier: swiping moves the dots without rebuilding
+  // the whole shell and its pages (F20).
+  final _page = ValueNotifier<int>(0);
   PageController _pager = PageController();
   int _gen = 0; // bumps on every tab pick → fresh pages, scrolled to the top
   bool _menu = false; // tab list open
+  bool _prof = false; // profile page open (7b)
+  OpggDay? _day; // last loaded day, for the profile page
+  num? _profileKg; // profile weight last handed to BodyStore (F18)
   bool _bandPop = false;
   bool _syncPop = false;
   int _bandLogAt = 0;
@@ -106,6 +111,8 @@ class _OpggShellState extends State<OpggShell> {
     _focus.buzz = app.buzzBand;
     FitStore.instance.buzz = app.buzzBand;
     _focus.addListener(_onFocus);
+    // F19: Körperwerte without a Notion row go along with the next sync.
+    _notion.bodyBackfill = BodyStore.instance.forNotion;
     _notion.addListener(_onFocus);
   }
 
@@ -118,6 +125,7 @@ class _OpggShellState extends State<OpggShell> {
     _focus.removeListener(_onFocus);
     _notion.removeListener(_onFocus);
     _pager.dispose();
+    _page.dispose();
     super.dispose();
   }
 
@@ -129,7 +137,7 @@ class _OpggShellState extends State<OpggShell> {
       _tab = t;
       _set = false;
       _closePops();
-      _page = 0;
+      _page.value = 0;
       _gen++;
       _pager = PageController();
     });
@@ -138,6 +146,7 @@ class _OpggShellState extends State<OpggShell> {
 
   void _closePops() {
     _menu = false;
+    _prof = false;
     _bandPop = false;
     _syncPop = false;
   }
@@ -148,12 +157,13 @@ class _OpggShellState extends State<OpggShell> {
         _set = true;
       });
 
-  void _profile() {
-    setState(_closePops);
-    // Until the OPGG profile page (Paket 7b) exists: OpenStrap's profile form.
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const EditProfile()));
-  }
+  /// Profile page (7b): opens over everything, closes with "Fertig" or the
+  /// profile button again.
+  void _profile() => setState(() {
+        final v = !_prof;
+        _closePops();
+        _prof = v;
+      });
 
   void _startTask(OTask t) {
     HapticFeedback.mediumImpact();
@@ -203,7 +213,7 @@ class _OpggShellState extends State<OpggShell> {
   }
 
   void _goPage(int i) {
-    setState(() => _page = i);
+    _page.value = i;
     if (_pager.hasClients) {
       _pager.animateToPage(i,
           duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
@@ -225,10 +235,17 @@ class _OpggShellState extends State<OpggShell> {
       }
       _syncKey = key;
       _data = loadOpggDay(app.repo).then((d) {
+        _day = d;
         // "Termine zurückschreiben" (no-op unless switched on and energy known).
         _notion.planToday(Energy.of(d).total);
         return d;
       });
+    }
+
+    final kg = app.user?['weight_kg'] as num?;
+    if (kg != _profileKg) {
+      _profileKg = kg;
+      WidgetsBinding.instance.addPostFrameCallback((_) => BodyStore.instance.adoptProfile(kg));
     }
 
     final pages =
@@ -248,7 +265,10 @@ class _OpggShellState extends State<OpggShell> {
 
     return Scaffold(
       backgroundColor: O.bg,
-      body: Stack(children: [
+      // One shared backdrop for all small glass pieces (Glass uses
+      // BackdropFilter.grouped) instead of one per piece (F20).
+      body: BackdropGroup(
+        child: Stack(children: [
         const Positioned.fill(child: GlassBackdrop()),
         // Content runs under the header; pages pad themselves (pagePad).
         Positioned.fill(
@@ -306,7 +326,7 @@ class _OpggShellState extends State<OpggShell> {
                 } catch (_) {}
               }, (v) => _holdBand = v),
         ),
-        if (_focus.reminderDue && !_menu)
+        if (_focus.reminderDue && !_menu && !_prof)
           Positioned(
             top: head + 8,
             left: 12,
@@ -321,12 +341,17 @@ class _OpggShellState extends State<OpggShell> {
               onDismiss: _focus.dismissReminder,
             ),
           ),
-        if (pages.length > 1 && !_menu)
+        if (pages.length > 1 && !_menu && !_prof)
           Positioned(
             bottom: 30,
             left: 0,
             right: 0,
-            child: Center(child: _Dots(n: pages.length, page: _page, labels: pages, onPage: _goPage)),
+            child: Center(
+              child: ValueListenableBuilder<int>(
+                valueListenable: _page,
+                builder: (_, p, __) => _Dots(n: pages.length, page: p, labels: pages, onPage: _goPage),
+              ),
+            ),
           ),
         ToastBar(dot: syncColor(_notion.state)),
         if (_bandPop || _syncPop)
@@ -336,17 +361,25 @@ class _OpggShellState extends State<OpggShell> {
               child: const ColoredBox(color: Colors.transparent),
             ),
           ),
-        if (_menu)
-          Positioned.fill(
-            child: _TabList(
-              current: _set ? null : _tab,
-              settingsOpen: _set,
-              onPick: _go,
-              onSettings: _settings,
-              focus: _focus.phase,
-              todos: todos,
-            ),
+        // Tab list and profile fade in and out instead of popping (F20).
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: _menu
+                ? _TabList(
+                    key: const ValueKey('tabs'),
+                    current: _set ? null : _tab,
+                    settingsOpen: _set,
+                    onPick: _go,
+                    onSettings: _settings,
+                    focus: _focus.phase,
+                    todos: todos,
+                  )
+                : const SizedBox.shrink(key: ValueKey('none')),
           ),
+        ),
         if (_bandPop) _BandPopover(app: app),
         if (_syncPop) _SyncPopover(n: _notion),
         Positioned(
@@ -367,7 +400,22 @@ class _OpggShellState extends State<OpggShell> {
             }),
           ),
         ),
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: _prof
+                ? ProfilePage(
+                    key: const ValueKey('profile'),
+                    day: _day,
+                    onClose: () => setState(() => _prof = false),
+                  )
+                : const SizedBox.shrink(key: ValueKey('none')),
+          ),
+        ),
       ]),
+      ),
     );
   }
 
@@ -403,10 +451,13 @@ class _OpggShellState extends State<OpggShell> {
               day: d, sub: _sleepSub, onSub: (i) => setState(() => _sleepSub = i)),
           _ => FocusToday(energy: Energy.of(d).total),
         };
-        return PageView(
+        return _FadeIn(
           key: ValueKey('${_tab.name}-$_gen'),
+          child: PageView(
           controller: _pager,
-          onPageChanged: (i) => setState(() => _page = i),
+          onPageChanged: (i) => _page.value = i,
+          // The next page is built ahead, so a swipe does not wait for it.
+          allowImplicitScrolling: true,
           children: [
             today,
             for (final n in const [7, 30])
@@ -420,9 +471,32 @@ class _OpggShellState extends State<OpggShell> {
               },
             if (_tab == OTab.fitness) const FitnessExercises(),
           ],
+          ),
         );
     }
   }
+}
+
+/// A freshly picked tab fades in over 160 ms instead of popping in (F20).
+class _FadeIn extends StatefulWidget {
+  final Widget child;
+  const _FadeIn({super.key, required this.child});
+  @override
+  State<_FadeIn> createState() => _FadeInState();
+}
+
+class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 160))..forward();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: CurvedAnimation(parent: _c, curve: Curves.easeOut), child: widget.child);
 }
 
 /// Rounded header button with the same border everywhere.
@@ -672,7 +746,8 @@ class _TabList extends StatelessWidget {
   final FPhase focus;
   final Map<OTab, String> todos;
   const _TabList(
-      {required this.current,
+      {super.key,
+      required this.current,
       required this.settingsOpen,
       required this.onPick,
       required this.onSettings,
@@ -683,7 +758,9 @@ class _TabList extends StatelessWidget {
     final top = MediaQuery.of(context).padding.top;
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+        // 20 instead of the mockup's 30: full-screen blur is the costliest
+        // part of opening the list (F20), and the tint hides the difference.
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: ColoredBox(
           color: const Color(0xC7161619), // rgba(22,22,25,0.78)
           child: ListView(

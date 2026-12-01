@@ -16,10 +16,11 @@ permissions:
 
 jobs:
   ios:
-    # Same image upstream uses (Xcode 27.x). On 30.11. GitHub briefly handed
-    # out no macOS runner at all (xcode-27 and macos-latest); from 01.12. it
-    # works again. macos-latest would mean Xcode 26.
-    runs-on: xcode-27
+    # Upstream uses xcode-27 (Xcode 27.x). Since 30.11. GitHub mostly hands
+    # this repo no runner for xcode-27 or macos-latest ("not acquired by
+    # Runner"), so OPGG tries macos-15 (Xcode 16) — Jonas' choice 01.12.
+    # Back to xcode-27 once that is handed out reliably again.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

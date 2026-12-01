@@ -19,6 +19,17 @@ class OToast extends ChangeNotifier {
   Timer? _tick;
 
   bool get canUndo => _undo != null;
+
+  /// Paket 8 (12): the capsule under the header shows only briefly; the
+  /// undo itself stays at the Sync pill for the whole 10 s. An entry that
+  /// can be undone shows "wird gespeichert", other messages their own text.
+  static const _kCapsule = Duration(milliseconds: 1500), _kCapsuleInfo = Duration(milliseconds: 2500);
+  String? get capsule {
+    if (msg == null) return null;
+    final age = DateTime.now().millisecondsSinceEpoch - _at;
+    if (canUndo) return age < _kCapsule.inMilliseconds ? 'wird gespeichert' : null;
+    return age < _kCapsuleInfo.inMilliseconds ? msg : null;
+  }
   int get secondsLeft {
     final left = NotionStore.kUndoWindow.inMilliseconds -
         (DateTime.now().millisecondsSinceEpoch - _at);
@@ -30,7 +41,7 @@ class OToast extends ChangeNotifier {
     _undo = undo;
     _at = DateTime.now().millisecondsSinceEpoch;
     _tick?.cancel();
-    final life = undo == null ? const Duration(seconds: 4) : NotionStore.kUndoWindow;
+    final life = undo == null ? _kCapsuleInfo : NotionStore.kUndoWindow;
     _tick = Timer.periodic(const Duration(milliseconds: 250), (t) {
       if (DateTime.now().millisecondsSinceEpoch - _at >= life.inMilliseconds) {
         t.cancel();
@@ -55,7 +66,7 @@ class OToast extends ChangeNotifier {
   }
 }
 
-/// Paket 8a: small capsule under the header. Undo no longer sits here –
+/// Paket 8a/12: small capsule under the header, shown only briefly. Undo no longer sits here –
 /// while an entry can be taken back, the Sync pill carries the mark and its
 /// popover offers "Rückgängig".
 class ToastBar extends StatelessWidget {
@@ -68,7 +79,7 @@ class ToastBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: t,
       builder: (context, _) {
-        final m = t.msg;
+        final m = t.capsule;
         return AnimatedPositioned(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -100,10 +111,6 @@ class ToastBar extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 12, color: O.ink))),
-                          if (t.canUndo) ...[
-                            const SizedBox(width: 6),
-                            const Icon(Icons.undo_rounded, size: 13, color: O.orange),
-                          ],
                         ]),
                       ),
               ),

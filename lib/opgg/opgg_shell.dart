@@ -5,6 +5,7 @@
 // background. Built on the existing OpenStrap engine — every value is read
 // from AppState / the repository.
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -97,7 +98,7 @@ class _OpggShellState extends State<OpggShell> {
   bool _syncPop = false;
   int _bandLogAt = 0;
   bool _holdSync = false, _holdBand = false; // orange while a held sync runs
-  bool _set = false; // settings open in place of the tab (mockup)
+  bool _set = false; // settings open inside the tab list (Paket 8, 11)
   int _sleepSub = 0; // Schlaf: 0 Nacht · 1 Wecker · 2 Wind-down
   Future<OpggDay>? _data;
   int? _syncKey;
@@ -127,6 +128,7 @@ class _OpggShellState extends State<OpggShell> {
         ];
     _notion.trainingsGone = FitStore.instance.hideSessions;
     _notion.addListener(_onFocus);
+    _armMidnight();
   }
 
   void _onFocus() {
@@ -147,6 +149,7 @@ class _OpggShellState extends State<OpggShell> {
     _focus.removeListener(_onFocus);
     FitStore.instance.removeListener(_onFit);
     _notion.removeListener(_onFocus);
+    _midnight?.cancel();
     _pager.dispose();
     _page.dispose();
     super.dispose();
@@ -174,11 +177,30 @@ class _OpggShellState extends State<OpggShell> {
     _syncPop = false;
   }
 
-  /// Settings open from the gear in the tab list (or "Einrichten" in Aufgaben).
+  /// Paket 8 (11): the settings are a layer of the tab list, like a pop-up.
+  /// The gear stays where it is; tapping it again goes back to the tab list,
+  /// × goes back to the last tab. "Einrichten" in Aufgaben opens them too.
   void _settings() => setState(() {
         _closePops();
+        _menu = true;
         _set = true;
       });
+
+  void _toggleSettings() => setState(() => _set = !_set);
+
+  /// Paket 8 (13): at midnight the pages are built again, so tasks finished
+  /// yesterday leave the list even when nothing else changes.
+  Timer? _midnight;
+  void _armMidnight() {
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1, 0, 0, 5);
+    _midnight?.cancel();
+    _midnight = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      _armMidnight();
+    });
+  }
 
   /// Profile page (7b): opens over everything, closes with "Fertig" or the
   /// profile button again.
@@ -286,7 +308,7 @@ class _OpggShellState extends State<OpggShell> {
     }
 
     final pages =
-        !_tab.hasTrend || _set
+        !_tab.hasTrend
             ? const <String>[]
             : _tab == OTab.fitness
                 ? const ['Heute', 'Woche', 'Monat', 'Übungen']
@@ -320,7 +342,6 @@ class _OpggShellState extends State<OpggShell> {
               future: _data,
               builder: (c, snap) {
                 final d = snap.data;
-                if (_set) return const OpggSettings(bandState: bandState);
                 if (d == null) {
                   return const Center(
                       child: CircularProgressIndicator(color: O.ink3, strokeWidth: 2));
@@ -332,8 +353,8 @@ class _OpggShellState extends State<OpggShell> {
           ),
         ),
         _TopBar(
-          settings: _set,
-          title: _set ? 'Einstellungen' : _tab.label,
+          settings: false,
+          title: _tab.label,
           app: app,
           sync: _notion.state,
           holdSync: _holdSync,
@@ -408,10 +429,10 @@ class _OpggShellState extends State<OpggShell> {
             child: _menu
                 ? _TabList(
                     key: const ValueKey('tabs'),
-                    current: _set ? null : _tab,
+                    current: _tab,
                     settingsOpen: _set,
                     onPick: _go,
-                    onSettings: _settings,
+                    onSettings: _toggleSettings,
                     focus: _focus.phase,
                     todos: todos,
                   )
@@ -435,12 +456,12 @@ class _OpggShellState extends State<OpggShell> {
             todo: todos.isNotEmpty,
             label: _menu
                 ? 'Tab-Liste schließen'
-                : '${_set ? 'Einstellungen' : _tab.label} – Tabs zeigen'
+                : '${_tab.label} – Tabs zeigen'
                     '${todos.isEmpty ? '' : ', ${todos.length} offen'}',
             onTap: () => setState(() {
               final v = !_menu;
-              // In the settings, × leads back to the last tab (Paket 8a).
-              if (!v && _set) _set = false;
+              // × leads back to the last tab, also from the settings (8a/11).
+              _set = false;
               _closePops();
               _menu = v;
             }),
@@ -819,6 +840,7 @@ class _TabList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
+    const gearRow = 44.0 + 18; // gear plus the gap below it
     return ClipRect(
       child: BackdropFilter(
         // 20 instead of the mockup's 30: full-screen blur is the costliest
@@ -826,34 +848,67 @@ class _TabList extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: ColoredBox(
           color: const Color(0xC7161619), // rgba(22,22,25,0.78)
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(16, top + 8, 16, 110),
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 4, bottom: 18),
-                  child: Semantics(
-                    button: true,
-                    label: 'Einstellungen',
-                    child: GestureDetector(
-                      onTap: onSettings,
-                      child: Glass(
-                        width: 44,
-                        height: 44,
-                        rim: settingsOpen ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
-                        child: const Center(child: Glyph('settings', size: 18)),
+          child: Stack(children: [
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: settingsOpen
+                    // Paket 8 (11): the settings open in place of the tab
+                    // cards, under the gear that stays put.
+                    ? MediaQuery.removePadding(
+                        key: const ValueKey('set'),
+                        context: context,
+                        removeTop: true,
+                        removeBottom: true,
+                        child: PageInsets(
+                          top: top + 8 + gearRow - 14,
+                          bottom: 70,
+                          child: const OpggSettings(bandState: bandState),
+                        ),
+                      )
+                    : ListView(
+                        key: const ValueKey('tabs'),
+                        padding: EdgeInsets.fromLTRB(16, top + 8 + gearRow, 16, 110),
+                        children: [
+                          for (final t in OTab.values) ...[
+                            _card(t),
+                            const SizedBox(height: 12),
+                          ],
+                        ],
                       ),
+              ),
+            ),
+            Positioned(
+              top: top + 8,
+              left: 22,
+              right: 20,
+              child: Row(children: [
+                Expanded(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: settingsOpen ? 1 : 0,
+                    child: const Text('Einstellungen',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: O.ink)),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  selected: settingsOpen,
+                  label: settingsOpen ? 'Einstellungen schließen' : 'Einstellungen',
+                  child: GestureDetector(
+                    onTap: onSettings,
+                    child: Glass(
+                      width: 44,
+                      height: 44,
+                      rim: settingsOpen ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
+                      child: const Center(child: Glyph('settings', size: 18)),
                     ),
                   ),
                 ),
-              ),
-              for (final t in OTab.values) ...[
-                _card(t),
-                const SizedBox(height: 12),
-              ],
-            ],
-          ),
+              ]),
+            ),
+          ]),
         ),
       ),
     );

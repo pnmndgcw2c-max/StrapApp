@@ -73,6 +73,44 @@ class OpggDay {
   }
 }
 
+/// F23 (b36): OpenStrap's sleep window can start hours before sleep (lying
+/// awake in bed: 22:27–11:38 for 8 h 24 min of sleep). The span shown and
+/// written to Notion is from the first to the last real sleep instead, read
+/// from OpenStrap's own stages ([{t, stage}] points as `getDaySleepV2`
+/// gives them, epoch seconds; the last point closes the last segment).
+/// Sleep stretches are joined across stage changes; stretches shorter than
+/// [minSec] at either end (a short doze) are skipped while a longer one
+/// exists. No stages or no sleep → null (the caller keeps the window).
+({int onset, int wake})? sleepSpan(Object? hypnogram, {int minSec = 20 * 60}) {
+  if (hypnogram is! List) return null;
+  final pts = <(int, String)>[
+    for (final p in hypnogram)
+      if (p is Map && p['t'] is num && p['stage'] != null) ((p['t'] as num).round(), '${p['stage']}'),
+  ];
+  if (pts.length < 2) return null;
+  bool asleep(String s) => s == 'light' || s == 'deep' || s == 'rem' || s == 'nrem';
+  final blocks = <(int, int)>[];
+  int? from;
+  for (var i = 0; i < pts.length - 1; i++) {
+    final (t, s) = pts[i];
+    final end = pts[i + 1].$1;
+    if (asleep(s)) {
+      from ??= t;
+      if (i == pts.length - 2 || !asleep(pts[i + 1].$2)) {
+        blocks.add((from, end));
+        from = null;
+      }
+    } else {
+      from = null;
+    }
+  }
+  if (blocks.isEmpty) return null;
+  final long = [for (final b in blocks) if (b.$2 - b.$1 >= minSec) b];
+  final use = long.isEmpty ? blocks : long;
+  final onset = use.first.$1, wake = use.last.$2;
+  return wake > onset ? (onset: onset, wake: wake) : null;
+}
+
 /// Metric keys understood by `getChart` (see `_trendKey`).
 const kSeriesKeys = [
   'recovery', // readiness 0–100
@@ -131,11 +169,18 @@ Future<OpggDay> loadOpggDay(LocalRepository? repo) async {
   try {
     final w = await repo.sleepWindows(days: 2);
     // The newest night (latest wake) wins.
+    String? date;
     for (final e in w) {
       final on = (e['onset_ts'] as num?)?.toInt(), wk = (e['wake_ts'] as num?)?.toInt();
       if (on != null && wk != null && (night == null || wk > night.wake)) {
         night = (onset: on, wake: wk);
+        date = '${e['date']}';
       }
+    }
+    // F23: show first to last real sleep, not the whole window in bed.
+    if (date != null) {
+      final span = sleepSpan((await repo.getDaySleepV2(date))['hypnogram']);
+      if (span != null) night = span;
     }
   } catch (_) {}
   List<Map<String, dynamic>> workouts = const [];

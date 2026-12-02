@@ -208,7 +208,10 @@ class _TasksPageState extends State<TasksPage> {
     HapticFeedback.selectionClick();
     final n = NotionStore.instance;
     if (isDone) {
-      n.reopenTask(t);
+      // Paket 10: un-ticking is a write too – 10 s Rückgängig.
+      final lists = n.snapshot();
+      final uid = n.reopenTask(t);
+      OToast.instance.show('Wieder offen · an Notion', undo: () => n.undo(uid, lists));
       return;
     }
     final lists = n.snapshot();

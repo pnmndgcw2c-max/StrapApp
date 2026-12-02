@@ -20,6 +20,7 @@ const _k9ExSeeded = 'opgg_p9_ex_seeded', _k9MetricsSeeded = 'opgg_p9_metrics_see
 const _k9NightsWritten = 'opgg_p9_nights_written', _k9DaysWritten = 'opgg_p9_days_written';
 const _k9NightsSig = 'opgg_p9_nights_sig', _k9DaysSig = 'opgg_p9_days_sig';
 const _k9Backfilled = 'opgg_p9_backfilled';
+const _k10MetricsRepaired = 'opgg_p10_metrics_repaired';
 
 // ── schemas ────────────────────────────────────────────────────────────────────
 
@@ -95,6 +96,9 @@ Map<String, Object?> metricsSchema() => {
 
 typedef ExSeed = ({String key, String name, bool bw, String group});
 typedef MetricSeed = ({String name, String unit, double step});
+
+/// Paket 10: a held write and the op it replaced (for Rückgängig).
+typedef Held = ({String uid, Map<String, dynamic>? prev});
 
 /// The sync summary line ("2 Aufgaben, 1 Training, 3 Sätze").
 const _kNouns = {
@@ -196,10 +200,10 @@ extension NotionMirrors on NotionStore {
   /// Pulls every mirrored table: whole on start and about hourly, else only
   /// what changed since the last pull.
   Future<void> _pull9(NotionApi api, {required bool full}) async {
-    Future<void> one(Mirror m, String? ds) async {
+    Future<void> one(Mirror m, String? ds, {bool whole = false}) async {
       if (ds == null) return;
       try {
-        await m.pull(api, ds, full: full);
+        await m.pull(api, ds, full: full || whole);
       } on NotionError catch (e) {
         if (e.status != 400 && e.status != 404) rethrow;
         await m.clear(); // table gone: made again on the next sync
@@ -211,7 +215,7 @@ extension NotionMirrors on NotionStore {
     await one(mSets, setsDs);
     await one(mUnits, unitsDs);
     await one(mEx, exDs);
-    await one(mMetrics, metricsDs);
+    await one(mMetrics, metricsDs, whole: !metricsSeeded); // F21: the copy checks the whole table
     await one(mReports, reportsDs);
     await one(mSleep, sleepDs);
     await one(mDays, daysDs);
@@ -243,9 +247,16 @@ extension NotionMirrors on NotionStore {
     return n;
   }
 
-  /// The Körper chips the app had go to "Messwerte" once.
+  /// F21: the chips follow "Messwerte" only once the one-time copy (and the
+  /// one-time repair of b37) is done.
+  bool get metricsSeeded => Prefs.getBool(_k9MetricsSeeded, false) && Prefs.getBool(_k10MetricsRepaired, false);
+
+  /// The Körper values the app has go to "Messwerte" once (Gewicht,
+  /// Körperfett, Taille and own values with entries). F21: b36 copied only
+  /// what the chips showed mid-copy (Gewicht); the copy runs once more to add
+  /// what is missing.
   Future<int> _seedMetrics(NotionApi api) async {
-    if (metricsDs == null || metricsSeed == null || Prefs.getBool(_k9MetricsSeeded, false)) return 0;
+    if (metricsDs == null || metricsSeed == null || metricsSeeded) return 0;
     final have = {for (final r in mMetrics.rows) (r.s('Name') ?? '').toLowerCase()};
     var n = 0, i = 0;
     for (final m in metricsSeed!()) {
@@ -261,7 +272,10 @@ extension NotionMirrors on NotionStore {
       n++;
     }
     Prefs.setBool(_k9MetricsSeeded, true);
+    Prefs.setBool(_k10MetricsRepaired, true);
     if (n > 0) await mMetrics.save();
+    mirrorStamp++;
+    _changed();
     return n;
   }
 
@@ -302,8 +316,13 @@ extension NotionMirrors on NotionStore {
     final need = sleepNeed?.call() ?? 480.0;
     var nN = 0, nD = 0, budget = 80;
     num? r1(double? v) => v == null ? null : (v * 10).round() / 10;
+    // F23: tonight's night (and its day) only once OpenStrap has finished
+    // scoring it; before that the values are provisional (½ h in the morning).
+    final st = band.today.status;
+    final todayReady = st != null && st.overnightReady && (st.overnightDay == null || st.overnightDay == _day(t0));
     for (final ds in sorted.reversed) {
       if (budget <= 0) break;
+      if (ds == _day(t0) && !todayReady) continue;
       final day = DateTime.parse(ds);
       // ── Schlaf ──
       final dur = band.on('sleep', day);
@@ -312,7 +331,8 @@ extension NotionMirrors on NotionStore {
         try {
           v2 = await r.getDaySleepV2(ds);
         } catch (_) {}
-        final w = windows[ds];
+        // F23: first to last real sleep; the window only when stages are missing.
+        final w = sleepSpan(v2['hypnogram']) ?? windows[ds];
         final eff = band.on('efficiency', day);
         final vals = <String, num?>{
           'Dauer (min)': dur.round(),
@@ -401,7 +421,12 @@ extension NotionMirrors on NotionStore {
     final now = DateTime.now();
     final today = _day(now);
     final s = <String, List<TrendPoint>>{...band.series};
-    void fill(Mirror m, Map<String, String> cols) {
+    // F23: a provisional night (OpenStrap still scoring) is not shown either.
+    final st = band.today.status;
+    final todayReady = st != null && st.overnightReady && (st.overnightDay == null || st.overnightDay == today);
+    // F22: a row the app once wrote and that is gone now was deleted in
+    // Notion; then the band must not stand in for it.
+    void fill(Mirror m, Map<String, String> cols, Set<String> written) {
       final byKey = <String, List<TrendPoint>>{for (final k in cols.values) k: []};
       final have = <String>{};
       for (final r in m.rows) {
@@ -417,7 +442,7 @@ extension NotionMirrors on NotionStore {
       for (final k in cols.values) {
         final pts = byKey[k]!;
         // Today from the band until its row is in Notion.
-        if (!have.contains(today)) {
+        if (todayReady && !have.contains(today) && !written.contains(today)) {
           for (final p in band.series[k] ?? const <TrendPoint>[]) {
             if (_day(DateTime.fromMillisecondsSinceEpoch(p.t * 1000)) == today) pts.add(p);
           }
@@ -437,9 +462,9 @@ extension NotionMirrors on NotionStore {
         'HRV (ms)': 'hrv',
         'Ruhepuls': 'resting_hr',
         'Atmung': 'resp_rate',
-      });
+      }, _set(_k9NightsWritten));
     }
-    if (daysDs != null) fill(mDays, const {'Recovery': 'recovery', 'Stress': 'stress'});
+    if (daysDs != null) fill(mDays, const {'Recovery': 'recovery', 'Stress': 'stress'}, _set(_k9DaysWritten));
     // Puls heute: the night from "Schlaf" (no band night).
     ({int onset, int wake})? night;
     for (final r in mSleep.rows) {
@@ -464,48 +489,46 @@ extension NotionMirrors on NotionStore {
 
   // ── writes for the new tables ──
 
-  /// Einheit saved in the app (new or changed): full content, latest wins.
-  void queueUnit(String lid, String? pid, String name, String exText) {
+  /// Paket 10: every write is held for the undo window. [prev] is an op of
+  /// the same Einheit it replaced (latest wins), put back on undo.
+  Held _hold9(Map<String, dynamic> op, bool Function(Map<String, dynamic>) replaces) {
+    final prev = queue.where(replaces).firstOrNull;
+    final uid = '${op['op']}${DateTime.now().microsecondsSinceEpoch}';
     queue = [
-      ...queue.where((o) => !(o['op'] == 'unit' && o['lid'] == lid)),
-      {'op': 'unit', 'uid': 'u${DateTime.now().microsecondsSinceEpoch}', 'nb': 0,
-        'lid': lid, 'pid': pid, 'name': name, 'ex': exText},
+      ...queue.where((o) => !replaces(o)),
+      {...op, 'uid': uid, 'nb': NotionStore._held},
     ];
     _persistQueue();
     syncSoon();
+    return (uid: uid, prev: prev);
   }
 
-  void queueUnitDelete(String lid, String? pid) {
-    queue = [
-      ...queue.where((o) => !(o['op'] == 'unit' && o['lid'] == lid)),
-      {'op': 'unit_del', 'uid': 'd${DateTime.now().microsecondsSinceEpoch}', 'nb': 0, 'lid': lid, 'pid': pid},
-    ];
-    _persistQueue();
-    syncSoon();
+  /// Takes back held writes (newest first).
+  void undoHeld(Iterable<Held> hs) {
+    for (final h in hs.toList().reversed) {
+      takeBack(h.uid, restore: h.prev);
+    }
   }
+
+  /// Einheit saved in the app (new or changed): full content, latest wins.
+  Held queueUnit(String lid, String? pid, String name, String exText) => _hold9(
+      {'op': 'unit', 'lid': lid, 'pid': pid, 'name': name, 'ex': exText},
+      (o) => o['op'] == 'unit' && o['lid'] == lid);
+
+  Held queueUnitDelete(String lid, String? pid) => _hold9(
+      {'op': 'unit_del', 'lid': lid, 'pid': pid},
+      (o) => o['op'] == 'unit' && o['lid'] == lid);
 
   /// Notion page of a unit made in the app (null while it waits).
   String? unitPage(String lid) => _sessionPages['unit:$lid'];
 
-  void queueExercise(String key, String name, bool bw) {
-    if (queue.any((o) => o['op'] == 'ex_add' && o['key'] == key)) return;
-    queue = [
-      ...queue,
-      {'op': 'ex_add', 'uid': 'x${DateTime.now().microsecondsSinceEpoch}', 'nb': 0, 'key': key, 'name': name, 'bw': bw},
-    ];
-    _persistQueue();
-    syncSoon();
+  Held? queueExercise(String key, String name, bool bw) {
+    if (queue.any((o) => o['op'] == 'ex_add' && o['key'] == key)) return null;
+    return _hold9({'op': 'ex_add', 'key': key, 'name': name, 'bw': bw}, (_) => false);
   }
 
-  void queueMetric(String name, String unit, double step, int order) {
-    queue = [
-      ...queue,
-      {'op': 'metric_add', 'uid': 'm${DateTime.now().microsecondsSinceEpoch}', 'nb': 0,
-        'name': name, 'unit': unit, 'step': step, 'order': order},
-    ];
-    _persistQueue();
-    syncSoon();
-  }
+  Held queueMetric(String name, String unit, double step, int order) =>
+      _hold9({'op': 'metric_add', 'name': name, 'unit': unit, 'step': step, 'order': order}, (_) => false);
 
   /// Queue ops of the given kind (for "wartet auf Sync").
   Iterable<Map<String, dynamic>> pendingOps(String kind) => queue.where((o) => o['op'] == kind);

@@ -347,32 +347,58 @@ class FitStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Paket 10: what an undo of a unit change restores locally.
+  VoidCallback _snapUnits() {
+    final l = [..._local], d = {..._deleted}, c = current, cn = {...customNames};
+    return () {
+      _local = l;
+      _deleted = d;
+      current = c;
+      customNames = cn;
+      _saveTpl();
+      notifyListeners();
+    };
+  }
+
+  /// Paket 10: "wird gespeichert" and 10 s Rückgängig for every unit change.
+  void _undoable(String msg, VoidCallback restore, List<Held> held) {
+    OToast.instance.show(msg, undo: () {
+      NotionStore.instance.undoHeld(held);
+      restore();
+    });
+  }
+
   /// Keeps a changed unit until Notion has it and queues it.
-  void _put(FitTemplate t) {
+  Held _put(FitTemplate t) {
     _local = [for (final x in _local) if (x.id != t.id) x, t];
     _saveTpl();
     final n = NotionStore.instance;
     final isPage = t.id.contains('-');
-    n.queueUnit(t.id, isPage ? t.id : null, t.name, unitText(t.ex));
+    final h = n.queueUnit(t.id, isPage ? t.id : null, t.name, unitText(t.ex));
     notifyListeners();
+    return h;
   }
 
   void createTemplate(String name) {
     final n = name.trim();
     if (n.isEmpty) return;
+    final snap = _snapUnits();
     final t = FitTemplate('u${DateTime.now().millisecondsSinceEpoch}', n, const []);
     current = t.id;
-    _put(t);
+    _undoable('Einheit „$n“ angelegt', snap, [_put(t)]);
   }
 
   void deleteTemplate(String id) {
     final n = NotionStore.instance;
+    final snap = _snapUnits();
+    final name = templates.where((t) => t.id == id).firstOrNull?.name ?? 'Einheit';
     _deleted = {..._deleted, id};
     _local = [for (final t in _local) if (t.id != id) t];
-    n.queueUnitDelete(id, id.contains('-') ? id : n.unitPage(id));
+    final h = n.queueUnitDelete(id, id.contains('-') ? id : n.unitPage(id));
     if (current == id) current = templates.firstOrNull?.id;
     _saveTpl();
     notifyListeners();
+    _undoable('„$name“ gelöscht', snap, [h]);
   }
 
   /// Adds an exercise by name: one from Notion "Übungen" (or OpenStrap's
@@ -384,22 +410,28 @@ class FitStore extends ChangeNotifier {
     if (t == null || (n.isEmpty && key == null)) return;
     final k = key ?? exerciseKeyFor(n);
     if (t.ex.any((e) => e.key == k)) return;
+    final snap = _snapUnits();
+    final held = <Held>[];
     final def = exerciseByKey(k);
     final known = exerciseNameOf(k);
     if (known == null) {
       customNames[k] = n;
-      NotionStore.instance.queueExercise(k, n, false);
+      final h = NotionStore.instance.queueExercise(k, n, false);
+      if (h != null) held.add(h);
     }
     final last = lastOf(k);
     final ex = FitEx(k, known ?? n,
         reps: last?.reps ?? 10, kg: last?.loadKg ?? (def == null || def.bodyweight ? null : 20));
-    _put(FitTemplate(t.id, t.name, [...t.ex, ex]));
+    held.add(_put(FitTemplate(t.id, t.name, [...t.ex, ex])));
+    _undoable('${ex.name} hinzugefügt', snap, held);
   }
 
   void removeExercise(String key) {
     final t = tpl;
     if (t == null) return;
-    _put(FitTemplate(t.id, t.name, [for (final e in t.ex) if (e.key != key) e]));
+    final snap = _snapUnits();
+    final name = t.ex.where((e) => e.key == key).firstOrNull?.name ?? 'Übung';
+    _undoable('$name entfernt', snap, [_put(FitTemplate(t.id, t.name, [for (final e in t.ex) if (e.key != key) e]))]);
   }
 
   // ── history (Notion "Trainings" + "Sätze") ──
@@ -521,6 +553,13 @@ class FitStore extends ChangeNotifier {
 
   bool start(AppState app) {
     if (workoutId != null) return true;
+    // Paket 10: the last training is still in its undo window – end it now,
+    // OpenStrap needs a moment before the next one can start.
+    if (_ending != null) {
+      unawaited(flushEnd());
+      OToast.instance.show('Letztes Training wird gespeichert – gleich nochmal tippen');
+      return false;
+    }
     if (app.activeWorkout != null) {
       OToast.instance.show('In OpenStrap läuft schon ein Workout');
       return false;
@@ -621,62 +660,111 @@ class FitStore extends ChangeNotifier {
     }
   }
 
-  /// Ends the workout: OpenStrap closes its session, the sets are written
-  /// once more (OpenStrap needs them), and the training with its sets is
-  /// queued for Notion ("Trainings" + "Sätze"). Returns false if nothing ran.
+  /// Paket 10: "Training beenden" is held for the undo window like every
+  /// write. The page goes idle at once; only after 10 s does OpenStrap close
+  /// its session, the sets are written once more (OpenStrap needs them) and
+  /// the training with its sets is queued for Notion ("Trainings" + "Sätze").
+  /// "Rückgängig" in that time simply carries on with the training. The run
+  /// stays saved until then, so a closed app keeps the training.
+  Timer? _ending;
+  Future<void> Function()? _commitEnd;
+  bool get ending => _ending != null;
+
+  /// Runs a held end now (e.g. a new training is started meanwhile).
+  Future<void> flushEnd() async {
+    final c = _commitEnd;
+    _ending?.cancel();
+    _ending = null;
+    _commitEnd = null;
+    if (c != null) await c();
+  }
+
+  /// Ends the workout (see above). Returns false if nothing ran.
   Future<bool> finish(AppState app) async {
     final id = workoutId;
-    if (id == null) return false;
+    if (id == null || _ending != null) return false;
     if (phase == WPhase.paused) {
       breakMs += now - pauseStart;
+      pauseStart = 0;
       phase = WPhase.running;
     }
-    final w = app.activeWorkout;
-    final hrs = w != null && w.workoutId == id ? w.perMinuteHr() : const <double>[];
-    final avgHr = hrs.isEmpty ? null : hrs.reduce((a, b) => a + b) / hrs.length;
-    final maxHr = w != null && w.workoutId == id && w.maxHrSeen > 0 ? w.maxHrSeen : null;
-    final strain = w != null && w.workoutId == id ? w.strain : null;
-    final end = now;
-    final done = [...sets];
-    try {
-      if (w != null && w.workoutId == id) await app.stopWorkout();
-      await LocalDb.replaceStrengthSets(id, strengthSetsToRows(done));
-    } catch (_) {
-      OToast.instance.show('Speichern fehlgeschlagen – Sätze bleiben, bitte nochmal beenden');
-      return false;
-    }
-    var vol = 0.0;
-    for (final s in done) {
-      if (s.loadKg != null) vol += s.loadKg! * s.reps;
-    }
-    NotionStore.instance.queueTraining(
-      id: id,
-      template: runTemplate,
-      start: DateTime.fromMillisecondsSinceEpoch(startMs),
-      end: DateTime.fromMillisecondsSinceEpoch(end),
-      activeMin: ((end - startMs - breakMs) / 60000).round(),
-      breakMin: (breakMs / 60000).round(),
-      volumeKg: done.any((s) => s.loadKg != null) ? vol : null,
-      setCount: done.length,
-      setsText: setsText(done),
-      setList: [
-        for (final s in done)
-          {'k': s.exerciseKey, 'n': exName(s.exerciseKey), 'kg': s.loadKg, 'r': s.reps, 't': s.at.millisecondsSinceEpoch}
-      ],
-      breakCount: breaks,
-      avgHr: avgHr?.round(),
-      maxHr: maxHr,
-      strain: strain,
+    final keep = (
+      tpl: runTemplate, start: startMs, bm: breakMs, br: breaks, ra: restAt, sets: [...sets],
     );
+    final end = now;
+    void restore() {
+      workoutId = id;
+      runTemplate = keep.tpl;
+      startMs = keep.start;
+      breakMs = keep.bm;
+      breaks = keep.br;
+      restAt = keep.ra;
+      sets = keep.sets;
+      phase = WPhase.running;
+      _saveRun();
+      _arm();
+      notifyListeners();
+    }
+
     workoutId = null;
     runTemplate = null;
     phase = WPhase.idle;
     sets = [];
     restAt = breakMs = breaks = pauseStart = 0;
-    _saveRun();
     _arm();
     notifyListeners();
-    unawaited(reload());
+    _commitEnd = () async {
+      final w = app.activeWorkout;
+      final hrs = w != null && w.workoutId == id ? w.perMinuteHr() : const <double>[];
+      final avgHr = hrs.isEmpty ? null : hrs.reduce((a, b) => a + b) / hrs.length;
+      final maxHr = w != null && w.workoutId == id && w.maxHrSeen > 0 ? w.maxHrSeen : null;
+      final strain = w != null && w.workoutId == id ? w.strain : null;
+      final done = keep.sets;
+      try {
+        if (w != null && w.workoutId == id) await app.stopWorkout();
+        await LocalDb.replaceStrengthSets(id, strengthSetsToRows(done));
+      } catch (_) {
+        restore();
+        OToast.instance.show('Speichern fehlgeschlagen – Sätze bleiben, bitte nochmal beenden');
+        return;
+      }
+      var vol = 0.0;
+      for (final s in done) {
+        if (s.loadKg != null) vol += s.loadKg! * s.reps;
+      }
+      NotionStore.instance.queueTraining(
+        id: id,
+        template: keep.tpl,
+        start: DateTime.fromMillisecondsSinceEpoch(keep.start),
+        end: DateTime.fromMillisecondsSinceEpoch(end),
+        activeMin: ((end - keep.start - keep.bm) / 60000).round(),
+        breakMin: (keep.bm / 60000).round(),
+        volumeKg: done.any((s) => s.loadKg != null) ? vol : null,
+        setCount: done.length,
+        setsText: setsText(done),
+        setList: [
+          for (final s in done)
+            {'k': s.exerciseKey, 'n': exName(s.exerciseKey), 'kg': s.loadKg, 'r': s.reps, 't': s.at.millisecondsSinceEpoch}
+        ],
+        breakCount: keep.br,
+        avgHr: avgHr?.round(),
+        maxHr: maxHr,
+        strain: strain,
+      );
+      if (workoutId == null) _saveRun(); // the saved run goes only now
+      notifyListeners();
+      unawaited(reload());
+    };
+    _ending = Timer(NotionStore.kUndoWindow, () => unawaited(flushEnd()));
+    final n = keep.sets.length;
+    OToast.instance.show(
+        'Training beendet · $n ${n == 1 ? 'Satz' : 'Sätze'}${NotionStore.instance.configured ? ' · an Notion' : ''}',
+        undo: () {
+      _ending?.cancel();
+      _ending = null;
+      _commitEnd = null;
+      restore();
+    });
     return true;
   }
 }
@@ -1166,11 +1254,8 @@ class _FitnessTodayState extends State<FitnessToday> {
       );
       if (ok != true) return;
     }
-    final n = f.sets.length;
-    if (await f.finish(app)) {
-      OToast.instance.show(
-          'Training gespeichert · $n ${n == 1 ? 'Satz' : 'Sätze'}${NotionStore.instance.configured ? ' · an Notion' : ''}');
-    }
+    // Paket 10: finish shows "wird gespeichert" with 10 s Rückgängig itself.
+    await f.finish(app);
   }
 
   List<Widget> _tplOverlay(FitTemplate? t) => [

@@ -584,17 +584,20 @@ class ReportStore extends ChangeNotifier {
   Future<void> saveToNotion(RKind k) async {
     final r = _last[k];
     if (r == null || _saving.contains(k)) return;
-    _saving.add(k);
-    notifyListeners();
-    final err = await NotionStore.instance.saveReport(r);
-    _saving.remove(k);
-    if (err == null) {
-      _last[k] = r.saved(DateTime.now().millisecondsSinceEpoch);
-      OToast.instance.show('Bericht in Notion gespeichert');
-    } else {
-      OToast.instance.show(err);
+    // Paket 10: like every write – "wird gespeichert", 10 s Rückgängig, then
+    // the queue sends it to "Berichte".
+    final uid = NotionStore.instance.queueReport(r);
+    if (uid == null) {
+      OToast.instance.show('Notion ist nicht verbunden.');
+      return;
     }
+    _last[k] = r.saved(DateTime.now().millisecondsSinceEpoch);
     notifyListeners();
+    OToast.instance.show('Bericht gespeichert · an Notion', undo: () {
+      NotionStore.instance.takeBack(uid);
+      _last[k] = r;
+      notifyListeners();
+    });
   }
 }
 

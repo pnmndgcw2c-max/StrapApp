@@ -38,6 +38,7 @@ class _ProfilePageState extends State<ProfilePage> {
   int? _height;
   double? _weight;
   String? _sex;
+  int? _tpw;
 
   @override
   void initState() {
@@ -69,6 +70,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final w = _kg(app);
     _weight = w == null ? null : (w * 10).round() / 10;
     _sex = (u['sex'] as String?)?.toLowerCase();
+    _tpw = NotionStore.instance.trainingsPerWeek?.round();
     setState(() => _edit = true);
   }
 
@@ -80,13 +82,28 @@ class _ProfilePageState extends State<ProfilePage> {
       'weight_kg': _weight,
       'sex': _sex,
     };
+    final u = app.user ?? const <String, dynamic>{};
+    final old = <String, dynamic>{
+      'name': u['name'], 'age': u['age'], 'height_cm': u['height_cm'], 'weight_kg': u['weight_kg'], 'sex': u['sex'],
+    };
+    final n = NotionStore.instance;
     try {
       await app.updateProfile(fields);
       // The weight becomes today's Gewicht entry (same as F18).
-      BodyStore.instance.adoptProfile(_weight);
+      final undoKg = BodyStore.instance.adoptProfile(_weight);
+      // Paket 10: "Trainings pro Woche" goes to Notion "Profil" too.
+      final undoTpw = _tpw == n.trainingsPerWeek?.round() ? null : n.setTrainingsPerWeek(_tpw);
       if (!mounted) return;
       setState(() => _edit = false);
-      OToast.instance.show('Profil gespeichert');
+      // Paket 10: like every write – "wird gespeichert", 10 s Rückgängig.
+      OToast.instance.show('Profil gespeichert${n.configured ? ' · an Notion' : ''}', undo: () {
+        undoKg?.call();
+        undoTpw?.call();
+        BodyStore.instance.expectProfileWeight(old['weight_kg'] as num?);
+        // The shell sees the old profile again; its held change replaces the
+        // one waiting, so Notion keeps the values it had.
+        app.updateProfile(old).catchError((_) => <String, dynamic>{});
+      });
     } catch (_) {
       OToast.instance.show('Profil nicht gespeichert');
     }
@@ -246,6 +263,10 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height: 10),
         _stepper('Gewicht', _weight, 'kg', 0.1, 25, 350, 70,
             (v) => setState(() => _weight = (v * 10).round() / 10)),
+        // Paket 10: "Trainings pro Woche" (Notion "Profil"), 0–14.
+        _head('ZIELE'),
+        _stepper('Trainings pro Woche', _tpw?.toDouble(), 'pro Woche', 1, 0, 14, 3,
+            (v) => setState(() => _tpw = v.round())),
         _head('GESCHLECHT'),
         Row(children: [
           for (final (key, label) in const [('m', 'männlich'), ('f', 'weiblich'), ('other', 'keine Angabe')]) ...[

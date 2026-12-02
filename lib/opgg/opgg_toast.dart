@@ -36,7 +36,16 @@ class OToast extends ChangeNotifier {
     return (left / 1000).ceil().clamp(0, 99);
   }
 
+  /// Paket 10 (Diktat): while set, [show] only collects – the dictation
+  /// then shows one capsule for all its commands with one Rückgängig.
+  List<(String, VoidCallback?)>? collect;
+
   void show(String message, {VoidCallback? undo}) {
+    final c = collect;
+    if (c != null) {
+      c.add((message, undo));
+      return;
+    }
     msg = message;
     _undo = undo;
     _at = DateTime.now().millisecondsSinceEpoch;

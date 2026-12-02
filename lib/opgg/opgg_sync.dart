@@ -20,7 +20,6 @@ import 'opgg_data.dart';
 import 'opgg_focus.dart' show FocusSession, FocusStore;
 import 'opgg_mirror.dart';
 import 'opgg_style.dart' show wdDm, de;
-import 'opgg_tasks.dart' show suggest;
 
 part 'opgg_sync9.dart';
 
@@ -293,42 +292,6 @@ class NotionStore extends ChangeNotifier {
   static const _kProfileMade = 'opgg_notion_profile_made';
   static const _kLogOn = 'opgg_notion_log_on', _kLogUntil = 'opgg_notion_log_until';
 
-  static const _kWriteBack = 'opgg_notion_writeback', _kPlanned = 'opgg_notion_planned_day';
-
-  /// "Termine zurückschreiben": once a day, up to three open tasks without a
-  /// Fällig date that fit today's energy get today as Fällig in Notion.
-  bool get writeBack => Prefs.getBool(_kWriteBack, false);
-  set writeBack(bool v) {
-    Prefs.setBool(_kWriteBack, v);
-    notifyListeners();
-  }
-
-  /// Day label of the last write-back ('' = never).
-  String get plannedDay => Prefs.getString(_kPlanned, '');
-
-  /// Called whenever the day's data is (re)loaded. Needs a real energy value
-  /// (all three sides) — without one nothing is written.
-  void planToday(double? energy) {
-    if (!writeBack || !configured || energy == null || lastOk == 0) return;
-    final now = DateTime.now();
-    final today = '${now.year}-${now.month}-${now.day}';
-    if (plannedDay == today) return;
-    Prefs.setString(_kPlanned, today);
-    final pick = [for (final t in suggest(tasks, energy)) if (t.due == null) t].take(3).toList();
-    if (pick.isEmpty) return;
-    final d = DateTime(now.year, now.month, now.day);
-    for (final t in pick) {
-      _enqueue({'op': 'due', 'id': t.id, 'd': d.millisecondsSinceEpoch});
-    }
-    final ids = {for (final t in pick) t.id};
-    tasks = [for (final t in tasks) ids.contains(t.id) ? t.copyWith(due: d) : t];
-    _saveTasks();
-    addLog('Notion', true,
-        '${pick.length} ${pick.length == 1 ? 'Aufgabe' : 'Aufgaben'} auf heute gelegt: ${pick.map((t) => t.name).join(', ')}');
-    notifyListeners();
-    syncSoon();
-  }
-
   /// A body value → one row in "Körperwerte" (held for the undo window).
   /// The same [entryId] again (today's entry updated) updates that row.
   /// Returns the queue id, or null without a Notion connection.
@@ -525,12 +488,35 @@ class NotionStore extends ChangeNotifier {
     if (sig == seen) return;
     Prefs.setString(_kProfileSeen, sig);
     if (seen.isEmpty || !configured) return;
+    // Paket 10: held for the undo window like every write.
     queue = [
       ...queue.where((o) => o['op'] != 'profile'),
-      {'op': 'profile', 'uid': 'pf${DateTime.now().microsecondsSinceEpoch}', 'nb': 0, 'f': _profileProps(u)},
+      {'op': 'profile', 'uid': 'pf${DateTime.now().microsecondsSinceEpoch}', 'nb': _held, 'f': _profileProps(u)},
     ];
     _persistQueue();
     syncSoon();
+  }
+
+  /// Paket 10: "Trainings pro Woche" typed in the app → Notion "Profil"
+  /// (held for the undo window). Returns the undo.
+  VoidCallback setTrainingsPerWeek(num? v) {
+    final before = Prefs.getString(_kTpw, '');
+    final prev = queue.where((o) => o['op'] == 'tpw').firstOrNull;
+    Prefs.setString(_kTpw, v == null ? '' : '$v');
+    final uid = 'tw${DateTime.now().microsecondsSinceEpoch}';
+    if (configured) {
+      queue = [
+        ...queue.where((o) => o['op'] != 'tpw'),
+        {'op': 'tpw', 'uid': uid, 'nb': _held, 'v': v},
+      ];
+      _persistQueue();
+      syncSoon();
+    }
+    notifyListeners();
+    return () {
+      Prefs.setString(_kTpw, before);
+      takeBack(uid, restore: prev);
+    };
   }
 
   /// Profile → Notion columns. The birth year is worked out from the age
@@ -552,9 +538,10 @@ class NotionStore extends ChangeNotifier {
         'Geschlecht': NotionApi.select(f['sex'] as String?),
       };
 
-  Future<void> _writeProfile(NotionApi api, Map f) async {
+  Future<void> _writeProfile(NotionApi api, Map f) => _writeProfileRow(api, _profileNotion(f));
+
+  Future<void> _writeProfileRow(NotionApi api, Map<String, Object?> props) async {
     profileDs ??= await _ensureDs(api, kProfileTitle, '👤', profileSchema(), _kProfileDs);
-    final props = _profileNotion(f);
     final known = _nz(Prefs.getString(_kProfileRow, ''));
     if (known != null) {
       try {
@@ -897,42 +884,46 @@ class NotionStore extends ChangeNotifier {
     return id;
   }
 
-  /// Saves a KI report as a page in "Berichte". Returns null or a German error.
-  Future<String?> saveReport(Report r) async {
-    if (!configured || pageId == null) return 'Notion ist nicht verbunden.';
-    final api = NotionApi(_token!);
-    try {
-      reportsDs ??= await _ensureDs(api, kReportsTitle, '📝', reportsSchema(), _kReportsDs);
-      final art = r.title.split(' ').first;
-      final row = await api.createRow(reportsDs!, {
-        'Name': NotionApi.title(r.title),
-        'Art': NotionApi.select(art),
-        'Bereich': NotionApi.select(r.kind.name.startsWith('tasks')
-            ? 'Aufgaben'
-            : r.kind.name.startsWith('fit')
-                ? 'Fitness'
-                : 'Überblick'),
-        'Zeitraum': NotionApi.dayRange(r.from, r.to),
-        'Erstellt': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(r.at)),
-        'Modell': NotionApi.text(r.model),
-      }, children: [
-        for (final s in r.sections) ...[
-          NotionApi.block('heading_3', s.head),
-          if (s.text.isNotEmpty) NotionApi.block('paragraph', s.text),
-          for (final p in s.points) NotionApi.block('bulleted_list_item', p),
-        ],
-      ]);
-      mReports.put(NRow.fromPage(row));
-      await mReports.save();
-      mirrorStamp++;
-      addLog('Notion', true, 'Bericht gespeichert: ${r.title}');
-      return null;
-    } on NotionError catch (e) {
-      addLog('Notion', false, 'Bericht speichern: ${e.human}');
-      return 'Nicht gespeichert: ${e.human}';
-    } catch (_) {
-      return 'Nicht gespeichert. Ist das Handy online?';
-    }
+  /// Paket 10: a KI report goes to "Berichte" through the queue, held for
+  /// the undo window like every other write. Returns the queue id, or null
+  /// without a Notion connection.
+  String? queueReport(Report r) {
+    if (!configured || pageId == null) return null;
+    final uid = _enqueue({'op': 'report', 'r': r.toJson()});
+    notifyListeners();
+    syncSoon();
+    return uid;
+  }
+
+  /// True while a report with this title waits in the queue.
+  bool reportPending(String title) =>
+      queue.any((o) => o['op'] == 'report' && (o['r'] is Map) && (o['r'] as Map)['title'] == title);
+
+  Future<void> _writeReport(NotionApi api, Report r) async {
+    reportsDs ??= await _ensureDs(api, kReportsTitle, '📝', reportsSchema(), _kReportsDs);
+    final art = r.title.split(' ').first;
+    final row = await api.createRow(reportsDs!, {
+      'Name': NotionApi.title(r.title),
+      'Art': NotionApi.select(art),
+      'Bereich': NotionApi.select(r.kind.name.startsWith('tasks')
+          ? 'Aufgaben'
+          : r.kind.name.startsWith('fit')
+              ? 'Fitness'
+              : 'Überblick'),
+      'Zeitraum': NotionApi.dayRange(r.from, r.to),
+      'Erstellt': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(r.at)),
+      'Modell': NotionApi.text(r.model),
+    }, children: [
+      for (final s in r.sections) ...[
+        NotionApi.block('heading_3', s.head),
+        if (s.text.isNotEmpty) NotionApi.block('paragraph', s.text),
+        for (final p in s.points) NotionApi.block('bulleted_list_item', p),
+      ],
+    ]);
+    mReports.put(NRow.fromPage(row));
+    await mReports.save();
+    mirrorStamp++;
+    addLog('Notion', true, 'Bericht gespeichert: ${r.title}');
   }
 
   /// Paket 9: one row per sync in "Sync-Protokoll" saying what and how much
@@ -982,6 +973,21 @@ class NotionStore extends ChangeNotifier {
     queue = [...queue, {...op, 'uid': uid, 'nb': nb}];
     _persistQueue();
     return uid;
+  }
+
+  /// Paket 10: every write from the app is held for the undo window.
+  static int get _held => DateTime.now().add(kUndoWindow).millisecondsSinceEpoch;
+
+  /// Paket 10: takes back a held write; [restore] (an op the write had
+  /// replaced, e.g. an earlier change of the same Einheit) goes back in.
+  void takeBack(String? uid, {Map<String, dynamic>? restore}) {
+    if (uid == null) return;
+    queue = [
+      for (final o in queue) if (o['uid'] != uid) o,
+      if (restore != null && !queue.any((o) => o['uid'] == restore['uid'])) restore,
+    ];
+    _persistQueue();
+    notifyListeners();
   }
 
   /// Local task lists before a change — what an undo restores.
@@ -1119,9 +1125,9 @@ class NotionStore extends ChangeNotifier {
   }
 
   /// Takes a finished task back into the open list (checkbox un-ticked).
-  void reopenTask(OTask t) {
+  String reopenTask(OTask t) {
     final p = t.progress >= 100 ? 0 : t.progress;
-    _enqueue({'op': 'reopen', 'id': t.id, 'p': p});
+    final uid = _enqueue({'op': 'reopen', 'id': t.id, 'p': p});
     done = [for (final x in done) if (x.id != t.id) x];
     tasks = [
       ...tasks,
@@ -1140,6 +1146,7 @@ class NotionStore extends ChangeNotifier {
     _saveTasks();
     notifyListeners();
     syncSoon();
+    return uid;
   }
 
   // ── sync ──
@@ -1335,6 +1342,15 @@ class NotionStore extends ChangeNotifier {
       case 'profile':
         add('Profil');
         await _writeProfile(api, (op['f'] as Map?) ?? const {});
+      case 'tpw':
+        add('Profil');
+        await _writeProfileRow(api, {'Trainings pro Woche': NotionApi.number(op['v'] as num?)});
+      case 'report':
+        final r = Report.fromJson(op['r']);
+        if (r != null) {
+          await _writeReport(api, r);
+          add('Bericht');
+        }
       case 'training':
         await _pushTraining(api, op, count);
       case 'due':

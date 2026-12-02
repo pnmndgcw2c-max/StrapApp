@@ -58,7 +58,16 @@ class BodyStore extends ChangeNotifier {
   BodyStore._() {
     _load();
     final n = NotionStore.instance;
-    n.metricsSeed = () => [for (final m in metrics) (name: m.name, unit: m.unit, step: m.step)];
+    // F21: always Gewicht, Körperfett, Taille and every own value that has
+    // entries – never just the chips shown right now.
+    n.metricsSeed = () {
+      final out = <MetricSeed>[];
+      for (final m in [...kBodyDefaults, ...metrics.where((m) => entries[m.id]?.isNotEmpty ?? false)]) {
+        if (out.any((x) => x.name.toLowerCase() == m.name.toLowerCase())) continue;
+        out.add((name: m.name, unit: m.unit, step: m.step));
+      }
+      return out;
+    };
     n.addListener(_syncChips);
   }
 
@@ -73,7 +82,18 @@ class BodyStore extends ChangeNotifier {
     final stamp = n.mirrorStamp * 1000 + pend.length;
     if (stamp == _chipStamp) return;
     _chipStamp = stamp;
-    if (!n.configured || n.mMetrics.rows.isEmpty) return;
+    // F21: follow "Messwerte" only once the app's own values are all there;
+    // before that the half-copied table would shrink the chips (b36: only
+    // Gewicht was left, and only Gewicht was copied).
+    if (!n.configured || !n.metricsSeeded) return;
+    // F21: an empty "Messwerte" (read whole at least once) means no chips –
+    // Notion wins. Values entered stay stored.
+    final empty = n.mMetrics.rows.isEmpty && pend.isEmpty;
+    if (empty != none && (n.mMetrics.lastFull > 0 || !empty)) {
+      none = empty;
+      notifyListeners();
+    }
+    if (n.mMetrics.rows.isEmpty) return;
     final rows = [...n.mMetrics.rows]
       ..sort((a, b) => (a.n('Reihenfolge') ?? 999).compareTo(b.n('Reihenfolge') ?? 999));
     final out = <BodyMetric>[];
@@ -111,6 +131,9 @@ class BodyStore extends ChangeNotifier {
       _kProfileSeen = 'opgg_body_profile_kg';
 
   List<BodyMetric> metrics = [...kBodyDefaults];
+
+  /// F21: "Messwerte" in Notion is empty → the Körper tab shows no chips.
+  bool none = false;
   Map<String, List<BodyEntry>> entries = {}; // metric id → oldest first
   String sel = 'w';
   final Map<String, double> draft = {};
@@ -184,21 +207,35 @@ class BodyStore extends ChangeNotifier {
   /// profile form, later the OPGG profile page) → it becomes today's
   /// Gewicht entry, so both show the same value. Only real profile values
   /// (25–350 kg); nothing happens when the profile is empty or unchanged.
-  void adoptProfile(num? kg) {
-    if (kg == null || kg < 25 || kg > 350) return;
+  /// Returns an undo (Paket 10) when an entry was made, else null.
+  VoidCallback? adoptProfile(num? kg) {
+    if (kg == null || kg < 25 || kg > 350) return null;
     final v = (kg * 10).round() / 10;
     final seen = _profileSeen;
-    if (seen != null && (seen - v).abs() < 0.05) return;
+    if (seen != null && (seen - v).abs() < 0.05) return null;
     _profileSeen = v;
     final last = lastOf('w')?.v;
-    if (last != null && (last - v).abs() < 0.05) return;
+    if (last != null && (last - v).abs() < 0.05) return null;
     // First run without a stored profile value and no own entries: the
     // Körper tab already starts at the profile weight, nothing to add.
-    if (seen == null && last == null) return;
+    if (seen == null && last == null) return null;
     final m = metrics.firstWhere((x) => x.id == 'w', orElse: () => kBodyDefaults.first);
-    _record(m, v);
+    final rec = _record(m, v);
     notifyListeners();
+    return () {
+      final l = [...?entries[m.id]]..removeWhere((x) => x.id == rec.e.id);
+      if (rec.today != null) l.add(rec.today!);
+      entries = {...entries, m.id: l};
+      _profileSeen = seen;
+      _save();
+      if (rec.uid != null) NotionStore.instance.dropOp(rec.uid!);
+      notifyListeners();
+    };
   }
+
+  /// Paket 10: an undo puts the profile weight back; it must not become a
+  /// new Gewicht entry.
+  void expectProfileWeight(num? kg) => _profileSeen = kg == null ? null : (kg * 10).round() / 10;
 
   /// Puts [v] in as today's entry of [m] (replacing one from today) and
   /// queues it for Notion. Returns the entry, the replaced one and the queue id.
@@ -325,15 +362,27 @@ class BodyStore extends ChangeNotifier {
 
   bool addMetric(String name, String unit) {
     final n = name.trim();
-    if (n.isEmpty || metrics.any((m) => m.name.toLowerCase() == n.toLowerCase())) return false;
-    final u = unit.trim().isEmpty ? 'cm' : unit.trim();
-    final m = BodyMetric('k${n.hashCode.abs()}', n, u, u == 'cm' ? 0.5 : 0.1);
-    metrics = [...metrics, m];
-    // Paket 9: a new chip goes to Notion "Messwerte".
-    NotionStore.instance.queueMetric(n, u, m.step, metrics.length);
+    final old = metrics.where((m) => m.name.toLowerCase() == n.toLowerCase()).firstOrNull;
+    // F21: with "Messwerte" empty the old chip names may come back.
+    if (n.isEmpty || (old != null && !none)) return false;
+    final u = unit.trim().isEmpty ? (old?.unit ?? 'cm') : unit.trim();
+    final m = old ?? BodyMetric('k${n.hashCode.abs()}', n, u, u == 'cm' ? 0.5 : 0.1);
+    final before = [...metrics], selBefore = sel;
+    if (old == null) metrics = [...metrics, m];
+    // Paket 9: a new chip goes to Notion "Messwerte" – Paket 10: held 10 s.
+    final h = NotionStore.instance.queueMetric(n, u, m.step, metrics.length);
     sel = m.id;
     _save();
     notifyListeners();
+    OToast.instance.show('Messwert „$n“ angelegt${NotionStore.instance.configured ? ' · an Notion' : ''}', undo: () {
+      NotionStore.instance.undoHeld([h]);
+      metrics = before;
+      sel = selBefore;
+      _chipStamp = -1;
+      _save();
+      _syncChips();
+      notifyListeners();
+    });
     return true;
   }
 
@@ -394,6 +443,31 @@ class _BodyTodayState extends State<BodyToday> {
           final nv = round(cur + dir * m.step);
           if (nv < 0) return;
           b.setDraft(nv);
+        }
+        // F21: "Messwerte" is empty in Notion → no chips, only a hint and
+        // the field for a new value.
+        if (b.none) {
+          return ListView(padding: pagePad(context), children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: wellDeco(),
+              child: const Text(
+                  'Keine Messwerte in Notion. Lege in Notion „Messwerte“ Zeilen an oder trag unten einen neuen Wert ein.',
+                  style: O.small),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: tileDeco(),
+              padding: const EdgeInsets.all(10),
+              child: Row(children: [
+                Expanded(child: _field(_name, 'Neuer Wert, z. B. Gewicht', 24)),
+                const SizedBox(width: 6),
+                SizedBox(width: 64, child: _field(_unit, 'kg', 6)),
+                const SizedBox(width: 6),
+                SizedBox(width: 44, child: OButton('+', primary: false, height: 44, onTap: _add)),
+              ]),
+            ),
+          ]);
         }
         return ListView(
           padding: pagePad(context),

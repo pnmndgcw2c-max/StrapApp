@@ -230,6 +230,29 @@ DateTime nextAt(int h, int m) {
   return at;
 }
 
+/// Saves the wake time [h]:[m] for [days] (0 = Mo … 6 = So) with a smart
+/// window of [win] minutes (0 = fest). Used by the Wecker card and the
+/// Diktat (Paket 10). True when the band has it.
+Future<bool> applyAlarm(AppState app, int h, int m, Set<int> days, int win) async {
+  final on = {for (final e in app.alarmSchedule) if (e.enabled) e.weekday};
+  // One time for every weekday (one band write), then flip only the days
+  // whose on/off changed. The schedule is saved even when offline.
+  var onBand = await app.setWakeTimeAllDays(hour: h, minute: m);
+  for (var i = 0; i < 7; i++) {
+    final want = days.contains(i);
+    final cur = app.alarmSchedule.where((e) => e.weekday == i).firstOrNull;
+    if (want != on.contains(i) || (want && (cur?.smartWindowMinutes ?? 0) != win)) {
+      onBand = await app.setScheduleDay(weekday: i, enabled: want, smartWindowMinutes: want ? win : null);
+    }
+  }
+  // F8: what was saved, so a missed smart wake can be checked later.
+  final dayNames = [for (var i = 0; i < 7; i++) if (days.contains(i)) kWd[i]].join(', ');
+  NotionStore.instance.addLog('Band', true,
+      'Wecker gespeichert: ${dayNames.isEmpty ? 'keine Tage' : dayNames} ${pad2(h)}:${pad2(m)} · '
+      '${win > 0 ? 'Smart, bis $win min früher' : 'fest'}${onBand ? '' : ' (noch nicht am Band)'}');
+  return onBand;
+}
+
 class _Alarm extends StatefulWidget {
   final OpggDay day;
   final VoidCallback onWind;
@@ -485,22 +508,7 @@ class _AlarmState extends State<_Alarm> {
       _info = null;
     });
     try {
-      // One time for every weekday (one band write), then flip only the days
-      // whose on/off changed. The schedule is saved even when offline.
-      var onBand = await app.setWakeTimeAllDays(hour: h, minute: m);
-      for (var i = 0; i < 7; i++) {
-        final want = days.contains(i);
-        final cur = app.alarmSchedule.where((e) => e.weekday == i).firstOrNull;
-        if (want != on.contains(i) || (want && (cur?.smartWindowMinutes ?? 0) != win)) {
-          onBand = await app.setScheduleDay(
-              weekday: i, enabled: want, smartWindowMinutes: want ? win : null);
-        }
-      }
-      // F8: what was saved, so a missed smart wake can be checked later.
-      final dayNames = [for (var i = 0; i < 7; i++) if (days.contains(i)) kWd[i]].join(', ');
-      NotionStore.instance.addLog('Band', true,
-          'Wecker gespeichert: $dayNames ${pad2(h)}:${pad2(m)} · ${win > 0 ? 'Smart, bis $win min früher' : 'fest'}'
-          '${onBand ? '' : ' (noch nicht am Band)'}');
+      final onBand = await applyAlarm(app, h, m, days, win);
       if (!mounted) return;
       setState(() {
         _h = null;

@@ -15,6 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import '../state/prefs.dart';
 import '../ui2/profile/devices.dart' show RePair;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
@@ -203,8 +204,9 @@ class _OpggShellState extends State<OpggShell> {
   }
 
   /// Paket 8 (11): the settings are a layer of the tab list, like a pop-up.
-  /// The gear stays where it is; tapping it again goes back to the tab list,
-  /// × goes back to the last tab. "Einrichten" in Aufgaben opens them too.
+  /// The gear stays where it is and turns into × (Paket 10): × goes back to
+  /// the tab list; the buttons below are hidden meanwhile. "Einrichten" in
+  /// Aufgaben opens them too.
   void _settings() => setState(() {
         _closePops();
         _menu = true;
@@ -288,6 +290,34 @@ class _OpggShellState extends State<OpggShell> {
     await HapticFeedback.mediumImpact();
   }
 
+  /// F8 (Paket 10): after each wake-up the Protokoll says whether the band
+  /// reported its alarm. The armed time is remembered while it lies ahead
+  /// (the band re-arms the next day right after firing); an hour after it,
+  /// the band's last "FIRED" decides the line. Once per alarm.
+  void _watchWake(AppState app) {
+    const kWatch = 'opgg_wake_watch';
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final w = Prefs.getInt(kWatch, 0);
+    if (w > 0 && now > w + 3600) {
+      final fired = app.alarmFiredAt;
+      final f = fired?.millisecondsSinceEpoch;
+      final at = hhmm(DateTime.fromMillisecondsSinceEpoch(w * 1000));
+      if (f != null && f ~/ 1000 >= w - 3 * 3600 && f ~/ 1000 <= w + 3600) {
+        _notion.addLog('Wecker', true, 'Band hat um ${hhmm(fired!)} ausgelöst (gestellt $at)');
+      } else {
+        _notion.addLog('Wecker', false, 'Kein Auslösen vom Band gemeldet (gestellt $at)');
+      }
+      Prefs.setInt(kWatch, 0);
+    }
+    // Watch the next alarm, unless one that just passed still waits for its
+    // hour (a changed alarm that still lies ahead replaces the watched one).
+    final e = app.alarmEpoch;
+    final cur = Prefs.getInt(kWatch, 0);
+    if (e != null && e > now && e != cur && (cur == 0 || cur > now)) {
+      Prefs.setInt(kWatch, e);
+    }
+  }
+
   void _goPage(int i) {
     _page.value = i;
     if (_pager.hasClients) {
@@ -304,6 +334,8 @@ class _OpggShellState extends State<OpggShell> {
     // Paket 9: Woche/Monat read Notion ("Schlaf", "Tageswerte"), so a new
     // mirror also reloads; the band data stays the source for writing them.
     _notion.repo = app.repo;
+    // Not during build: it may write the Protokoll (notifies listeners).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _watchWake(app));
     _notion.bandDay ??= () => _bandDay;
     _notion.sleepNeed ??= () => _bandDay?.today.sleepNeed.value?.toDouble() ?? 480.0;
     if (_data == null || key != _syncKey || _notion.mirrorStamp != _mirrorKey) {
@@ -320,8 +352,6 @@ class _OpggShellState extends State<OpggShell> {
         _bandDay = band;
         final d = _notion.overlay(band);
         _day = d;
-        // "Termine zurückschreiben" (no-op unless switched on and energy known).
-        _notion.planToday(Energy.of(d).total);
         return d;
       });
     }
@@ -492,11 +522,15 @@ class _OpggShellState extends State<OpggShell> {
                 : const SizedBox.shrink(key: ValueKey('none')),
           ),
         ),
+        // Paket 10: in the settings both buttons below go away; the × at the
+        // top leads back to the tab list.
+        if (!(_menu && _set))
         Positioned(
           left: 20,
           bottom: 24,
           child: _MicButton(open: _dictOpen, onTap: _dictate),
         ),
+        if (!(_menu && _set))
         Positioned(
           right: 20,
           bottom: 24,
@@ -945,7 +979,7 @@ class _TabList extends StatelessWidget {
                         removeBottom: true,
                         child: PageInsets(
                           top: top + 8 + gearRow - 14,
-                          bottom: 70,
+                          bottom: 24, // Paket 10: no buttons below in the settings
                           child: const OpggSettings(bandState: bandState),
                         ),
                       )
@@ -978,14 +1012,18 @@ class _TabList extends StatelessWidget {
                 Semantics(
                   button: true,
                   selected: settingsOpen,
-                  label: settingsOpen ? 'Einstellungen schließen' : 'Einstellungen',
+                  label: settingsOpen ? 'Einstellungen schließen, zurück zur Tab-Liste' : 'Einstellungen',
                   child: GestureDetector(
                     onTap: onSettings,
                     child: Glass(
                       width: 44,
                       height: 44,
                       rim: settingsOpen ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
-                      child: const Center(child: Glyph('settings', size: 18)),
+                      // Paket 10: in the settings the gear becomes × (back to the tab list).
+                      child: Center(
+                          child: settingsOpen
+                              ? const Icon(Icons.close, size: 20, color: O.ink)
+                              : const Glyph('settings', size: 18)),
                     ),
                   ),
                 ),

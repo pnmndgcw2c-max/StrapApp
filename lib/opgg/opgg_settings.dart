@@ -225,6 +225,9 @@ class _OpggSettingsState extends State<OpggSettings> {
             const SectionHead('Debug'),
             const SizedBox(height: 10),
             _card([
+              // F8 (Paket 10): the band buzzes now as it does for the alarm.
+              _row('Wecker testen',
+                  sub: 'Band vibriert jetzt wie beim Wecken', act: ('Testen', _testAlarm)),
               _row('Log', sub: 'Verlauf von Band und Sync (OpenStrap)', act: (_logLines == null ? 'Anzeigen' : 'Ausblenden', _toggleLog)),
               if (_logLines != null)
                 Container(
@@ -332,12 +335,6 @@ class _OpggSettingsState extends State<OpggSettings> {
           (kLogTitle, n.logDs, null),
         ])
           _tableRow(n, title, ds, sub),
-        _row('Termine zurückschreiben',
-            sub: !n.writeBack
-                ? 'Datum je nach Energie in Notion setzen'
-                : 'legt morgens bis zu 3 passende Aufgaben ohne Datum auf heute'
-                    '${n.plannedDay.isEmpty ? ' · wartet auf die erste Energie-Zahl' : ''}',
-            toggle: (n.writeBack, (v) => n.writeBack = v)),
         _row('Automatisch synchronisieren', sub: 'solange die App offen ist und beim Öffnen', value: 'alle 15 min'),
         _row('Warteschlange', sub: 'Einträge, die noch nicht in Notion sind', value: '${n.queue.length} Einträge'),
         _row('Letzter Sync', value: agoLabel(n.lastOk)),
@@ -672,6 +669,22 @@ class _OpggSettingsState extends State<OpggSettings> {
       lines = const ['Log konnte nicht gelesen werden. „Log teilen“ geht trotzdem.'];
     }
     if (mounted) setState(() => _logLines = lines);
+  }
+
+  Future<void> _testAlarm() async {
+    final app = context.read<AppState>();
+    if (!app.isConnected) {
+      OToast.instance.show('Band nicht verbunden');
+      return;
+    }
+    try {
+      await app.testAlarmBuzz();
+      NotionStore.instance.addLog('Wecker', true, 'Test: Band hat vibriert');
+      OToast.instance.show('Band vibriert wie beim Wecken');
+    } catch (_) {
+      NotionStore.instance.addLog('Wecker', false, 'Test: Band hat den Befehl nicht bekommen');
+      OToast.instance.show('Band hat den Befehl nicht bekommen – nochmal versuchen');
+    }
   }
 
   Future<void> _shareLog() async {

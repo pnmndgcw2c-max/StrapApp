@@ -1064,7 +1064,8 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
           child: Glass(
             radius: 28,
             blur: 30,
-            color: const Color(0xCC1E1E22), // rgba(30,30,34,0.8)
+            press: false,
+            color: const Color(0xCC1C1C1E), // Gray6 80 %, text stays readable
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -102,16 +102,13 @@ class ToastBar extends StatelessWidget {
               child: Center(
                 child: m == null
                     ? const SizedBox.shrink()
-                    : Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    // Paket 11: liquid glass like the other floating pieces.
+                    : ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 300),
-                        decoration: BoxDecoration(
-                          color: O.raised,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))
-                          ],
-                        ),
+                        child: Glass(
+                        press: false,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        color: const Color(0x8C1C1C1E), // Gray6 55 %: text stays readable
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Dot(dot, blink: false),
                           const SizedBox(width: 8),
@@ -121,6 +118,7 @@ class ToastBar extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 12, color: O.ink))),
                         ]),
+                      ),
                       ),
               ),
             ),

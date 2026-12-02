@@ -117,7 +117,7 @@ class _ProfilePageState extends State<ProfilePage> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: ColoredBox(
-          color: const Color(0xC7161619), // rgba(22,22,25,0.78)
+          color: const Color(0xC71C1C1E), // Gray6 78 %
           child: ListView(
             padding: EdgeInsets.fromLTRB(16, top + 8, 16, 40),
             children: [
@@ -179,7 +179,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: O.ink)),
               const SizedBox(height: 3),
-              Text(band, style: const TextStyle(fontSize: 13, color: Color(0xFFA1A1A6))),
+              Text(band, style: const TextStyle(fontSize: 13, color: O.ink3)),
             ]),
           ),
           Semantics(

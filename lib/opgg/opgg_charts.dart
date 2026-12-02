@@ -133,7 +133,7 @@ class _TrendCardState extends State<TrendCard> {
                           color: vals[i] == null
                               ? O.barEmpty
                               : sel != null
-                                  ? (i == sel ? O.ink : O.raised)
+                                  ? (i == sel ? TabAccent.of(context) : O.raised) // Paket 11
                                   : (i == n - 1 ? O.ink : O.bar),
                           borderRadius: BorderRadius.vertical(
                               top: Radius.circular(n <= 7 ? 5 : 2),

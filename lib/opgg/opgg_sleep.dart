@@ -751,7 +751,7 @@ class _WindDownState extends State<_WindDown> {
                     fontWeight: FontWeight.w200,
                     height: 1,
                     fontFeatures: O.tabular,
-                    color: phase == 'Schlafenszeit' ? const Color(0xFF46464B) : O.ink)),
+                    color: phase == 'Schlafenszeit' ? O.dim : O.ink)),
             const SizedBox(height: 8),
             Text(sub, style: O.small, textAlign: TextAlign.center),
           ] else ...[
@@ -836,7 +836,7 @@ class _WindDownState extends State<_WindDown> {
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: done.contains(routine[i].$1) ? const Color(0xFF6E6E73) : O.ink,
+                              color: done.contains(routine[i].$1) ? O.muted : O.ink,
                               decoration: done.contains(routine[i].$1) ? TextDecoration.lineThrough : null)),
                       const SizedBox(height: 2),
                       Text(routine[i].$3, style: O.small),

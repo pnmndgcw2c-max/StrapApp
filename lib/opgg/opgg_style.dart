@@ -1,30 +1,62 @@
-// OPGG design tokens — the dark-grey system from the OPGG mockup.
+// OPGG design tokens — Apple's dark system colours (Paket 11).
 //
 // Kept separate from `ui2/theme.dart` on purpose: OPGG is its own surface and
 // should not shift when upstream retunes its palette.
 
-import 'dart:ui' show ImageFilter;
+
 
 import 'package:flutter/material.dart';
 
+export 'opgg_glass.dart' show Glass, GlassFx;
+
 class O {
   O._();
-  static const bg = Color(0xFF1D1D20);
-  static const well = Color(0xFF17171A);
-  static const tile = Color(0xFF27272A);
-  static const pill = Color(0xFF2E2E32);
-  static const line = Color(0xFF36363A);
-  static const raised = Color(0xFF3A3A3E);
-  static const raised2 = Color(0xFF303034);
-  static const ink = Color(0xFFF4F4F5);
+  // Apple system greys, "Default (Dark)" (Paket 11).
+  static const gray = Color(0xFF8E8E93);
+  static const gray2 = Color(0xFF636366);
+  static const gray3 = Color(0xFF48484A);
+  static const gray4 = Color(0xFF3A3A3C);
+  static const gray5 = Color(0xFF2C2C2E);
+  static const gray6 = Color(0xFF1C1C1E);
+
+  static const bg = gray6;
+  static const well = Color(0xFF000000); // input fields: systemBackground
+  static const tile = gray5;
+  static const pill = gray5;
+  static const line = gray4;
+  static const raised = gray4;
+  static const raised2 = gray5;
+  static const ink = Color(0xFFFFFFFF);
   static const ink2 = Color(0xFFD1D1D6);
-  static const ink3 = Color(0xFF9E9EA4);
-  static const green = Color(0xFF4CD37E);
-  static const orange = Color(0xFFF5A524);
-  static const red = Color(0xFFFF5F57);
-  static const grey = Color(0xFF5A5A5F);
-  static const bar = Color(0xFF6C6C72);
-  static const barEmpty = Color(0xFF333337);
+  static const ink3 = gray;
+  static const inkLight = Color(0xFFE5E5EA); // light Gray5, end of white gradients
+  static const dim = gray3; // empty boxes, idle dots
+  static const muted = gray2; // done / paused text
+
+  // Signal colours, Apple "Default (Dark)".
+  static const green = Color(0xFF30D158);
+  static const orange = Color(0xFFFF9F0A);
+  static const red = Color(0xFFFF453A);
+  static const grey = gray2;
+  static const bar = gray2;
+  static const barEmpty = gray5;
+
+  // Tab colours (Paket 11, Jonas 02.12.). The overview stays neutral.
+  static const purple = Color(0xFFBF5AF2); // Aufgaben
+  static const cyan = Color(0xFF64D2FF); // Fitness
+  static const blue = Color(0xFF0A84FF); // Fokus
+  static const mint = Color(0xFF66D4CF); // Körper
+  static const indigo = Color(0xFF5E5CE6); // Schlaf
+
+  /// Colour of a tab by its id (`OTab.name`); overview/settings → white.
+  static Color accentOf(String tab) => switch (tab) {
+        'tasks' => purple,
+        'fitness' => cyan,
+        'focus' => blue,
+        'body' => mint,
+        'sleep' => indigo,
+        _ => ink,
+      };
 
   static const label = TextStyle(
       fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: ink3);
@@ -33,21 +65,42 @@ class O {
   static const tabular = [FontFeature.tabularFigures()];
 }
 
-/// Card (Paket 7a, Milchglas): half-transparent dark with a fine light rim.
-/// Cards sit on the still background (#1d1d20 + two soft light spots), so a
-/// real blur behind them would look the same — it is left out for speed.
-/// Real blur ([Glass]) is only on what floats over scrolling content.
+/// The colour of the tab a page belongs to (Paket 11). The shell puts one
+/// around each tab's pages; statistics use it for the selected bar.
+class TabAccent extends InheritedWidget {
+  final Color color;
+  const TabAccent({super.key, required this.color, required super.child});
+  static Color of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<TabAccent>()?.color ?? O.ink;
+  @override
+  bool updateShouldNotify(TabAccent old) => old.color != color;
+}
+
+/// Card (Paket 7a/11): half-transparent dark with a fine light rim; since
+/// Paket 11 a little lighter towards the top-left, where the light comes from
+/// (like the glass buttons). Cards sit on the still background, so a real
+/// blur behind them would look the same — it is left out for speed.
+/// Real glass ([Glass]) is only on what floats over scrolling content.
 BoxDecoration wellDeco({double r = 22}) => BoxDecoration(
-      color: const Color(0x6B0C0C0E), // rgba(12,12,14,0.42)
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x6B3A3A3C), Color(0x6B0C0C0E), Color(0x6B0C0C0E)],
+        stops: [0, 0.45, 1],
+      ),
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: const Color(0x12FFFFFF)), // white 7 %
+      border: Border.all(color: const Color(0x17FFFFFF)), // white 9 %
     );
 
-/// Tile inside or beside a card (Milchglas): faint white with the same rim.
+/// Tile inside or beside a card: faint white with the same rim and light.
 BoxDecoration tileDeco({double r = 16}) => BoxDecoration(
-      color: const Color(0x0BFFFFFF), // white 4.5 %
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x14FFFFFF), Color(0x09FFFFFF)],
+      ),
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: const Color(0x12FFFFFF)),
+      border: Border.all(color: const Color(0x17FFFFFF)),
     );
 
 /// Room the shell keeps free for the floating header (top) and the round
@@ -74,50 +127,7 @@ EdgeInsets pagePad(BuildContext c, {double extraBottom = 0}) {
       16, (i?.top ?? p.top) + 14, 16, (i?.bottom ?? p.bottom) + 40 + extraBottom);
 }
 
-/// Frosted glass for things that float over content (header buttons, page
-/// dots, the round tab button, the tab list).
-class Glass extends StatelessWidget {
-  final Widget child;
-  final double radius;
-  final double blur;
-  final Color color;
-  final Color rim;
-  final double? width, height;
-  final EdgeInsetsGeometry? padding;
-  const Glass({
-    super.key,
-    required this.child,
-    this.radius = 999,
-    this.blur = 24,
-    this.color = const Color(0xB81E1E22), // rgba(30,30,34,0.72)
-    this.rim = const Color(0x1AFFFFFF), // white 10 %
-    this.width,
-    this.height,
-    this.padding,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final br = BorderRadius.circular(radius);
-    return ClipRRect(
-      borderRadius: br,
-      // Grouped: the shell's BackdropGroup reads the background once for all
-      // glass pieces instead of once per piece.
-      child: BackdropFilter.grouped(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          width: width,
-          height: height,
-          padding: padding,
-          decoration: BoxDecoration(
-              color: color, borderRadius: br, border: Border.all(color: rim)),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// The OPGG background: #1d1d20 with two soft light spots (mockup 7a).
+/// The OPGG background: Gray6 #1c1c1e with two soft light spots (7a/11).
 class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key});
   static Widget _spot(double size, double alpha) => Container(
@@ -250,7 +260,7 @@ class Seg extends StatelessWidget {
                   gradient: const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [O.ink, Color(0xFFE3E3E6)]),
+                      colors: [O.ink, O.inkLight]),
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -269,7 +279,7 @@ class Seg extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: i == index ? O.bg : const Color(0xFFA1A1A6))),
+                              color: i == index ? O.bg : O.ink3)),
                     ),
                   ),
                 ),
@@ -304,7 +314,7 @@ class OButton extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: primary
-                  ? const [O.ink, Color(0xFFE2E2E5)]
+                  ? const [O.ink, O.inkLight]
                   : const [O.raised, O.pill],
             ),
             borderRadius: BorderRadius.circular(16),

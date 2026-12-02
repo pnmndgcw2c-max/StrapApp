@@ -49,21 +49,21 @@ enum OTab {
 /// Tab symbols from the mockup (24×24 SVG, white).
 const _kGlyphs = {
   'overview':
-      '<svg viewBox="0 0 24 24"><path d="M12 4 L20.5 18.5 H3.5 Z" fill="#f4f4f5" stroke="#f4f4f5" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+      '<svg viewBox="0 0 24 24"><path d="M12 4 L20.5 18.5 H3.5 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   'tasks':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
   'fitness':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
   'focus':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.5 1.5M10 3h4"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.5 1.5M10 3h4"/></svg>',
   'body':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10.5a5 5 0 0 1 7 0M12 10.5l1.5-2"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10.5a5 5 0 0 1 7 0M12 10.5l1.5-2"/></svg>',
   'sleep':
-      '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="#f4f4f5"/></svg>',
+      '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="#ffffff"/></svg>',
   'wind':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h14a3 3 0 1 1-3 3M3 19h5"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h14a3 3 0 1 1-3 3M3 19h5"/></svg>',
   'settings':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
 
 class Glyph extends StatelessWidget {
@@ -113,6 +113,7 @@ class _OpggShellState extends State<OpggShell> {
   @override
   void initState() {
     super.initState();
+    GlassFx.load(); // Paket 11: refraction shader for the glass buttons
     final app = context.read<AppState>();
     _focus.buzz = app.buzzBand;
     FitStore.instance.buzz = app.buzzBand;
@@ -536,6 +537,7 @@ class _OpggShellState extends State<OpggShell> {
           bottom: 24,
           child: _NavButton(
             glyph: glyph,
+            accent: _set ? O.ink : O.accentOf(_tab.name),
             open: _menu,
             todo: todos.isNotEmpty,
             label: _menu
@@ -604,6 +606,9 @@ class _OpggShellState extends State<OpggShell> {
         };
         return _FadeIn(
           key: ValueKey('${_tab.name}-$_gen'),
+          // Paket 11: the pages know their tab colour (selected bars etc.).
+          child: TabAccent(
+          color: O.accentOf(_tab.name),
           child: PageView(
           controller: _pager,
           onPageChanged: (i) => _page.value = i,
@@ -622,6 +627,7 @@ class _OpggShellState extends State<OpggShell> {
               },
             if (_tab == OTab.fitness) const FitnessExercises(),
           ],
+          ),
           ),
         );
     }
@@ -693,13 +699,11 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
             return Transform.rotate(
                 angle: math.sin(t * math.pi * 6) * 0.09 * (1 - t), child: child);
           },
-          // Milchglas pill (mockup 7a): white 6 %, rim 9 %, blur 20.
+          // Liquid-glass pill (Paket 11).
           child: Glass(
             height: widget.height,
             padding: widget.padding,
             blur: 20,
-            color: const Color(0x0FFFFFFF),
-            rim: const Color(0x17FFFFFF),
             child: Row(mainAxisSize: MainAxisSize.min, children: widget.children),
           ),
         ),
@@ -835,6 +839,7 @@ class _Dots extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Glass(
         height: 44,
+        press: false,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (var i = 0; i < n; i++)
@@ -875,10 +880,11 @@ class _Dots extends StatelessWidget {
 /// tab list is open), orange dot when something is open (to-dos).
 class _NavButton extends StatelessWidget {
   final String glyph, label;
+  final Color accent; // Paket 11: symbol and to-do dot in the open tab's colour
   final bool open, todo;
   final VoidCallback onTap;
   const _NavButton(
-      {required this.glyph, required this.label, required this.open, required this.todo, required this.onTap});
+      {required this.glyph, required this.accent, required this.label, required this.open, required this.todo, required this.onTap});
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
@@ -894,11 +900,11 @@ class _NavButton extends StatelessWidget {
                   duration: const Duration(milliseconds: 220),
                   child: open
                       ? const Icon(Icons.close_rounded, key: ValueKey('x'), size: 22, color: O.ink)
-                      : Glyph(glyph, key: ValueKey(glyph), size: 22),
+                      : Glyph(glyph, key: ValueKey(glyph), size: 22, color: accent),
                 ),
               ),
               if (todo && !open)
-                const Positioned(top: 12, right: 12, child: Dot(O.orange, blink: false)),
+                Positioned(top: 12, right: 12, child: Dot(accent, blink: false)),
             ]),
           ),
         ),
@@ -912,7 +918,7 @@ class _MicButton extends StatelessWidget {
   const _MicButton({required this.open, required this.onTap});
   @override
   Widget build(BuildContext context) {
-    final stroke = open ? '#1d1d20' : '#f4f4f5';
+    final stroke = open ? '#1c1c1e' : '#ffffff';
     return Semantics(
       button: true,
       toggled: open,
@@ -922,7 +928,7 @@ class _MicButton extends StatelessWidget {
         child: Glass(
           width: 56,
           height: 56,
-          color: open ? const Color(0xF2F4F4F5) : const Color(0xB81E1E22),
+          color: open ? const Color(0xF2FFFFFF) : const Color(0x14FFFFFF),
           child: Center(
             child: SvgPicture.string(
               '<svg viewBox="0 0 24 24" fill="none" stroke="$stroke" stroke-width="2" stroke-linecap="round" '
@@ -964,7 +970,7 @@ class _TabList extends StatelessWidget {
         // part of opening the list (F20), and the tint hides the difference.
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: ColoredBox(
-          color: const Color(0xC7161619), // rgba(22,22,25,0.78)
+          color: const Color(0xC71C1C1E), // Gray6 78 %
           child: Stack(children: [
             Positioned.fill(
               child: AnimatedSwitcher(
@@ -1018,7 +1024,7 @@ class _TabList extends StatelessWidget {
                     child: Glass(
                       width: 44,
                       height: 44,
-                      rim: settingsOpen ? const Color(0x59FFFFFF) : const Color(0x1AFFFFFF),
+                      rim: settingsOpen ? const Color(0xE6FFFFFF) : const Color(0x8CFFFFFF),
                       // Paket 10: in the settings the gear becomes × (back to the tab list).
                       child: Center(
                           child: settingsOpen
@@ -1047,7 +1053,12 @@ class _TabList extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 84),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           decoration: BoxDecoration(
-            color: const Color(0x0DFFFFFF), // white 5 %
+            // Paket 11: light from the top-left, like the glass buttons.
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0x17FFFFFF), Color(0x08FFFFFF)],
+            ),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: cur ? const Color(0x47FFFFFF) : const Color(0x14FFFFFF)),
           ),
@@ -1074,14 +1085,15 @@ class _TabList extends StatelessWidget {
                   ),
                   if (todo != null) ...[
                     const SizedBox(width: 8),
-                    const Dot(O.orange, blink: false),
+                    // Paket 11: the list stays neutral; only a to-do shows the tab colour.
+                    Dot(O.accentOf(t.name), blink: false),
                   ],
                 ]),
                 const SizedBox(height: 3),
                 Text(todo ?? t.hint,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: todo == null ? O.ink3 : O.orange)),
+                    style: TextStyle(fontSize: 13, color: todo == null ? O.ink3 : O.accentOf(t.name))),
               ]),
             ),
           ]),

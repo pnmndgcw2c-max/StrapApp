@@ -940,8 +940,8 @@ class _FitnessTodayState extends State<FitnessToday> {
                             fontFeatures: O.tabular,
                             color: switch (f.phase) {
                               WPhase.running => O.ink,
-                              WPhase.paused => const Color(0xFF6E6E73),
-                              WPhase.idle => const Color(0xFF46464B),
+                              WPhase.paused => O.muted,
+                              WPhase.idle => O.dim,
                             })),
                     const SizedBox(height: 8),
                     Text(sub, style: O.small, textAlign: TextAlign.center),
@@ -1108,8 +1108,8 @@ class _FitnessTodayState extends State<FitnessToday> {
                       child: Container(
                         width: 34,
                         height: 34,
-                        decoration: const BoxDecoration(color: Color(0xFF4A2C2C), shape: BoxShape.circle),
-                        child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFFF7B72)),
+                        decoration: const BoxDecoration(color: Color(0x33FF453A), shape: BoxShape.circle),
+                        child: const Icon(Icons.delete_outline, size: 16, color: O.red),
                       ),
                     ),
                   ),
@@ -1655,7 +1655,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
             ),
             if (diff != null)
               Text('${diff >= 0 ? '+' : '−'}${fm(diff.abs())}',
-                  style: TextStyle(fontSize: 12, color: diff > 0 ? const Color(0xFF8FE0A8) : O.ink3)),
+                  style: TextStyle(fontSize: 12, color: diff > 0 ? O.cyan : O.ink3)),
             const SizedBox(width: 6),
             Icon(open ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
           ]),
@@ -1712,8 +1712,8 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(4),
                         color: recShown[i]
-                            ? (i == v.length - 1 ? const Color(0xFF8FE0A8) : const Color(0xFF5F9E74))
-                            : (i == v.length - 1 ? O.ink : const Color(0xFF6C6C72)),
+                            ? (i == v.length - 1 ? O.cyan : O.cyan.withValues(alpha: .5))
+                            : (i == v.length - 1 ? O.ink : O.bar),
                       ),
                     ),
                   ]),
@@ -1744,7 +1744,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
         if (rec.contains(true))
           const Padding(
             padding: EdgeInsets.only(top: 8),
-            child: Text('Grün = neuer Rekord', style: TextStyle(fontSize: 11, color: Color(0xFF8FE0A8))),
+            child: Text('Cyan = neuer Rekord', style: TextStyle(fontSize: 11, color: O.cyan)),
           ),
       ]),
     );

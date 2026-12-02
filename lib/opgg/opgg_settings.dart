@@ -228,6 +228,13 @@ class _OpggSettingsState extends State<OpggSettings> {
               // F8 (Paket 10): the band buzzes now as it does for the alarm.
               _row('Wecker testen',
                   sub: 'Band vibriert jetzt wie beim Wecken', act: ('Testen', _testAlarm)),
+              // Paket 11: fallback if the refraction is slow or looks wrong.
+              ValueListenableBuilder<bool>(
+                valueListenable: GlassFx.refract,
+                builder: (_, on, __) => _row('Lichtbrechung',
+                    sub: 'Glas-Knöpfe verzerren den Hintergrund am Rand; aus = Glas ohne Brechung',
+                    toggle: (on, GlassFx.setRefract)),
+              ),
               _row('Log', sub: 'Verlauf von Band und Sync (OpenStrap)', act: (_logLines == null ? 'Anzeigen' : 'Ausblenden', _toggleLog)),
               if (_logLines != null)
                 Container(
@@ -829,7 +836,7 @@ class _Switch extends StatelessWidget {
               height: 26,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                  color: on ? O.ink : const Color(0xFF46464B), borderRadius: BorderRadius.circular(999)),
+                  color: on ? O.ink : O.dim, borderRadius: BorderRadius.circular(999)),
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOut,

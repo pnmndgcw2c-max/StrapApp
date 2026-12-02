@@ -627,7 +627,7 @@ class ReportPen extends StatelessWidget {
                   gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: on ? const [O.ink, Color(0xFFE2E2E5)] : const [O.raised, O.raised2]),
+                      colors: on ? const [O.ink, O.inkLight] : const [O.raised, O.raised2]),
                 ),
                 child: CustomPaint(size: const Size(14, 14), painter: _PenPainter(on ? O.bg : O.ink2)),
               ),

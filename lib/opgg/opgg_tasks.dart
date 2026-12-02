@@ -303,7 +303,8 @@ class TaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pts = effortPoints(t.effort);
     final prog = done ? 100 : t.progress;
-    final overdue = !done && t.due != null && dueLabel(t.due!) == 'überfällig';
+    // Paket 11: due today or overdue → marked in the tasks colour (was red).
+    final overdue = !done && t.due != null && const ['überfällig', 'heute'].contains(dueLabel(t.due!));
     final meta = [
       t.area ?? 'Aufgabe',
       if (t.due != null) 'fällig ${dueLabel(t.due!)}',
@@ -350,14 +351,14 @@ class TaskRow extends StatelessWidget {
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
-                          color: done ? const Color(0xFF6E6E73) : (dim ? const Color(0xFFA1A1A6) : O.ink),
+                          color: done ? O.muted : (dim ? O.ink3 : O.ink),
                           decoration: done ? TextDecoration.lineThrough : null)),
                 ),
                 if (running) ...[const SizedBox(width: 8), const Dot(O.green)],
                 if (!running && t.started && !done) ...[const SizedBox(width: 8), const Dot(O.orange)],
               ]),
               const SizedBox(height: 4),
-              Text(meta, style: TextStyle(fontSize: 12, color: overdue ? O.red : O.ink3)),
+              Text(meta, style: TextStyle(fontSize: 12, color: overdue ? O.purple : O.ink3)),
               const SizedBox(height: 4),
               Row(children: [
                 for (var k = 1; k <= 3; k++)
@@ -366,7 +367,7 @@ class TaskRow extends StatelessWidget {
                     height: 6,
                     margin: const EdgeInsets.only(right: 3),
                     decoration: BoxDecoration(
-                        color: k <= pts ? O.ink : const Color(0xFF46464B), shape: BoxShape.circle),
+                        color: k <= pts ? O.ink : O.dim, shape: BoxShape.circle),
                   ),
                 const SizedBox(width: 5),
                 if (t.energy != null)

@@ -251,7 +251,7 @@ class _OverviewTodayState extends State<OverviewToday> {
                       width: 10,
                       height: 10,
                       decoration: BoxDecoration(
-                          color: i == _sel ? const Color(0xFF8FE0A8) : _swatch(acts[i].type),
+                          color: _swatch(acts[i].type).withValues(alpha: i == _sel || _sel < 0 ? 1 : .45),
                           borderRadius: BorderRadius.circular(3)),
                     ),
                     const SizedBox(width: 10),
@@ -331,10 +331,11 @@ class _Act {
   const _Act(this.type, this.label, this.range, this.a, this.b, this.avg);
 }
 
+// Paket 11: each activity in the colour of the tab it comes from.
 Color _swatch(String type) => switch (type) {
-      'sleep' => const Color(0xFF3A3A3E),
-      'train' => const Color(0xFF8A8A90),
-      _ => const Color(0xFF5A5A5F),
+      'sleep' => O.indigo,
+      'train' => O.cyan,
+      _ => O.blue,
     };
 
 List<_Act> _activities(OpggDay d, DateTime now) {
@@ -400,7 +401,7 @@ class _HrPainter extends CustomPainter {
     for (var i = 0; i < acts.length; i++) {
       final a = acts[i];
       final c = i == sel
-          ? const Color(0x408FE0A8)
+          ? _swatch(a.type).withValues(alpha: .35) // Paket 11: tapped → tab colour
           : switch (a.type) {
               'sleep' => const Color(0x0DFFFFFF),
               'train' => const Color(0x26FFFFFF),

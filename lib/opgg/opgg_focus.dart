@@ -574,8 +574,8 @@ class _FocusTodayState extends State<FocusToday> {
                           fontFeatures: O.tabular,
                           color: switch (f.phase) {
                             FPhase.running => O.ink,
-                            FPhase.paused => const Color(0xFF6E6E73),
-                            FPhase.idle => const Color(0xFF46464B),
+                            FPhase.paused => O.muted,
+                            FPhase.idle => O.dim,
                           })),
                   const SizedBox(height: 8),
                   Text(sub, style: O.small, textAlign: TextAlign.center),
@@ -921,7 +921,7 @@ class PauseNudge extends StatelessWidget {
               const Text('Zeit für eine Pause',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.bg)),
               Text('$text · das Band hat vibriert',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF48484C))),
+                  style: const TextStyle(fontSize: 12, color: O.dim)),
             ]),
           ),
           TextButton(
@@ -934,7 +934,7 @@ class PauseNudge extends StatelessWidget {
           ),
           IconButton(
               onPressed: onDismiss,
-              icon: const Icon(Icons.close, size: 16, color: Color(0xFF48484C))),
+              icon: const Icon(Icons.close, size: 16, color: O.dim)),
         ]),
       );
 }

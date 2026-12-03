@@ -1,4 +1,4 @@
-// KI-Berichte (Tag / Woche / Monat) for Überblick and Aufgaben.
+// KI-Berichte (Tag / Woche / Monat) for Übersicht and Aufgaben.
 //
 // One provider client and one key store: OpenStrap's CoachConfig +
 // CoachEngine.completeText (BYOK). OPGG only picks the provider preset.
@@ -101,7 +101,7 @@ extension RKindX on RKind {
         RKind.week || RKind.tasksWeek || RKind.fitWeek => 'Wochenbericht',
         RKind.month || RKind.tasksMonth || RKind.fitMonth => 'Monatsbericht',
       };
-  String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : 'Überblick';
+  String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : 'Übersicht';
 }
 
 const _kMonths = [
@@ -161,7 +161,7 @@ bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && 
 
 String _lines(List<(String, String)> rows) => [for (final r in rows) '- ${r.$1}: ${r.$2}'].join('\n');
 
-/// Health + focus + tasks over [days] (Überblick).
+/// Health + focus + tasks over [days] (Übersicht).
 List<(String, String)> _overviewBlock(OpggDay d, List<DateTime> days) {
   final one = days.length == 1;
   final p = one ? '' : 'Ø ';

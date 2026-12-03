@@ -5,7 +5,6 @@
 // recovery baseline). "Profil bearbeiten" writes back through
 // AppState.updateProfile. Missing values stay "—".
 
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -113,11 +112,9 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final top = MediaQuery.of(context).padding.top;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: ColoredBox(
-          color: const Color(0xC71C1C1E), // Gray6 78 %
+    // Paket 12: a solid black page like Apple Health, no blur.
+    return ColoredBox(
+          color: O.black,
           child: ListView(
             padding: EdgeInsets.fromLTRB(16, top + 8, 16, 40),
             children: [
@@ -136,8 +133,6 @@ class _ProfilePageState extends State<ProfilePage> {
               ...(_edit ? _editor(app) : _view(app)),
             ],
           ),
-        ),
-      ),
     );
   }
 
@@ -162,8 +157,7 @@ class _ProfilePageState extends State<ProfilePage> {
             height: 56,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0x1AFFFFFF),
-              border: Border.all(color: const Color(0x1FFFFFFF)),
+              color: O.gray5,
             ),
             alignment: Alignment.center,
             child: name.isEmpty
@@ -192,8 +186,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 height: 36,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0x14FFFFFF),
-                  border: Border.all(color: const Color(0x17FFFFFF)),
+                  color: O.gray5,
                 ),
                 child: const Icon(Icons.edit_outlined, size: 17, color: O.ink),
               ),
@@ -278,10 +271,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   height: 44,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _sex == key ? O.ink : const Color(0x0DFFFFFF),
+                    color: _sex == key ? O.ink : O.gray5,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _sex == key ? O.ink : const Color(0x14FFFFFF)),
-                  ),
+                                      ),
                   child: Text(label,
                       style: TextStyle(
                           fontSize: 14,
@@ -341,8 +333,7 @@ class _ProfilePageState extends State<ProfilePage> {
           height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: const Color(0x14FFFFFF),
-            border: Border.all(color: const Color(0x17FFFFFF)),
+            color: O.gray5,
           ),
           child: Icon(i, size: 20, color: O.ink),
         ),
@@ -369,9 +360,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _card({required Widget child, EdgeInsets padding = EdgeInsets.zero}) => Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: const Color(0x0DFFFFFF),
+          color: O.gray6,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x14FFFFFF)),
         ),
         child: child,
       );
@@ -379,9 +369,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _tile(String label, String? v, String? unit) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0x0DFFFFFF),
+          color: O.gray6,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0x14FFFFFF)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(fontSize: 11, color: O.ink3)),
@@ -399,7 +388,7 @@ class _ProfilePageState extends State<ProfilePage> {
         constraints: const BoxConstraints(minHeight: 50),
         decoration: first
             ? null
-            : const BoxDecoration(border: Border(top: BorderSide(color: Color(0x14FFFFFF)))),
+            : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
         child: Row(children: [
           Text(l, style: const TextStyle(fontSize: 14, color: O.ink2)),
           const SizedBox(width: 12),

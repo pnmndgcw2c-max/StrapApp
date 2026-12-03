@@ -1,4 +1,4 @@
-// Überblick: energy triangle (Schlaf / Recovery / Ruhe), live biomarkers,
+// Übersicht: energy triangle (Schlaf / Recovery / Ruhe), live biomarkers,
 // and the Woche/Monat trend pages. Values are OpenStrap's own; a missing input
 // shows "—" and the energy score is only formed when all three sides exist.
 
@@ -412,25 +412,39 @@ class _HrPainter extends CustomPainter {
           RRect.fromRectAndRadius(Rect.fromLTWH(x(a.a), 0, w, size.height), const Radius.circular(4)),
           Paint()..color = c);
     }
-    final path = Path();
-    (int, double)? prev;
+    // Paket 12: a soft average curve — the mean of every 30 minutes, drawn
+    // through the middle of each half hour. A half hour without any value
+    // (band off) breaks the curve; nothing is filled in.
+    final sum = <int, double>{}, cnt = <int, int>{};
     for (final p in hr) {
-      // A gap of more than 20 min (band off) breaks the line.
-      if (prev == null || p.$1 - prev.$1 > 20) {
-        path.moveTo(x(p.$1), y(p.$2));
-      } else {
-        path.lineTo(x(p.$1), y(p.$2));
-      }
-      prev = p;
+      final k = p.$1 ~/ 30;
+      sum[k] = (sum[k] ?? 0) + p.$2;
+      cnt[k] = (cnt[k] ?? 0) + 1;
     }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..strokeJoin = StrokeJoin.round
-          ..strokeCap = StrokeCap.round
-          ..color = O.ink);
+    final keys = sum.keys.toList()..sort();
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..color = O.ink;
+    var run = <Offset>[];
+    void flush() {
+      if (run.length == 1) {
+        canvas.drawCircle(run.first, 1.8, Paint()..color = O.ink);
+      } else if (run.length > 1) {
+        canvas.drawPath(smoothPath(run), stroke);
+      }
+      run = [];
+    }
+
+    int? prev;
+    for (final k in keys) {
+      if (prev != null && k - prev > 1) flush();
+      run.add(Offset(x(k * 30 + 15), y(sum[k]! / cnt[k]!)));
+      prev = k;
+    }
+    flush();
   }
 
   @override

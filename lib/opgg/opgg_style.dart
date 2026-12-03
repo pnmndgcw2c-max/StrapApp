@@ -19,11 +19,12 @@ class O {
   static const gray5 = Color(0xFF2C2C2E);
   static const gray6 = Color(0xFF1C1C1E);
 
-  static const bg = gray6;
+  static const bg = gray6; // sheets, text on white
+  static const black = Color(0xFF000000); // page background (Paket 12, like Health)
   static const well = Color(0xFF000000); // input fields: systemBackground
   static const tile = gray5;
   static const pill = gray5;
-  static const line = gray4;
+  static const line = Color(0xFF38383A); // separator, Health (Paket 12)
   static const raised = gray4;
   static const raised2 = gray5;
   static const ink = Color(0xFFFFFFFF);
@@ -76,31 +77,19 @@ class TabAccent extends InheritedWidget {
   bool updateShouldNotify(TabAccent old) => old.color != color;
 }
 
-/// Card (Paket 7a/11): half-transparent dark with a fine light rim; since
-/// Paket 11 a little lighter towards the top-left, where the light comes from
-/// (like the glass buttons). Cards sit on the still background, so a real
-/// blur behind them would look the same — it is left out for speed.
-/// Real glass ([Glass]) is only on what floats over scrolling content.
+/// Card (Paket 12): solid Gray6 on the black page, like the cards in Apple
+/// Health — no transparency, no gradient, no light rim.
 BoxDecoration wellDeco({double r = 22}) => BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0x6B3A3A3C), Color(0x6B0C0C0E), Color(0x6B0C0C0E)],
-        stops: [0, 0.45, 1],
-      ),
+      color: O.gray6,
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: const Color(0x17FFFFFF)), // white 9 %
     );
 
-/// Tile inside or beside a card: faint white with the same rim and light.
+/// Tile (Paket 12): a smaller module on the page, solid Gray6 like the cards
+/// (Health puts every module on black in Gray6; pills and fields inside use
+/// Gray5).
 BoxDecoration tileDeco({double r = 16}) => BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0x14FFFFFF), Color(0x09FFFFFF)],
-      ),
+      color: O.gray6,
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: const Color(0x17FFFFFF)),
     );
 
 /// Room the shell keeps free for the floating header (top) and the round
@@ -127,28 +116,12 @@ EdgeInsets pagePad(BuildContext c, {double extraBottom = 0}) {
       16, (i?.top ?? p.top) + 14, 16, (i?.bottom ?? p.bottom) + 40 + extraBottom);
 }
 
-/// The OPGG background: Gray6 #1c1c1e with two soft light spots (7a/11).
+/// The OPGG background (Paket 12): plain black like Apple Health.
 class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key});
-  static Widget _spot(double size, double alpha) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [
-            Colors.white.withValues(alpha: alpha),
-            Colors.white.withValues(alpha: 0),
-          ], stops: const [0, 0.7]),
-        ),
-      );
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: Stack(children: [
-          const Positioned.fill(child: ColoredBox(color: O.bg)),
-          Positioned(top: 170, left: -90, child: _spot(320, 0.07)),
-          Positioned(top: 520, right: -120, child: _spot(360, 0.055)),
-        ]),
-      );
+  Widget build(BuildContext context) =>
+      const IgnorePointer(child: ColoredBox(color: O.black));
 }
 
 /// A small round status dot.

@@ -1,6 +1,7 @@
-// Trend cards for the Woche/Monat pages: one bar per local day, the newest
-// (today) highlighted, tap a bar to read its value. Days without a value draw
-// a flat empty stub — never an imputed bar.
+// Trend cards for the Woche/Monat pages (Paket 12): a soft curve through the
+// daily values, the average as a dashed line, the newest (today) as a white
+// point, tap a day to read its value. Days without a value are skipped —
+// never an imputed value.
 
 import 'dart:math' as math;
 
@@ -103,49 +104,40 @@ class _TrendCardState extends State<TrendCard> {
         const SizedBox(height: 14),
         SizedBox(
           height: 84,
-          child: Stack(children: [
-            if (s.goal != null)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 84 * ((s.goal! - lo) / (hi - lo)).clamp(0.0, 1.0),
-                child: Row(children: [
-                  Expanded(child: Container(height: 1, color: O.ink3.withValues(alpha: .6))),
-                  const SizedBox(width: 4),
-                  Text(s.goalLabel ?? '', style: const TextStyle(fontSize: 10, color: O.ink3)),
-                ]),
-              ),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (var i = 0; i < n; i++) ...[
-                if (i > 0) SizedBox(width: gap),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _sel = _sel == i ? null : i),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        height: vals[i] == null
-                            ? 3
-                            : math.max(4, 84 * ((vals[i]! - lo) / (hi - lo)).clamp(0.0, 1.0)),
-                        decoration: BoxDecoration(
-                          color: vals[i] == null
-                              ? O.barEmpty
-                              : sel != null
-                                  ? (i == sel ? TabAccent.of(context) : O.raised) // Paket 11
-                                  : (i == n - 1 ? O.ink : O.bar),
-                          borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(n <= 7 ? 5 : 2),
-                              bottom: const Radius.circular(2)),
-                        ),
-                      ),
+          child: LayoutBuilder(builder: (c, box) {
+            final w = box.maxWidth;
+            final col = (w - gap * (n - 1)) / n;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (e) {
+                final i = (e.localPosition.dx / (col + gap)).floor().clamp(0, n - 1);
+                setState(() => _sel = _sel == i ? null : i);
+              },
+              child: Stack(children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: CurvePainter(
+                      values: vals,
+                      lo: lo,
+                      hi: hi,
+                      sel: sel,
+                      accent: TabAccent.of(context), // Paket 11
+                      avg: avg,
+                      goal: s.goal,
+                      gap: gap,
                     ),
                   ),
                 ),
-              ],
-            ]),
-          ]),
+                if (s.goal != null && (s.goalLabel ?? '').isNotEmpty)
+                  Positioned(
+                    right: 0,
+                    top: (6 + (84 - 9) * (1 - ((s.goal! - lo) / (hi - lo)).clamp(0.0, 1.0)) - 14)
+                        .clamp(0.0, 70.0),
+                    child: Text(s.goalLabel!, style: const TextStyle(fontSize: 10, color: O.ink3)),
+                  ),
+              ]),
+            );
+          }),
         ),
         const SizedBox(height: 8),
         Row(children: [
@@ -207,4 +199,178 @@ class SumTile extends StatelessWidget {
           ],
         ),
       );
+}
+
+// ── Paket 12: soft curves instead of bars ────────────────────────────────
+
+/// A smooth line through [pts] (x increasing) that never overshoots between
+/// two values (monotone cubic, Fritsch–Carlson): a dip stays a dip, a flat
+/// stretch stays flat. One point gives an empty path.
+Path smoothPath(List<Offset> pts) {
+  final path = Path();
+  if (pts.isEmpty) return path;
+  path.moveTo(pts.first.dx, pts.first.dy);
+  final n = pts.length;
+  if (n == 1) return path;
+  final m = [
+    for (var i = 0; i < n - 1; i++)
+      (pts[i + 1].dy - pts[i].dy) / math.max(1e-6, pts[i + 1].dx - pts[i].dx)
+  ];
+  final t = List<double>.filled(n, 0);
+  t[0] = m.first;
+  t[n - 1] = m.last;
+  for (var i = 1; i < n - 1; i++) {
+    t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  }
+  for (var i = 0; i < n - 1; i++) {
+    if (m[i] == 0) {
+      t[i] = 0;
+      t[i + 1] = 0;
+      continue;
+    }
+    final a = t[i] / m[i], b = t[i + 1] / m[i];
+    final s = a * a + b * b;
+    if (s > 9) {
+      final k = 3 / math.sqrt(s);
+      t[i] = k * a * m[i];
+      t[i + 1] = k * b * m[i];
+    }
+  }
+  for (var i = 0; i < n - 1; i++) {
+    final dx = (pts[i + 1].dx - pts[i].dx) / 3;
+    path.cubicTo(pts[i].dx + dx, pts[i].dy + t[i] * dx, pts[i + 1].dx - dx,
+        pts[i + 1].dy - t[i + 1] * dx, pts[i + 1].dx, pts[i + 1].dy);
+  }
+  return path;
+}
+
+/// Draws a horizontal dashed line at [y].
+void dashedLine(Canvas c, double y, double w, Paint p, {double dash = 4, double gap = 4}) {
+  for (var x = 0.0; x < w; x += dash + gap) {
+    c.drawLine(Offset(x, y), Offset(math.min(w, x + dash), y), p);
+  }
+}
+
+/// Soft curve through the values of one slot each (null = no value: skipped,
+/// the curve runs from the value before to the value after — nothing made
+/// up, every real value gets its point on short ranges). A light fill below,
+/// the average as a dashed line, the goal as a second dashed line, the tapped
+/// value as a ring in the tab colour, the newest value as a white point.
+class CurvePainter extends CustomPainter {
+  final List<double?> values;
+  final double lo, hi;
+  final int? sel;
+  final Color accent;
+  final double? avg, goal;
+  final double gap; // space between slots (same as the label row)
+  final List<Color?>? dotColors; // e.g. records in the tab colour
+  final double top; // room above the highest value (labels, dot)
+  CurvePainter({
+    required this.values,
+    required this.lo,
+    required this.hi,
+    required this.accent,
+    this.sel,
+    this.avg,
+    this.goal,
+    this.gap = 0,
+    this.dotColors,
+    this.top = 6,
+  });
+
+  double _x(int i, double w) {
+    final n = values.length;
+    final col = (w - gap * (n - 1)) / n;
+    return i * (col + gap) + col / 2;
+  }
+
+  double _y(double v, double h) =>
+      top + (h - top - 3) * (1 - ((v - lo) / (hi - lo == 0 ? 1 : hi - lo)).clamp(0.0, 1.0));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final pts = <Offset>[];
+    final idx = <int>[];
+    for (var i = 0; i < values.length; i++) {
+      final v = values[i];
+      if (v == null) continue;
+      pts.add(Offset(_x(i, w), _y(v, h)));
+      idx.add(i);
+    }
+    if (goal != null) {
+      dashedLine(canvas, _y(goal!, h), w,
+          Paint()
+            ..color = O.ink3.withValues(alpha: .7)
+            ..strokeWidth = 1);
+    }
+    if (pts.isNotEmpty) {
+      final line = smoothPath(pts);
+      if (pts.length > 1) {
+        final fill = Path.from(line)
+          ..lineTo(pts.last.dx, h)
+          ..lineTo(pts.first.dx, h)
+          ..close();
+        canvas.drawPath(
+            fill,
+            Paint()
+              ..shader = const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x2EFFFFFF), Color(0x00FFFFFF)],
+              ).createShader(Rect.fromLTWH(0, 0, w, h)));
+        canvas.drawPath(
+            line,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round
+              ..color = sel == null ? O.ink : O.ink.withValues(alpha: .55));
+      }
+      if (avg != null) {
+        dashedLine(canvas, _y(avg!, h), w,
+            Paint()
+              ..color = O.ink.withValues(alpha: .4)
+              ..strokeWidth = 1);
+      }
+      final few = values.length <= 12;
+      for (var k = 0; k < pts.length; k++) {
+        final i = idx[k];
+        final own = dotColors?[i];
+        final last = i == values.length - 1;
+        if (i == sel) continue;
+        if (own != null) {
+          canvas.drawCircle(pts[k], 3.5, Paint()..color = own);
+        } else if (last || few || pts.length == 1) {
+          canvas.drawCircle(pts[k], last ? 3.5 : 2.5,
+              Paint()..color = last ? O.ink : O.ink.withValues(alpha: .7));
+        }
+      }
+      if (sel != null && values[sel!] != null) {
+        final p = Offset(_x(sel!, w), _y(values[sel!]!, h));
+        canvas.drawCircle(p, 6, Paint()..color = O.gray6);
+        canvas.drawCircle(
+            p,
+            5,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.5
+              ..color = accent);
+      }
+    } else if (avg != null) {
+      dashedLine(canvas, _y(avg!, h), w,
+          Paint()
+            ..color = O.ink.withValues(alpha: .4)
+            ..strokeWidth = 1);
+    }
+    // the selected day without a value: a faint marker on the floor
+    if (sel != null && values[sel!] == null) {
+      canvas.drawCircle(Offset(_x(sel!, w), h - 3), 3, Paint()..color = accent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(CurvePainter o) =>
+      o.values != values || o.sel != sel || o.lo != lo || o.hi != hi || o.accent != accent;
 }

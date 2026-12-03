@@ -909,7 +909,7 @@ class NotionStore extends ChangeNotifier {
           ? 'Aufgaben'
           : r.kind.name.startsWith('fit')
               ? 'Fitness'
-              : 'Überblick'),
+              : 'Überblick'), // Notion option stays (Paket 12: rename only in the app)
       'Zeitraum': NotionApi.dayRange(r.from, r.to),
       'Erstellt': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(r.at)),
       'Modell': NotionApi.text(r.model),

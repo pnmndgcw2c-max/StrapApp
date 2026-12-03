@@ -1694,32 +1694,40 @@ class _FitnessExercisesState extends State<FitnessExercises> {
         Text('${bw ? 'beste Serie in Wdh.' : 'schwerster Satz in kg'}'
             '${h.length > 1 ? ' · seit ${h.first.$1.day}.${h.first.$1.month}.' : ''}', style: O.small),
         const SizedBox(height: 10),
+        // Paket 12: a soft curve instead of bars; the value of each training
+        // above its point, records as points in the Fitness colour.
+        Row(children: [
+          for (var i = 0; i < pad; i++) const Expanded(child: SizedBox()),
+          for (var i = 0; i < v.length; i++)
+            Expanded(
+              child: Text(bw ? '${v[i].round()}' : de(v[i], v[i] % 1 == 0 ? 0 : 1),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  style: TextStyle(
+                      fontSize: 9,
+                      color: recShown[i] ? O.cyan : O.ink3,
+                      fontFeatures: O.tabular)),
+            ),
+        ]),
+        const SizedBox(height: 4),
         SizedBox(
-          height: 96,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            for (var i = 0; i < pad; i++) const Expanded(child: SizedBox()),
-            for (var i = 0; i < v.length; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    Text(bw ? '${v[i].round()}' : de(v[i], v[i] % 1 == 0 ? 0 : 1),
-                        style: const TextStyle(fontSize: 9, color: O.ink3, fontFeatures: O.tabular)),
-                    const SizedBox(height: 2),
-                    Container(
-                      width: 22,
-                      height: math.max(6, (v[i] - lo) / ((hi - lo) == 0 ? 1 : hi - lo) * 70),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        color: recShown[i]
-                            ? (i == v.length - 1 ? O.cyan : O.cyan.withValues(alpha: .5))
-                            : (i == v.length - 1 ? O.ink : O.bar),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
-          ]),
+          height: 78,
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: CurvePainter(
+              values: [for (var i = 0; i < pad; i++) null, ...v],
+              lo: lo,
+              hi: hi == lo ? lo + 1 : hi,
+              accent: O.cyan,
+              avg: v.reduce((a, b) => a + b) / v.length,
+              dotColors: [
+                for (var i = 0; i < pad; i++) null,
+                for (var i = 0; i < v.length; i++) recShown[i] ? O.cyan : null,
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         Row(children: [

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -32,7 +33,7 @@ import 'opgg_tasks.dart';
 import 'opgg_toast.dart';
 
 enum OTab {
-  overview('Überblick', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
+  overview('Übersicht', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
   tasks('Aufgaben', 'Notion nach Aufwand und Energie', Icons.check_box_outlined, true),
   fitness('Fitness', 'Workouts, Sätze, Gewicht', Icons.fitness_center, true),
   focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
@@ -46,22 +47,26 @@ enum OTab {
   final bool hasTrend;
 }
 
-/// Tab symbols from the mockup (24×24 SVG, white).
+/// Tab symbols (Paket 12): filled silhouettes like Apple Health, drawn in
+/// `Ausgaben/Design/2026-12-03_Tab-Symbole` and picked by Jonas. Most come from
+/// the Cupertino font (same shapes as Apple's SF Symbols); the rest are 24×24
+/// SVGs. The gear stays the line drawing from the mockup.
+const _kIcons = <String, IconData>{
+  'tasks': CupertinoIcons.square_list_fill,
+  'fitness': CupertinoIcons.flame_fill,
+  'sleep': CupertinoIcons.bed_double_fill,
+  'wind': CupertinoIcons.sunset_fill,
+};
 const _kGlyphs = {
+  // four tiles, the top-left one a triangle with the same round corners
   'overview':
-      '<svg viewBox="0 0 24 24"><path d="M12 4 L20.5 18.5 H3.5 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>',
-  'tasks':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
-  'fitness':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M7 5.2 L8.8 8.8 L5.2 8.8 Z" stroke="#ffffff" stroke-width="4.4" stroke-linejoin="round"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/></svg>',
+  // head in profile, like Health "Mental Wellbeing"
   'focus':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.5 1.5M10 3h4"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M9.2 21.5v-3.1C6.4 17 4.4 14.1 4.4 10.7 4.4 6 8.2 2.4 12.9 2.4c4.2 0 7.4 3 7.4 6.9l1.5 3c.3.6-.1 1.2-.7 1.2h-1v2.5c0 1.2-1 2.1-2.1 2.1h-1.4v3.4z"/></svg>',
+  // figure with arms out, like Health "Body Measurements"
   'body':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 10.5a5 5 0 0 1 7 0M12 10.5l1.5-2"/></svg>',
-  'sleep':
-      '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="#ffffff"/></svg>',
-  'wind':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h14a3 3 0 1 1-3 3M3 19h5"/></svg>',
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.9" r="2" fill="#ffffff" stroke="none"/><path d="M4.5 8.2 L12 9.6 L19.5 8.2M12 9.6v4.6M12 14.2 L9 21M12 14.2 L15 21"/></svg>',
   'settings':
       '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };
@@ -72,10 +77,14 @@ class Glyph extends StatelessWidget {
   final Color? color;
   const Glyph(this.id, {super.key, this.size = 16, this.color});
   @override
-  Widget build(BuildContext context) => SvgPicture.string(_kGlyphs[id]!,
-      width: size,
-      height: size,
-      colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn));
+  Widget build(BuildContext context) {
+    final icon = _kIcons[id];
+    if (icon != null) return Icon(icon, size: size, color: color ?? O.ink);
+    return SvgPicture.string(_kGlyphs[id]!,
+        width: size,
+        height: size,
+        colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn));
+  }
 }
 
 class OpggShell extends StatefulWidget {
@@ -387,7 +396,7 @@ class _OpggShellState extends State<OpggShell> {
             : _tab.name;
 
     return Scaffold(
-      backgroundColor: O.bg,
+      backgroundColor: O.black,
       // One shared backdrop for all small glass pieces (Glass uses
       // BackdropFilter.grouped) instead of one per piece (F20).
       body: BackdropGroup(
@@ -750,6 +759,8 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final band = bandState(app);
+    final name = '${app.user?['name'] ?? ''}'.trim();
+    final initial = name.isEmpty ? null : name.characters.first.toUpperCase();
     return Positioned(
       top: 0,
       left: 0,
@@ -767,10 +778,17 @@ class _TopBar extends StatelessWidget {
                 label: 'Profil',
                 child: GestureDetector(
                   onTap: onProfile,
-                  child: const Glass(
+                  // Paket 12: solid grey with the first letter of the
+                  // profile name, like Apple Health (person without a name).
+                  child: Container(
                     width: 40,
                     height: 40,
-                    child: Center(child: Icon(Icons.person_outline_rounded, size: 20, color: O.ink)),
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
+                    child: initial == null
+                        ? const Icon(Icons.person_rounded, size: 20, color: O.ink)
+                        : Text(initial,
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
                   ),
                 ),
               ),
@@ -880,7 +898,7 @@ class _Dots extends StatelessWidget {
 /// tab list is open), orange dot when something is open (to-dos).
 class _NavButton extends StatelessWidget {
   final String glyph, label;
-  final Color accent; // Paket 11: symbol and to-do dot in the open tab's colour
+  final Color accent; // Paket 12: only the to-do dot in the open tab's colour, symbol white
   final bool open, todo;
   final VoidCallback onTap;
   const _NavButton(
@@ -900,7 +918,7 @@ class _NavButton extends StatelessWidget {
                   duration: const Duration(milliseconds: 220),
                   child: open
                       ? const Icon(Icons.close_rounded, key: ValueKey('x'), size: 22, color: O.ink)
-                      : Glyph(glyph, key: ValueKey(glyph), size: 22, color: accent),
+                      : Glyph(glyph, key: ValueKey(glyph), size: 22, color: O.ink),
                 ),
               ),
               if (todo && !open)
@@ -944,7 +962,7 @@ class _MicButton extends StatelessWidget {
   }
 }
 
-/// Tab list (full screen, Milchglas): gear → settings, then one card per tab.
+/// Tab list (full screen over the open tab, Paket 12): gear → settings, then one card per tab.
 class _TabList extends StatelessWidget {
   final OTab? current;
   final bool settingsOpen;
@@ -966,11 +984,13 @@ class _TabList extends StatelessWidget {
     const gearRow = 44.0 + 18; // gear plus the gap below it
     return ClipRect(
       child: BackdropFilter(
-        // 20 instead of the mockup's 30: full-screen blur is the costliest
-        // part of opening the list (F20), and the tint hides the difference.
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: ColoredBox(
-          color: const Color(0xC71C1C1E), // Gray6 78 %
+        // Paket 12: the open tab stays visible behind the list, only a
+        // little blurred and without a dark tint. The settings get a solid
+        // black page of their own.
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          color: settingsOpen ? O.black : const Color(0x00000000),
           child: Stack(children: [
             Positioned.fill(
               child: AnimatedSwitcher(
@@ -1052,27 +1072,19 @@ class _TabList extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 84),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          // Paket 12: solid grey like the cards in Apple Health; the open
+          // tab keeps a fine white edge.
           decoration: BoxDecoration(
-            // Paket 11: light from the top-left, like the glass buttons.
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0x17FFFFFF), Color(0x08FFFFFF)],
-            ),
+            color: O.gray6,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: cur ? const Color(0x47FFFFFF) : const Color(0x14FFFFFF)),
+            border: Border.all(color: cur ? const Color(0x47FFFFFF) : O.gray6),
           ),
           child: Row(children: [
-            Container(
-              width: 44,
+            // Paket 12: symbol without its frame, in the tab colour like Health.
+            SizedBox(
+              width: 34,
               height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0x14FFFFFF),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: const Color(0x17FFFFFF)),
-              ),
-              alignment: Alignment.center,
-              child: Glyph(t.name, size: 20),
+              child: Center(child: Glyph(t.name, size: 28, color: O.accentOf(t.name))),
             ),
             const SizedBox(width: 14),
             Expanded(

@@ -1655,7 +1655,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
             ),
             if (diff != null)
               Text('${diff >= 0 ? '+' : '−'}${fm(diff.abs())}',
-                  style: TextStyle(fontSize: 12, color: diff > 0 ? O.cyan : O.ink3)),
+                  style: TextStyle(fontSize: 12, color: diff > 0 ? O.fitness : O.ink3)),
             const SizedBox(width: 6),
             Icon(open ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
           ]),
@@ -1707,7 +1707,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                   overflow: TextOverflow.visible,
                   style: TextStyle(
                       fontSize: 9,
-                      color: recShown[i] ? O.cyan : O.ink3,
+                      color: recShown[i] ? O.fitness : O.ink3,
                       fontFeatures: O.tabular)),
             ),
         ]),
@@ -1720,11 +1720,11 @@ class _FitnessExercisesState extends State<FitnessExercises> {
               values: [for (var i = 0; i < pad; i++) null, ...v],
               lo: lo,
               hi: hi == lo ? lo + 1 : hi,
-              accent: O.cyan,
+              accent: O.fitness,
               avg: v.reduce((a, b) => a + b) / v.length,
               dotColors: [
                 for (var i = 0; i < pad; i++) null,
-                for (var i = 0; i < v.length; i++) recShown[i] ? O.cyan : null,
+                for (var i = 0; i < v.length; i++) recShown[i] ? O.fitness : null,
               ],
             ),
           ),
@@ -1752,7 +1752,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
         if (rec.contains(true))
           const Padding(
             padding: EdgeInsets.only(top: 8),
-            child: Text('Cyan = neuer Rekord', style: TextStyle(fontSize: 11, color: O.cyan)),
+            child: Text('Orange = neuer Rekord', style: TextStyle(fontSize: 11, color: O.fitness)),
           ),
       ]),
     );

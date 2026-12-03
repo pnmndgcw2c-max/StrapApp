@@ -341,9 +341,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _pill(String label, VoidCallback on) => GestureDetector(
         onTap: on,
-        child: Glass(
+        // Paket 13: solid grey, no glass.
+        child: Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(20)),
           child: Center(
             widthFactor: 1,
             child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),

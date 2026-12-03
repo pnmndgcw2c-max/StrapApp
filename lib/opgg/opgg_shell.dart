@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import '../coach/coach_config.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/profile/devices.dart' show RePair;
@@ -192,25 +193,47 @@ class _OpggShellState extends State<OpggShell> {
 
   /// Only opening/closing matters here; the panel follows the voice level
   /// itself, so the shell does not rebuild with every sound.
-  bool _dictOpen = false;
+  bool _dictOpen = false; // panel shown
+  bool _micOn = false; // listening or panel shown (mic button light)
   void _onDict() {
-    final o = DictStore.instance.open;
-    if (o != _dictOpen && mounted) setState(() => _dictOpen = o);
+    final d = DictStore.instance;
+    final o = d.open && !d.holding, m = d.open;
+    if ((o != _dictOpen || m != _micOn) && mounted) {
+      setState(() {
+        _dictOpen = o;
+        _micOn = m;
+      });
+    }
   }
 
-  /// Paket 7c: the mic button opens the dictation (tab list and profile close).
-  void _dictate() {
+  /// Paket 13: hold the mic to speak (no panel meanwhile); letting go shows
+  /// the panel with what was heard. A press while the panel is open closes it.
+  bool _closingPress = false;
+  void _micDown() {
     final d = DictStore.instance;
     if (d.open) {
+      _closingPress = true;
       d.close();
       return;
     }
+    _closingPress = false;
     setState(() {
       _closePops();
       _set = false;
     });
+    d.cfg = Provider.of<CoachConfig>(context, listen: false);
+    d.app = Provider.of<AppState>(context, listen: false);
+    HapticFeedback.mediumImpact();
+    unawaited(d.start(hold: true));
+  }
+
+  void _micUp() {
+    if (_closingPress) {
+      _closingPress = false;
+      return;
+    }
     HapticFeedback.selectionClick();
-    unawaited(d.start());
+    unawaited(DictStore.instance.release());
   }
 
   /// Paket 8 (11): the settings are a layer of the tab list, like a pop-up.
@@ -429,34 +452,7 @@ class _OpggShellState extends State<OpggShell> {
           settings: false,
           title: _tab.label,
           app: app,
-          sync: _notion.state,
-          holdSync: _holdSync,
-          holdBand: _holdBand,
           onProfile: _profile,
-          onBand: () => setState(() {
-            final v = !_bandPop;
-            _closePops();
-            _bandPop = v;
-          }),
-          onSync: () => setState(() {
-            final v = !_syncPop;
-            _closePops();
-            _syncPop = v;
-          }),
-          onSyncHold: () => _held(() async {
-                if (app.isPaired) {
-                  try {
-                    await app.syncNow();
-                  } catch (_) {}
-                }
-                await _notion.sync(manual: true);
-              }, (v) => _holdSync = v),
-          onBandHold: () => _held(() async {
-                if (!app.isPaired) return;
-                try {
-                  await app.syncNow();
-                } catch (_) {}
-              }, (v) => _holdBand = v),
         ),
         if (_focus.reminderDue && !_menu && !_prof)
           Positioned(
@@ -508,6 +504,62 @@ class _OpggShellState extends State<OpggShell> {
                     onSettings: _toggleSettings,
                     focus: _focus.phase,
                     todos: todos,
+                    // Paket 13: Band and Sync live only here now, top left.
+                    pills: Row(mainAxisSize: MainAxisSize.min, children: [
+                      _Pill(
+                        onTap: () => setState(() {
+                          final v = !_bandPop;
+                          _closePops();
+                          _bandPop = v;
+                        }),
+                        onLongPress: () => _held(() async {
+                          if (!app.isPaired) return;
+                          try {
+                            await app.syncNow();
+                          } catch (_) {}
+                        }, (v) => _holdBand = v),
+                        children: [
+                          Dot(_holdBand ? O.orange : bandState(app).color),
+                          const SizedBox(width: 6),
+                          const Text('Band',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2)),
+                        ],
+                      ),
+                      const SizedBox(width: 8),
+                      _Pill(
+                        onTap: () => setState(() {
+                          final v = !_syncPop;
+                          _closePops();
+                          _syncPop = v;
+                        }),
+                        onLongPress: () => _held(() async {
+                          if (app.isPaired) {
+                            try {
+                              await app.syncNow();
+                            } catch (_) {}
+                          }
+                          await _notion.sync(manual: true);
+                        }, (v) => _holdSync = v),
+                        children: [
+                          Dot(_holdSync ? O.orange : syncColor(_notion.state)),
+                          const SizedBox(width: 6),
+                          const Text('Sync',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2)),
+                          // Paket 8a: while an entry can still be taken back,
+                          // the pill carries the undo mark; its popover offers
+                          // "Rückgängig".
+                          ListenableBuilder(
+                            listenable: OToast.instance,
+                            builder: (_, __) => OToast.instance.canUndo
+                                ? const Padding(
+                                    padding: EdgeInsets.only(left: 6),
+                                    child: Icon(Icons.undo_rounded, size: 14, color: O.orange),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                    ]),
                   )
                 : const SizedBox.shrink(key: ValueKey('none')),
           ),
@@ -534,11 +586,12 @@ class _OpggShellState extends State<OpggShell> {
         ),
         // Paket 10: in the settings both buttons below go away; the × at the
         // top leads back to the tab list.
-        if (!(_menu && _set))
+        // Paket 13: no mic in the tab list.
+        if (!_menu)
         Positioned(
           left: 20,
           bottom: 24,
-          child: _MicButton(open: _dictOpen, onTap: _dictate),
+          child: _MicButton(open: _micOn, onDown: _micDown, onUp: _micUp),
         ),
         if (!(_menu && _set))
         Positioned(
@@ -675,8 +728,8 @@ class _Pill extends StatefulWidget {
       {required this.children,
       this.onTap,
       this.onLongPress,
-      this.height = 28,
-      this.padding = const EdgeInsets.symmetric(horizontal: 10)});
+      this.height = 36,
+      this.padding = const EdgeInsets.symmetric(horizontal: 13)});
   @override
   State<_Pill> createState() => _PillState();
 }
@@ -708,11 +761,11 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
             return Transform.rotate(
                 angle: math.sin(t * math.pi * 6) * 0.09 * (1 - t), child: child);
           },
-          // Liquid-glass pill (Paket 11).
-          child: Glass(
+          // Paket 13: solid grey, no glass.
+          child: Container(
             height: widget.height,
             padding: widget.padding,
-            blur: 20,
+            decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(widget.height / 2)),
             child: Row(mainAxisSize: MainAxisSize.min, children: widget.children),
           ),
         ),
@@ -736,29 +789,19 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
 /// Floating, see-through header (Paket 7a): profile button and the tab name
 /// on the left, Band and Sync on the right. Nothing else.
 class _TopBar extends StatelessWidget {
-  final bool settings; // settings page: title only, no profile/Band/Sync
+  final bool settings; // settings page: title only, no profile
   final String title;
   final AppState app;
-  final VoidCallback onProfile, onBand, onBandHold, onSync, onSyncHold;
-  final SyncState sync;
-  final bool holdSync, holdBand;
+  final VoidCallback onProfile;
   const _TopBar({
     required this.settings,
     required this.title,
     required this.app,
     required this.onProfile,
-    required this.onBand,
-    required this.onBandHold,
-    required this.onSync,
-    required this.onSyncHold,
-    required this.sync,
-    required this.holdSync,
-    required this.holdBand,
   });
 
   @override
   Widget build(BuildContext context) {
-    final band = bandState(app);
     final name = '${app.user?['name'] ?? ''}'.trim();
     final initial = name.isEmpty ? null : name.characters.first.toUpperCase();
     return Positioned(
@@ -805,40 +848,6 @@ class _TopBar extends StatelessWidget {
                         color: O.ink,
                         shadows: [Shadow(color: Color(0x73000000), blurRadius: 10, offset: Offset(0, 2))])),
               ),
-              if (!settings) ...[
-              _Pill(
-                onTap: onBand,
-                onLongPress: onBandHold,
-                children: [
-                  Dot(holdBand ? O.orange : band.color),
-                  const SizedBox(width: 6),
-                  const Text('Band',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
-                ],
-              ),
-              const SizedBox(width: 6),
-              _Pill(
-                onTap: onSync,
-                onLongPress: onSyncHold,
-                children: [
-                  Dot(holdSync ? O.orange : syncColor(sync)),
-                  const SizedBox(width: 6),
-                  const Text('Sync',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
-                  // Paket 8a: while an entry can still be taken back, the
-                  // pill carries the undo mark; tapping it offers "Rückgängig".
-                  ListenableBuilder(
-                    listenable: OToast.instance,
-                    builder: (_, __) => OToast.instance.canUndo
-                        ? const Padding(
-                            padding: EdgeInsets.only(left: 6),
-                            child: Icon(Icons.undo_rounded, size: 14, color: O.orange),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-              ],
             ]),
           ),
         ),
@@ -904,15 +913,8 @@ class _NavButton extends StatelessWidget {
   const _NavButton(
       {required this.glyph, required this.accent, required this.label, required this.open, required this.todo, required this.onTap});
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Glass(
-            width: 56,
-            height: 56,
-            child: Stack(children: [
+  Widget build(BuildContext context) {
+    final inner = Stack(children: [
               Center(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 220),
@@ -923,26 +925,42 @@ class _NavButton extends StatelessWidget {
               ),
               if (todo && !open)
                 Positioned(top: 12, right: 12, child: Dot(accent, blink: false)),
-            ]),
-          ),
-        ),
-      );
+            ]);
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        // Paket 13: as × (tab list open) solid grey instead of glass.
+        child: open
+            ? Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
+                child: inner)
+            : Glass(width: 56, height: 56, child: inner),
+      ),
+    );
+  }
 }
 
 /// Mic button at the bottom left (Paket 7c): Milchglas, light while dictating.
 class _MicButton extends StatelessWidget {
   final bool open;
-  final VoidCallback onTap;
-  const _MicButton({required this.open, required this.onTap});
+  final VoidCallback onDown, onUp; // Paket 13: hold to speak
+  const _MicButton({required this.open, required this.onDown, required this.onUp});
   @override
   Widget build(BuildContext context) {
     final stroke = open ? '#1c1c1e' : '#ffffff';
     return Semantics(
       button: true,
       toggled: open,
-      label: open ? 'Diktat schließen' : 'Diktieren',
-      child: GestureDetector(
-        onTap: onTap,
+      label: open ? 'Diktat schließen' : 'Zum Diktieren gedrückt halten',
+      // Paket 13: press and hold to speak, let go to see what was heard.
+      child: Listener(
+        onPointerDown: (_) => onDown(),
+        onPointerUp: (_) => onUp(),
+        onPointerCancel: (_) => onUp(),
         child: Glass(
           width: 56,
           height: 56,
@@ -970,6 +988,7 @@ class _TabList extends StatelessWidget {
   final VoidCallback onSettings;
   final FPhase focus;
   final Map<OTab, String> todos;
+  final Widget pills; // Band and Sync (Paket 13)
   const _TabList(
       {super.key,
       required this.current,
@@ -977,7 +996,8 @@ class _TabList extends StatelessWidget {
       required this.onPick,
       required this.onSettings,
       required this.focus,
-      required this.todos});
+      required this.todos,
+      required this.pills});
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
@@ -1027,12 +1047,17 @@ class _TabList extends StatelessWidget {
               right: 20,
               child: Row(children: [
                 Expanded(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: settingsOpen ? 1 : 0,
-                    child: const Text('Einstellungen',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: O.ink)),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: settingsOpen
+                          ? const Text('Einstellungen',
+                              key: ValueKey('t'),
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: O.ink))
+                          : KeyedSubtree(key: const ValueKey('p'), child: pills),
+                    ),
                   ),
                 ),
                 Semantics(
@@ -1041,11 +1066,12 @@ class _TabList extends StatelessWidget {
                   label: settingsOpen ? 'Einstellungen schließen, zurück zur Tab-Liste' : 'Einstellungen',
                   child: GestureDetector(
                     onTap: onSettings,
-                    child: Glass(
+                    // Paket 13: solid grey, no glass. Paket 10: in the
+                    // settings the gear becomes × (back to the tab list).
+                    child: Container(
                       width: 44,
                       height: 44,
-                      rim: settingsOpen ? const Color(0xE6FFFFFF) : const Color(0x8CFFFFFF),
-                      // Paket 10: in the settings the gear becomes × (back to the tab list).
+                      decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
                       child: Center(
                           child: settingsOpen
                               ? const Icon(Icons.close, size: 20, color: O.ink)
@@ -1121,13 +1147,13 @@ class _BandPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final band = bandState(app);
-    final top = MediaQuery.of(context).padding.top + 46;
+    final top = MediaQuery.of(context).padding.top + 60; // Paket 13: under the pills in the tab list
     final batt = app.device.batteryPct;
     final last = app.lastSynced?.tsEpoch;
     final hr = app.liveHr;
     return Positioned(
       top: top,
-      right: 34,
+      left: 16,
       width: 240,
       child: Material(
         color: O.pill,
@@ -1175,10 +1201,10 @@ class _SyncPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = n.state;
-    final top = MediaQuery.of(context).padding.top + 46;
+    final top = MediaQuery.of(context).padding.top + 60; // Paket 13: under the pills in the tab list
     return Positioned(
       top: top,
-      right: 12,
+      left: 16,
       width: 240,
       child: Material(
         color: O.pill,

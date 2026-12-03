@@ -689,6 +689,9 @@ class DictStore extends ChangeNotifier {
   bool _ready = false;
 
   bool open = false;
+  /// Paket 13: the mic is held down — listening without the panel; letting
+  /// go shows the panel with what was heard.
+  bool holding = false;
   DictPhase phase = DictPhase.listening;
   String text = '';
   String? error; // shown instead of the hint (no permission, no connection …)
@@ -704,8 +707,9 @@ class DictStore extends ChangeNotifier {
 
   bool get complete => cmds.isNotEmpty && cmds.every((c) => c.missing(ctx).isEmpty);
 
-  Future<void> start() async {
+  Future<void> start({bool hold = false}) async {
     open = true;
+    holding = hold;
     phase = DictPhase.listening;
     text = '';
     error = null;
@@ -728,8 +732,9 @@ class DictStore extends ChangeNotifier {
       await _stt.listen(
         onResult: _onResult,
         localeId: 'de_DE',
-        listenFor: const Duration(seconds: 45),
-        pauseFor: const Duration(seconds: 4),
+        listenFor: Duration(seconds: hold ? 60 : 45),
+        // While held, a pause does not end it; letting go does.
+        pauseFor: Duration(seconds: hold ? 30 : 4),
         onSoundLevelChange: _onLevel,
         listenOptions: SpeechListenOptions(
           partialResults: true,
@@ -771,13 +776,28 @@ class DictStore extends ChangeNotifier {
     if (text.trim().isNotEmpty) {
       unawaited(_understand());
     } else if (e.errorMsg == 'error_no_match' || e.errorMsg == 'error_speech_timeout') {
-      _fail('Nichts gehört. Tipp auf „Nochmal“.');
+      _fail('Nichts gehört. Halte das Mikrofon beim Sprechen gedrückt oder tipp auf „Nochmal“.');
     } else {
       _fail('Spracherkennung: ${e.errorMsg}');
     }
   }
 
+  /// Paket 13: the mic was let go — stop listening, then show the panel
+  /// with what was heard. The last words arrive a moment after stopping.
+  Future<void> release() async {
+    if (!holding) return;
+    holding = false;
+    notifyListeners();
+    if (phase != DictPhase.listening) return;
+    try {
+      await _stt.stop();
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (open && phase == DictPhase.listening) await _understand();
+  }
+
   void _fail(String msg) {
+    holding = false;
     phase = DictPhase.failed;
     error = msg;
     level = 0;
@@ -793,10 +813,11 @@ class DictStore extends ChangeNotifier {
 
   Future<void> _understand({CoachConfig? cfg}) async {
     if (phase != DictPhase.listening) return;
+    holding = false;
     level = 0;
     final said = text.trim();
     if (said.isEmpty) {
-      _fail('Nichts gehört. Tipp auf „Nochmal“.');
+      _fail('Nichts gehört. Halte das Mikrofon beim Sprechen gedrückt oder tipp auf „Nochmal“.');
       return;
     }
     ctx = dictCtx(app);
@@ -831,6 +852,7 @@ class DictStore extends ChangeNotifier {
 
   void close() {
     open = false;
+    holding = false;
     level = 0;
     if (_stt.isListening) unawaited(_stt.cancel());
     notifyListeners();
@@ -1061,11 +1083,13 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
         return Semantics(
           container: true,
           label: 'Diktat',
-          child: Glass(
-            radius: 28,
-            blur: 30,
-            press: false,
-            color: const Color(0xCC1C1C1E), // Gray6 80 %, text stays readable
+          // Paket 13: solid like the cards, no glass.
+          child: Container(
+            decoration: BoxDecoration(
+              color: O.gray6,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+            ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

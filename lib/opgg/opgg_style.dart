@@ -44,7 +44,8 @@ class O {
 
   // Tab colours (Paket 11, Jonas 02.12.). The overview stays neutral.
   static const purple = Color(0xFFBF5AF2); // Aufgaben
-  static const cyan = Color(0xFF64D2FF); // Fitness
+  static const cyan = Color(0xFF64D2FF); // (Fitness until Paket 13)
+  static const fitness = orange; // Fitness (Jonas, Paket 13)
   static const blue = Color(0xFF0A84FF); // Fokus
   static const mint = Color(0xFF66D4CF); // Körper
   static const indigo = Color(0xFF5E5CE6); // Schlaf
@@ -52,7 +53,7 @@ class O {
   /// Colour of a tab by its id (`OTab.name`); overview/settings → white.
   static Color accentOf(String tab) => switch (tab) {
         'tasks' => purple,
-        'fitness' => cyan,
+        'fitness' => fitness,
         'focus' => blue,
         'body' => mint,
         'sleep' => indigo,

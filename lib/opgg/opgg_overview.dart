@@ -334,7 +334,7 @@ class _Act {
 // Paket 11: each activity in the colour of the tab it comes from.
 Color _swatch(String type) => switch (type) {
       'sleep' => O.indigo,
-      'train' => O.cyan,
+      'train' => O.fitness,
       _ => O.blue,
     };
 

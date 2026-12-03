@@ -790,8 +790,12 @@ Future<int?> showFinishSheet(BuildContext context,
       backgroundColor: O.tile,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (c) => _FinishSheet(
-          title: title, sessionMs: sessionMs, totalMin: totalMin, before: before),
+      // Paket 14: the sheet keeps the tab colour (slider, buttons).
+      builder: (c) => TabAccent(
+          color: TabAccent.of(context),
+          tab: TabAccent.tabOf(context),
+          child: _FinishSheet(
+              title: title, sessionMs: sessionMs, totalMin: totalMin, before: before)),
     );
 
 class _FinishSheet extends StatefulWidget {
@@ -851,10 +855,11 @@ class _FinishSheetState extends State<_FinishSheet> {
             const SizedBox(height: 6),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: O.ink,
+                // Paket 14: tab colour instead of white
+                activeTrackColor: O.tone(TabAccent.of(context)),
                 inactiveTrackColor: O.raised,
-                thumbColor: O.ink,
-                overlayColor: O.ink.withValues(alpha: .08),
+                thumbColor: O.tone(TabAccent.of(context)),
+                overlayColor: O.tone(TabAccent.of(context)).withValues(alpha: .12),
                 trackHeight: 4,
               ),
               child: Slider(
@@ -878,14 +883,14 @@ class _FinishSheetState extends State<_FinishSheet> {
                       height: 36,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: _p == v ? O.ink : O.pill,
+                        color: _p == v ? O.sel : O.pill,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(v == 100 ? 'Fertig' : '$v %',
                           style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: _p == v ? O.bg : O.ink2)),
+                              color: _p == v ? O.ink : O.ink2)),
                     ),
                   ),
                 ),
@@ -914,27 +919,33 @@ class PauseNudge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-        decoration: BoxDecoration(color: O.ink, borderRadius: BorderRadius.circular(16)),
+        // Paket 14: solid grey card instead of a white one; "Pause" tinted
+        // in the Fokus colour.
+        decoration: BoxDecoration(
+          color: O.gray5,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 20, offset: Offset(0, 6))],
+        ),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Zeit für eine Pause',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.bg)),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
               Text('$text · das Band hat vibriert',
-                  style: const TextStyle(fontSize: 12, color: O.dim)),
+                  style: const TextStyle(fontSize: 12, color: O.ink3)),
             ]),
           ),
           TextButton(
             onPressed: onPause,
             style: TextButton.styleFrom(
-                backgroundColor: O.bg,
-                foregroundColor: O.ink,
+                backgroundColor: O.blue.withValues(alpha: .2),
+                foregroundColor: O.blue,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
             child: const Text('Pause'),
           ),
           IconButton(
               onPressed: onDismiss,
-              icon: const Icon(Icons.close, size: 16, color: O.dim)),
+              icon: const Icon(Icons.close, size: 16, color: O.ink3)),
         ]),
       );
 }
@@ -1075,7 +1086,7 @@ class FocusPeriod extends StatelessWidget {
             return ListView(
               padding: pagePad(context),
               children: [
-                SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+                PeriodHead(n,
                     hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),
                 const SizedBox(height: 10),
                 Row(children: [

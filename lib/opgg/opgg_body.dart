@@ -464,7 +464,7 @@ class _BodyTodayState extends State<BodyToday> {
                 const SizedBox(width: 6),
                 SizedBox(width: 64, child: _field(_unit, 'kg', 6)),
                 const SizedBox(width: 6),
-                SizedBox(width: 44, child: OButton('+', primary: false, height: 44, onTap: _add)),
+                SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add)),
               ]),
             ),
           ]);
@@ -485,9 +485,9 @@ class _BodyTodayState extends State<BodyToday> {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                            color: x.id == m.id ? O.ink : O.pill, borderRadius: BorderRadius.circular(999)),
+                            color: x.id == m.id ? O.sel : O.pill, borderRadius: BorderRadius.circular(999)),
                         child: Text(x.name,
-                            style: TextStyle(fontSize: 13, color: x.id == m.id ? O.bg : O.ink2)),
+                            style: TextStyle(fontSize: 13, color: x.id == m.id ? O.ink : O.ink2)),
                       ),
                     ),
                   ),
@@ -555,7 +555,7 @@ class _BodyTodayState extends State<BodyToday> {
                     const SizedBox(width: 6),
                     SizedBox(width: 64, child: _field(_unit, 'cm', 6)),
                     const SizedBox(width: 6),
-                    SizedBox(width: 44, child: OButton('+', primary: false, height: 44, onTap: _add)),
+                    SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add)),
                   ]),
                 ),
               ]),
@@ -731,7 +731,7 @@ class BodyPeriod extends StatelessWidget {
           return ListView(
             padding: pagePad(context),
             children: [
-              SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+              PeriodHead(n,
                   hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),
               const SizedBox(height: 10),
               Row(children: [

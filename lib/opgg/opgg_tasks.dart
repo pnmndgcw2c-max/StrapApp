@@ -197,7 +197,7 @@ class _TasksPageState extends State<TasksPage> {
                     ]),
             ),
             const SizedBox(height: 16),
-            OButton('+ Neue Aufgabe', primary: false, height: 48, onTap: () => _add(context)),
+            OButton('+ Neue Aufgabe', height: 48, onTap: () => _add(context)),
           ],
         );
       },
@@ -242,7 +242,8 @@ class _TasksPageState extends State<TasksPage> {
                 textAlign: TextAlign.center,
                 style: O.small),
             const SizedBox(height: 16),
-            OButton('In Fokus starten', height: 48, onTap: () => Navigator.of(c).pop('start')),
+            OButton('In Fokus starten',
+                height: 48, accent: TabAccent.of(context), onTap: () => Navigator.of(c).pop('start')),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(
@@ -279,7 +280,9 @@ class _TasksPageState extends State<TasksPage> {
       backgroundColor: O.tile,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (c) => const _AddTask(),
+      // Paket 14: the sheet keeps the tab colour (buttons).
+      builder: (c) => TabAccent(
+          color: TabAccent.of(context), tab: TabAccent.tabOf(context), child: const _AddTask()),
     );
   }
 }
@@ -332,11 +335,11 @@ class TaskRow extends StatelessWidget {
                   width: 20,
                   height: 20,
                   decoration: BoxDecoration(
-                    color: done ? O.ink : null,
+                    color: done ? O.tone(TabAccent.of(context)) : null, // Paket 14
                     border: done ? null : Border.all(color: O.ink3, width: 1.5),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: done ? const Icon(Icons.check, size: 14, color: O.bg) : null,
+                  child: done ? const Icon(Icons.check, size: 14, color: O.ink) : null,
                 ),
               ),
             ),
@@ -358,7 +361,7 @@ class TaskRow extends StatelessWidget {
                 if (!running && t.started && !done) ...[const SizedBox(width: 8), const Dot(O.orange)],
               ]),
               const SizedBox(height: 4),
-              Text(meta, style: TextStyle(fontSize: 12, color: overdue ? O.purple : O.ink3)),
+              Text(meta, style: TextStyle(fontSize: 12, color: overdue ? O.brown : O.ink3)),
               const SizedBox(height: 4),
               Row(children: [
                 for (var k = 1; k <= 3; k++)
@@ -367,7 +370,7 @@ class TaskRow extends StatelessWidget {
                     height: 6,
                     margin: const EdgeInsets.only(right: 3),
                     decoration: BoxDecoration(
-                        color: k <= pts ? O.ink : O.dim, shape: BoxShape.circle),
+                        color: k <= pts ? O.tone(TabAccent.of(context)) : O.dim, shape: BoxShape.circle),
                   ),
                 const SizedBox(width: 5),
                 if (t.energy != null)
@@ -391,7 +394,7 @@ class TaskRow extends StatelessWidget {
                     value: prog / 100,
                     minHeight: 4,
                     backgroundColor: O.raised,
-                    valueColor: const AlwaysStoppedAnimation(O.ink),
+                    valueColor: AlwaysStoppedAnimation(O.tone(TabAccent.of(context))), // Paket 14
                   ),
                 ),
               ],
@@ -663,7 +666,7 @@ class TasksPeriod extends StatelessWidget {
         return ListView(
           padding: pagePad(context),
           children: [
-            SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+            PeriodHead(n,
                 hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
                 trailing: ReportPen(n == 7 ? RKind.tasksWeek : RKind.tasksMonth)),
             const SizedBox(height: 10),

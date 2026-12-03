@@ -43,7 +43,8 @@ class O {
   static const barEmpty = gray5;
 
   // Tab colours (Paket 11, Jonas 02.12.). The overview stays neutral.
-  static const purple = Color(0xFFBF5AF2); // Aufgaben
+  static const purple = Color(0xFFBF5AF2); // (Aufgaben until Paket 14)
+  static const brown = Color(0xFFAC8E68); // Aufgaben (Jonas, Paket 14)
   static const cyan = Color(0xFF64D2FF); // (Fitness until Paket 13)
   static const fitness = orange; // Fitness (Jonas, Paket 13)
   static const blue = Color(0xFF0A84FF); // Fokus
@@ -52,13 +53,27 @@ class O {
 
   /// Colour of a tab by its id (`OTab.name`); overview/settings → white.
   static Color accentOf(String tab) => switch (tab) {
-        'tasks' => purple,
+        'tasks' => brown,
         'fitness' => fitness,
         'focus' => blue,
         'body' => mint,
         'sleep' => indigo,
         _ => ink,
       };
+
+  /// Paket 14: colour for what used to be a white surface (bars, sliders,
+  /// curves, filled boxes). The tab colour; neutral tabs (Übersicht,
+  /// Einstellungen) get the light system grey instead of white.
+  static Color tone(Color accent) => accent == ink ? gray : accent;
+
+  /// Paket 14: the selected part of a segmented control or chip row, like
+  /// Apple's dark segmented control (Gray2 with white text).
+  static const sel = gray2;
+
+  /// Paket 14: tab colour of the top gradient, darkened like Apple Health;
+  /// neutral tabs get Gray5.
+  static Color glow(Color accent) =>
+      accent == ink ? gray5 : Color.lerp(black, accent, .55)!;
 
   static const label = TextStyle(
       fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: ink3);
@@ -71,11 +86,14 @@ class O {
 /// around each tab's pages; statistics use it for the selected bar.
 class TabAccent extends InheritedWidget {
   final Color color;
-  const TabAccent({super.key, required this.color, required super.child});
+  final String tab; // Paket 14: tab id (`OTab.name`), for the small symbol in titles
+  const TabAccent({super.key, required this.color, this.tab = 'overview', required super.child});
   static Color of(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<TabAccent>()?.color ?? O.ink;
+  static String tabOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<TabAccent>()?.tab ?? 'overview';
   @override
-  bool updateShouldNotify(TabAccent old) => old.color != color;
+  bool updateShouldNotify(TabAccent old) => old.color != color || old.tab != tab;
 }
 
 /// Card (Paket 12): solid Gray6 on the black page, like the cards in Apple
@@ -199,7 +217,7 @@ class SectionHead extends StatelessWidget {
       );
 }
 
-/// Pill segmented control (white sliding thumb), as in the mockup.
+/// Pill segmented control with a sliding thumb, as in the mockup.
 class Seg extends StatelessWidget {
   final List<String> labels;
   final int index;
@@ -229,12 +247,11 @@ class Seg extends StatelessWidget {
               top: 0,
               width: w,
               height: height,
+              // Paket 14: Gray2 thumb with white text, like Apple's dark
+              // segmented control (was a white thumb).
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [O.ink, O.inkLight]),
+                  color: O.sel,
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -253,7 +270,7 @@ class Seg extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: i == index ? O.bg : O.ink3)),
+                              color: i == index ? O.ink : O.ink3)),
                     ),
                   ),
                 ),
@@ -266,17 +283,24 @@ class Seg extends StatelessWidget {
   }
 }
 
-/// White primary / grey secondary button.
+/// Primary / grey secondary button. Paket 14: the primary one is tinted in
+/// the tab colour like Apple's "tinted" buttons (tab colour at 20 % as the
+/// surface, the label in the tab colour); without a tab colour (Übersicht,
+/// Einstellungen, Profil, Diktat) Gray4 with a white label. No white surface.
 class OButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final bool primary;
   final double height;
+  final Color? accent; // overrides the tab colour (e.g. a dialog outside the tab)
   const OButton(this.label,
-      {super.key, this.onTap, this.primary = true, this.height = 54});
+      {super.key, this.onTap, this.primary = true, this.height = 54, this.accent});
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final a = accent ?? TabAccent.of(context);
+    final neutral = a == O.ink;
+    final fg = !primary || neutral ? O.ink : a;
     return Opacity(
       opacity: enabled ? 1 : 0.35,
       child: Material(
@@ -284,13 +308,16 @@ class OButton extends StatelessWidget {
         child: Ink(
           height: height,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: primary
-                  ? const [O.ink, O.inkLight]
-                  : const [O.raised, O.pill],
-            ),
+            color: primary
+                ? (neutral ? O.raised : a.withValues(alpha: .2))
+                : null,
+            gradient: primary
+                ? null
+                : const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [O.raised, O.pill],
+                  ),
             borderRadius: BorderRadius.circular(16),
           ),
           child: InkWell(
@@ -301,7 +328,7 @@ class OButton extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
-                      color: primary ? O.bg : O.ink)),
+                      color: fg)),
             ),
           ),
         ),

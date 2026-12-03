@@ -146,7 +146,7 @@ class _Night extends StatelessWidget {
               value: dur == null ? 0 : (dur / (need ?? 480)).clamp(0.0, 1.0),
               minHeight: 6,
               backgroundColor: O.raised,
-              valueColor: const AlwaysStoppedAnimation(O.ink),
+              valueColor: AlwaysStoppedAnimation(O.tone(TabAccent.of(context))), // Paket 14
             ),
           ),
           const SizedBox(height: 16),
@@ -157,7 +157,7 @@ class _Night extends StatelessWidget {
               child: SizedBox(
                 height: 14,
                 child: Row(children: [
-                  Expanded(flex: (deep / total * 1000).round(), child: Container(color: O.ink)),
+                  Expanded(flex: (deep / total * 1000).round(), child: Container(color: O.tone(TabAccent.of(context)))),
                   const SizedBox(width: 2),
                   Expanded(flex: (rem / total * 1000).round(), child: Container(color: O.bar)),
                   const SizedBox(width: 2),
@@ -168,7 +168,7 @@ class _Night extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           Row(children: [
-            _kv('Tief', deep == null ? '—' : hMin(deep), O.ink),
+            _kv('Tief', deep == null ? '—' : hMin(deep), O.tone(TabAccent.of(context))),
             _kv('REM', rem == null ? '—' : hMin(rem), O.bar),
             _kv('Leicht', light == null ? '—' : hMin(light), O.raised),
             _kv('Effizienz', eff == null ? '—' : '${eff.round()} %', null),
@@ -375,14 +375,14 @@ class _AlarmState extends State<_Alarm> {
                     height: 34,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: days.contains(i) ? O.ink : O.pill,
+                      color: days.contains(i) ? O.sel : O.pill,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(kWd[i],
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: days.contains(i) ? O.bg : O.ink3)),
+                            color: days.contains(i) ? O.ink : O.ink3)),
                   ),
                 ),
               ),
@@ -421,12 +421,12 @@ class _AlarmState extends State<_Alarm> {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      color: win == w ? O.ink : O.pill, borderRadius: BorderRadius.circular(10)),
+                      color: win == w ? O.sel : O.pill, borderRadius: BorderRadius.circular(10)),
                   child: Text('$w min',
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: win == w ? O.bg : O.ink2)),
+                          color: win == w ? O.ink : O.ink2)),
                 ),
               ),
             ),
@@ -765,11 +765,16 @@ class _WindDownState extends State<_WindDown> {
                   child: Container(
                     width: 104,
                     height: 104,
-                    decoration: const BoxDecoration(
+                    // Paket 14: breathing circle in the tab colour, not white.
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                          center: Alignment(0, -.3), colors: [O.ink, Color(0xFFC7C7CC)]),
-                      boxShadow: [BoxShadow(color: Color(0x2EFFFFFF), blurRadius: 40)],
+                      gradient: RadialGradient(center: const Alignment(0, -.3), colors: [
+                        O.tone(TabAccent.of(context)),
+                        Color.lerp(O.tone(TabAccent.of(context)), O.black, .35)!,
+                      ]),
+                      boxShadow: [
+                        BoxShadow(color: O.tone(TabAccent.of(context)).withValues(alpha: .3), blurRadius: 40)
+                      ],
                     ),
                   ),
                 ),
@@ -821,12 +826,12 @@ class _WindDownState extends State<_WindDown> {
                     width: 20,
                     height: 20,
                     decoration: BoxDecoration(
-                      color: done.contains(routine[i].$1) ? O.ink : null,
+                      color: done.contains(routine[i].$1) ? O.tone(TabAccent.of(context)) : null, // Paket 14
                       border: done.contains(routine[i].$1) ? null : Border.all(color: O.ink3, width: 1.5),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: done.contains(routine[i].$1)
-                        ? const Icon(Icons.check, size: 14, color: O.bg)
+                        ? const Icon(Icons.check, size: 14, color: O.ink)
                         : null,
                   ),
                   const SizedBox(width: 12),
@@ -877,7 +882,7 @@ class SleepPeriod extends StatelessWidget {
     return ListView(
       padding: pagePad(context),
       children: [
-        SectionHead(n == 7 ? 'Letzte 7 Nächte' : 'Letzte 30 Nächte',
+        PeriodHead(n,
             hint: '${wdDm(days.first)} – ${wdDm(days.last)}'),
         const SizedBox(height: 10),
         Row(children: [

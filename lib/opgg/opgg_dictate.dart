@@ -1095,7 +1095,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   if (listening || busy) ...[
-                    const Dot(O.ink),
+                    Dot(O.tone(TabAccent.of(context))),
                     const SizedBox(width: 8),
                   ],
                   Text(head, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
@@ -1106,7 +1106,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
                     height: 44,
                     child: AnimatedBuilder(
                       animation: _wave,
-                      builder: (_, __) => CustomPaint(painter: _WavePainter(_wave.value, d.level)),
+                      builder: (_, __) => CustomPaint(painter: _WavePainter(_wave.value, d.level, O.tone(TabAccent.of(context)))),
                     ),
                   ),
                 if (d.text.trim().isNotEmpty) ...[
@@ -1271,11 +1271,11 @@ class _FillSheetState extends State<_FillSheet> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                       decoration: BoxDecoration(
-                        color: cur == o.$1 ? O.ink : O.pill,
+                        color: cur == o.$1 ? O.sel : O.pill,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Text(o.$2,
-                          style: TextStyle(fontSize: 13, color: cur == o.$1 ? O.bg : O.ink, fontWeight: FontWeight.w500)),
+                          style: TextStyle(fontSize: 13, color: cur == o.$1 ? O.ink : O.ink, fontWeight: FontWeight.w500)),
                     ),
                   ),
               ]);
@@ -1322,13 +1322,14 @@ class _FillSheetState extends State<_FillSheet> {
 /// 28 bars like the mockup; their height follows the voice level.
 class _WavePainter extends CustomPainter {
   final double t, level;
-  _WavePainter(this.t, this.level);
+  final Color color; // Paket 14: tab colour, not white
+  _WavePainter(this.t, this.level, this.color);
   @override
   void paint(Canvas canvas, Size size) {
     const n = 28, w = 3.0, gap = 3.0;
     final total = n * w + (n - 1) * gap;
     var x = (size.width - total) / 2;
-    final p = Paint()..color = O.ink;
+    final p = Paint()..color = color;
     for (var i = 0; i < n; i++) {
       final base = 14 + (math.sin(i * 1.7).abs() * 26);
       final phase = (t + (i * 0.13) % 1.1 / 1.1) % 1.0;

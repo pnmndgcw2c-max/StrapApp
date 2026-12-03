@@ -271,14 +271,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   height: 44,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _sex == key ? O.ink : O.gray5,
+                    color: _sex == key ? O.sel : O.gray5,
                     borderRadius: BorderRadius.circular(14),
                                       ),
                   child: Text(label,
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
-                          color: _sex == key ? O.bg : O.ink)),
+                          color: _sex == key ? O.ink : O.ink)),
                 ),
               ),
             ),

@@ -1086,13 +1086,13 @@ class _FitnessTodayState extends State<FitnessToday> {
                     padding: const EdgeInsets.symmetric(horizontal: 11),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                        color: _selSet == done[j].$1 ? O.ink : O.pill,
+                        color: _selSet == done[j].$1 ? O.sel : O.pill,
                         borderRadius: BorderRadius.circular(999)),
                     child: Text('${j + 1} · ${fmtKg(done[j].$2.loadKg)} × ${done[j].$2.reps}',
                         style: TextStyle(
                             fontSize: 12,
                             fontFeatures: O.tabular,
-                            color: _selSet == done[j].$1 ? O.bg : O.ink2)),
+                            color: _selSet == done[j].$1 ? O.ink : O.ink2)),
                   ),
                 ),
                 if (_selSet == done[j].$1) ...[
@@ -1146,7 +1146,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(width: 44, child: OButton('+', primary: false, height: 44, onTap: () => _add(_newEx.text))),
+          SizedBox(width: 44, child: OButton('+', height: 44, onTap: () => _add(_newEx.text))),
         ]),
       );
 
@@ -1512,7 +1512,7 @@ class FitnessPeriod extends StatelessWidget {
           return ListView(
             padding: pagePad(context),
             children: [
-              SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+              PeriodHead(n,
                   hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
                   trailing: ReportPen(n == 7 ? RKind.fitWeek : RKind.fitMonth)),
               const SizedBox(height: 10),
@@ -1582,7 +1582,16 @@ class _FitnessExercisesState extends State<FitnessExercises> {
           return ListView(
             padding: pagePad(context),
             children: [
-              SectionHead('Fortschritt je Übung', hint: keys.isEmpty ? null : '${keys.length}'),
+              // Paket 14: chart title in the tab colour with its symbol.
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(children: [
+                  const ChartTitle('Fortschritt je Übung'),
+                  const Spacer(),
+                  if (keys.isNotEmpty)
+                    Text('${keys.length}', style: const TextStyle(fontSize: 12, color: O.ink2)),
+                ]),
+              ),
               const SizedBox(height: 10),
               if (keys.isEmpty)
                 Container(

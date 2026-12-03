@@ -836,7 +836,8 @@ class _Switch extends StatelessWidget {
               height: 26,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                  color: on ? O.ink : O.dim, borderRadius: BorderRadius.circular(999)),
+                  // Paket 14: like Apple's switch — green when on, not white.
+                  color: on ? O.green : O.dim, borderRadius: BorderRadius.circular(999)),
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOut,
@@ -844,7 +845,7 @@ class _Switch extends StatelessWidget {
                 child: Container(
                   width: 20,
                   height: 20,
-                  decoration: BoxDecoration(color: on ? O.bg : O.ink, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: O.ink, shape: BoxShape.circle),
                 ),
               ),
             ),

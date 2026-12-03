@@ -104,11 +104,6 @@ extension RKindX on RKind {
   String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : 'Übersicht';
 }
 
-const _kMonths = [
-  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', //
-  'September', 'Oktober', 'November', 'Dezember'
-];
-
 DateTime _d(DateTime t) => DateTime(t.year, t.month, t.day);
 List<DateTime> _range(DateTime a, DateTime b) => [
       for (var d = _d(a); !d.isAfter(b); d = DateTime(d.year, d.month, d.day + 1)) d,
@@ -117,8 +112,9 @@ String _dm(DateTime d) => '${d.day}.${d.month}.';
 String _span(List<DateTime> ds) =>
     ds.length == 1 ? wdDm(ds.first) : '${_dm(ds.first)} – ${_dm(ds.last)}';
 
-/// Rückblick = the last whole day / calendar week / month, Ausblick = the
-/// current one so far (as in the mockup). Local days only.
+/// Tag: Rückblick = yesterday, Ausblick = today. 7/30 Tage (Paket 14): Ausblick
+/// = the last 7 or 30 days up to today, Rückblick = the same span before it.
+/// Local days only.
 class RPeriod {
   final List<DateTime> back, fwd;
   final int total; // days of the current period
@@ -133,21 +129,22 @@ class RPeriod {
       case RKind.day:
         final y = DateTime(t.year, t.month, t.day - 1);
         return RPeriod([y], [t], 1, 'gestern, ${wdDm(y)}', 'heute, ${wdDm(t)}');
+      // Paket 14 (Jonas, 03.12.): the report covers the range picked on the
+      // Verlauf page — the last 7 or 30 days up to today (Ausblick), set
+      // against the same span before it (Rückblick). No days left over.
       case RKind.week || RKind.tasksWeek || RKind.fitWeek:
-        final mo = DateTime(t.year, t.month, t.day - (t.weekday - 1));
-        final back = _range(DateTime(mo.year, mo.month, mo.day - 7), DateTime(mo.year, mo.month, mo.day - 1));
-        final fwd = _range(mo, t);
-        return RPeriod(back, fwd, 7, 'letzte Woche (${_span(back)})',
-            'diese Woche (${_span([mo, DateTime(mo.year, mo.month, mo.day + 6)])}), bisher ${fwd.length} von 7 Tagen');
+        return RPeriod._rolling(t, 7);
       case RKind.month || RKind.tasksMonth || RKind.fitMonth:
-        final first = DateTime(t.year, t.month, 1);
-        final lastFirst = DateTime(t.year, t.month - 1, 1);
-        final back = _range(lastFirst, DateTime(t.year, t.month, 0));
-        final total = DateTime(t.year, t.month + 1, 0).day;
-        final fwd = _range(first, t);
-        return RPeriod(back, fwd, total, '${_kMonths[lastFirst.month - 1]} (${_span(back)})',
-            '${_kMonths[first.month - 1]}, bisher ${fwd.length} von $total Tagen');
+        return RPeriod._rolling(t, 30);
     }
+  }
+
+  factory RPeriod._rolling(DateTime t, int n) {
+    final from = DateTime(t.year, t.month, t.day - (n - 1));
+    final fwd = _range(from, t);
+    final back = _range(
+        DateTime(from.year, from.month, from.day - n), DateTime(from.year, from.month, from.day - 1));
+    return RPeriod(back, fwd, n, 'die $n Tage davor (${_span(back)})', 'letzte $n Tage (${_span(fwd)})');
   }
 }
 
@@ -348,19 +345,19 @@ String reportTitle(RKind k, RPeriod p) =>
     back = _fitBlock(p.back);
     fwd = [
       ..._fitBlock(p.fwd),
-      ('Tage übrig', '${p.left}'),
+      if (p.left > 0) ('Tage übrig', '${p.left}'),
       if (d != null) ('Energie heute (0–100)', energy == null ? _na : '${energy.round()}'),
       ('Einheiten', FitStore.instance.templates.isEmpty ? _na : [for (final t in FitStore.instance.templates) t.name].join('; ')),
     ];
   } else if (k.isTasks) {
     back = _tasksBlock(p.back);
-    fwd = [..._tasksBlock(p.fwd), ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
+    fwd = [..._tasksBlock(p.fwd), if (p.left > 0) ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
   } else if (k == RKind.day) {
     back = _overviewBlock(d!, p.back);
     fwd = [..._todayBlock(d), ..._openBlock(p.fwd.first, energy)];
   } else {
     back = _overviewBlock(d!, p.back);
-    fwd = [..._overviewBlock(d, p.fwd), ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
+    fwd = [..._overviewBlock(d, p.fwd), if (p.left > 0) ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
   }
   final prompt = fillTemplate({
     'BERICHT': '${k.reportName} ${k.area}',
@@ -622,14 +619,22 @@ class ReportPen extends StatelessWidget {
                 width: 30,
                 height: 30,
                 alignment: Alignment.center,
+                // Paket 14: while open tinted in the tab colour, not white.
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: on ? const [O.ink, O.inkLight] : const [O.raised, O.raised2]),
+                  color: !on
+                      ? O.raised
+                      : TabAccent.of(context) == O.ink
+                          ? O.sel
+                          : TabAccent.of(context).withValues(alpha: .25),
                 ),
-                child: CustomPaint(size: const Size(14, 14), painter: _PenPainter(on ? O.bg : O.ink2)),
+                child: CustomPaint(
+                    size: const Size(14, 14),
+                    painter: _PenPainter(!on
+                        ? O.ink2
+                        : TabAccent.of(context) == O.ink
+                            ? O.ink
+                            : TabAccent.of(context))),
               ),
             ),
           );
@@ -688,7 +693,7 @@ class _ReportPanelState extends State<ReportPanel> {
             child = const SizedBox(width: double.infinity);
           } else if (busy || s.isLoading(k)) {
             child = _box(Row(children: [
-              const Dot(O.ink, size: 7),
+              Dot(O.tone(TabAccent.of(context)), size: 7),
               const SizedBox(width: 8),
               Text(busy ? '${k.reportName} wird geschrieben …' : '${k.reportName} wird aus Notion geladen …',
                   style: const TextStyle(fontSize: 13, color: O.ink2)),

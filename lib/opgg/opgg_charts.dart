@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'opgg_data.dart';
+import 'opgg_glyph.dart';
 import 'opgg_style.dart';
 
 class TrendSpec {
@@ -19,8 +20,9 @@ class TrendSpec {
   final double? min;
   final double? goal;
   final String? goalLabel;
+  final String? tab; // Paket 14: tab the value belongs to (colour + symbol); null = this page's tab
   const TrendSpec(this.key, this.label, this.unit,
-      {this.dec = 0, this.map = _id, this.min, this.goal, this.goalLabel});
+      {this.dec = 0, this.map = _id, this.min, this.goal, this.goalLabel, this.tab});
   static double _id(double v) => v;
 }
 
@@ -85,7 +87,7 @@ class _TrendCardState extends State<TrendCard> {
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: O.ink)),
+              ChartTitle(s.label, tab: s.tab),
               const SizedBox(height: 2),
               Text(headSub, style: O.small),
             ]),
@@ -121,7 +123,7 @@ class _TrendCardState extends State<TrendCard> {
                       lo: lo,
                       hi: hi,
                       sel: sel,
-                      accent: TabAccent.of(context), // Paket 11
+                      accent: s.tab == null ? TabAccent.of(context) : O.accentOf(s.tab!), // Paket 11/14
                       avg: avg,
                       goal: s.goal,
                       gap: gap,
@@ -192,7 +194,7 @@ class SumTile extends StatelessWidget {
                   value: bar!.clamp(0.0, 1.0),
                   minHeight: 6,
                   backgroundColor: O.raised,
-                  valueColor: const AlwaysStoppedAnimation(O.ink),
+                  valueColor: AlwaysStoppedAnimation(O.tone(TabAccent.of(context))), // Paket 14
                 ),
               ),
             Text(sub, style: O.small),
@@ -255,7 +257,8 @@ void dashedLine(Canvas c, double y, double w, Paint p, {double dash = 4, double 
 /// the curve runs from the value before to the value after — nothing made
 /// up, every real value gets its point on short ranges). A light fill below,
 /// the average as a dashed line, the goal as a second dashed line, the tapped
-/// value as a ring in the tab colour, the newest value as a white point.
+/// value as a ring in the tab colour, the newest value as a full point (Paket 14:
+/// line, fill and points in the tab colour, grey on neutral tabs).
 class CurvePainter extends CustomPainter {
   final List<double?> values;
   final double lo, hi;
@@ -290,6 +293,7 @@ class CurvePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
+    final tone = O.tone(accent); // Paket 14: curve in the tab colour, not white
     final pts = <Offset>[];
     final idx = <int>[];
     for (var i = 0; i < values.length; i++) {
@@ -314,10 +318,10 @@ class CurvePainter extends CustomPainter {
         canvas.drawPath(
             fill,
             Paint()
-              ..shader = const LinearGradient(
+              ..shader = LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x2EFFFFFF), Color(0x00FFFFFF)],
+                colors: [tone.withValues(alpha: .22), tone.withValues(alpha: 0)],
               ).createShader(Rect.fromLTWH(0, 0, w, h)));
         canvas.drawPath(
             line,
@@ -326,7 +330,7 @@ class CurvePainter extends CustomPainter {
               ..strokeWidth = 2
               ..strokeCap = StrokeCap.round
               ..strokeJoin = StrokeJoin.round
-              ..color = sel == null ? O.ink : O.ink.withValues(alpha: .55));
+              ..color = sel == null ? tone : tone.withValues(alpha: .55));
       }
       if (avg != null) {
         dashedLine(canvas, _y(avg!, h), w,
@@ -341,10 +345,13 @@ class CurvePainter extends CustomPainter {
         final last = i == values.length - 1;
         if (i == sel) continue;
         if (own != null) {
-          canvas.drawCircle(pts[k], 3.5, Paint()..color = own);
+          // Paket 14: the curve has the tab colour too, so a marked point
+          // (record) is bigger and set off by a dark ring.
+          canvas.drawCircle(pts[k], 6, Paint()..color = O.gray6);
+          canvas.drawCircle(pts[k], 4.5, Paint()..color = own);
         } else if (last || few || pts.length == 1) {
           canvas.drawCircle(pts[k], last ? 3.5 : 2.5,
-              Paint()..color = last ? O.ink : O.ink.withValues(alpha: .7));
+              Paint()..color = last ? tone : tone.withValues(alpha: .7));
         }
       }
       if (sel != null && values[sel!] != null) {
@@ -373,4 +380,67 @@ class CurvePainter extends CustomPainter {
   @override
   bool shouldRepaint(CurvePainter o) =>
       o.values != values || o.sel != sel || o.lo != lo || o.hi != hi || o.accent != accent;
+}
+
+// ── Paket 14: one "Verlauf" page instead of Woche and Monat ─────────────────
+
+/// Range of the Verlauf pages: 7 or 30 days back from today. Shared by all
+/// tabs, so a tab switch keeps what was picked.
+final kPeriodDays = ValueNotifier<int>(7);
+
+/// Top of a Verlauf page: the switch "Letzte 7 Tage | Letzte 30 Tage", then
+/// the dates of the range and (optionally) the report pen.
+class PeriodHead extends StatelessWidget {
+  final int n;
+  final String? hint;
+  final Widget? trailing;
+  const PeriodHead(this.n, {super.key, this.hint, this.trailing});
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Seg(
+            labels: const ['Letzte 7 Tage', 'Letzte 30 Tage'],
+            index: n == 7 ? 0 : 1,
+            height: 32,
+            onPick: (i) => kPeriodDays.value = i == 0 ? 7 : 30,
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 30,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(children: [
+                if (hint != null) Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
+                const Spacer(),
+                ?trailing,
+              ]),
+            ),
+          ),
+        ],
+      );
+}
+
+/// Title of a chart card like Apple Health (Paket 14): the small symbol of the
+/// tab the value belongs to, then the name, both in that tab's colour.
+/// [tab] null = the tab of the page; values of the Übersicht stay white.
+class ChartTitle extends StatelessWidget {
+  final String label;
+  final String? tab;
+  const ChartTitle(this.label, {super.key, this.tab});
+  @override
+  Widget build(BuildContext context) {
+    final id = tab ?? TabAccent.tabOf(context);
+    final c = tab == null ? TabAccent.of(context) : O.accentOf(tab!);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Glyph(id, size: 14, color: c),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c)),
+      ),
+    ]);
+  }
 }

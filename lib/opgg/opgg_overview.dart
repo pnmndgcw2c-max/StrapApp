@@ -218,17 +218,22 @@ class _OverviewTodayState extends State<OverviewToday> {
         ),
         const SizedBox(height: 18),
         // ── pulse curve, auto-assigned to what you did ──
-        const SectionHead('Puls heute', hint: 'automatisch zugeordnet'),
-        const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
           decoration: tileDeco(),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // Paket 14: title inside the card with the tab symbol, like Health.
+            const Row(children: [
+              ChartTitle('Puls heute'),
+              Spacer(),
+              Text('automatisch zugeordnet', style: O.small),
+            ]),
+            const SizedBox(height: 10),
             SizedBox(
               height: 96,
               child: d.hr.isEmpty
                   ? const Center(child: Text('noch keine Pulsdaten heute', style: O.small))
-                  : CustomPaint(painter: _HrPainter(d.hr, acts, _sel)),
+                  : CustomPaint(painter: _HrPainter(d.hr, acts, _sel, O.tone(TabAccent.of(context)))),
             ),
             const SizedBox(height: 6),
             const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -392,7 +397,8 @@ class _HrPainter extends CustomPainter {
   final List<(int, double)> hr;
   final List<_Act> acts;
   final int sel;
-  _HrPainter(this.hr, this.acts, this.sel);
+  final Color line; // Paket 14: the curve in the tab colour (grey in the Übersicht)
+  _HrPainter(this.hr, this.acts, this.sel, this.line);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -402,11 +408,7 @@ class _HrPainter extends CustomPainter {
       final a = acts[i];
       final c = i == sel
           ? _swatch(a.type).withValues(alpha: .35) // Paket 11: tapped → tab colour
-          : switch (a.type) {
-              'sleep' => const Color(0x0DFFFFFF),
-              'train' => const Color(0x26FFFFFF),
-              _ => const Color(0x17FFFFFF),
-            };
+          : _swatch(a.type).withValues(alpha: .13); // Paket 14: faint tab colour, not white
       final w = math.max(2.0, x(a.b) - x(a.a));
       canvas.drawRRect(
           RRect.fromRectAndRadius(Rect.fromLTWH(x(a.a), 0, w, size.height), const Radius.circular(4)),
@@ -427,11 +429,11 @@ class _HrPainter extends CustomPainter {
       ..strokeWidth = 2
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round
-      ..color = O.ink;
+      ..color = line;
     var run = <Offset>[];
     void flush() {
       if (run.length == 1) {
-        canvas.drawCircle(run.first, 1.8, Paint()..color = O.ink);
+        canvas.drawCircle(run.first, 1.8, Paint()..color = line);
       } else if (run.length > 1) {
         canvas.drawPath(smoothPath(run), stroke);
       }
@@ -710,7 +712,7 @@ class OverviewPeriod extends StatelessWidget {
     return ListView(
       padding: pagePad(context),
       children: [
-        SectionHead(n == 7 ? 'Letzte 7 Tage' : 'Letzte 30 Tage',
+        PeriodHead(n,
             hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
             trailing: ReportPen(n == 7 ? RKind.week : RKind.month, day: day)),
         const SizedBox(height: 10),

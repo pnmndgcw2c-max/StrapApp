@@ -1,0 +1,49 @@
+// Tab symbols (Paket 12), in their own file since Paket 14 so the charts can
+// put the small symbol of a tab in front of a title.
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import 'opgg_style.dart';
+
+/// Tab symbols (Paket 12): filled silhouettes like Apple Health, drawn in
+/// `Ausgaben/Design/2026-12-03_Tab-Symbole` and picked by Jonas. Most come from
+/// the Cupertino font (same shapes as Apple's SF Symbols); the rest are 24×24
+/// SVGs. The gear stays the line drawing from the mockup.
+const kTabIcons = <String, IconData>{
+  'tasks': CupertinoIcons.square_list_fill,
+  'fitness': CupertinoIcons.flame_fill,
+  'sleep': CupertinoIcons.bed_double_fill,
+  'wind': CupertinoIcons.sunset_fill,
+};
+const kTabGlyphs = {
+  // four tiles, the top-left one a triangle with the same round corners
+  'overview':
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M7 5.2 L8.8 8.8 L5.2 8.8 Z" stroke="#ffffff" stroke-width="4.4" stroke-linejoin="round"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/></svg>',
+  // head in profile, like Health "Mental Wellbeing"
+  'focus':
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M9.2 21.5v-3.1C6.4 17 4.4 14.1 4.4 10.7 4.4 6 8.2 2.4 12.9 2.4c4.2 0 7.4 3 7.4 6.9l1.5 3c.3.6-.1 1.2-.7 1.2h-1v2.5c0 1.2-1 2.1-2.1 2.1h-1.4v3.4z"/></svg>',
+  // figure with arms out, like Health "Body Measurements"
+  'body':
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.9" r="2" fill="#ffffff" stroke="none"/><path d="M4.5 8.2 L12 9.6 L19.5 8.2M12 9.6v4.6M12 14.2 L9 21M12 14.2 L15 21"/></svg>',
+  'settings':
+      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+};
+
+class Glyph extends StatelessWidget {
+  final String id;
+  final double size;
+  final Color? color;
+  const Glyph(this.id, {super.key, this.size = 16, this.color});
+  @override
+  Widget build(BuildContext context) {
+    final icon = kTabIcons[id];
+    if (icon != null) return Icon(icon, size: size, color: color ?? O.ink);
+    return SvgPicture.string(kTabGlyphs[id]!,
+        width: size,
+        height: size,
+        colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn));
+  }
+}
+

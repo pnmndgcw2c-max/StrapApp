@@ -9,7 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -21,7 +21,9 @@ import '../state/prefs.dart';
 import '../ui2/profile/devices.dart' show RePair;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
+import 'opgg_charts.dart' show kPeriodDays;
 import 'opgg_fitness.dart';
+import 'opgg_glyph.dart';
 import 'opgg_focus.dart';
 import 'opgg_overview.dart';
 import 'opgg_profile.dart';
@@ -48,46 +50,6 @@ enum OTab {
   final bool hasTrend;
 }
 
-/// Tab symbols (Paket 12): filled silhouettes like Apple Health, drawn in
-/// `Ausgaben/Design/2026-12-03_Tab-Symbole` and picked by Jonas. Most come from
-/// the Cupertino font (same shapes as Apple's SF Symbols); the rest are 24×24
-/// SVGs. The gear stays the line drawing from the mockup.
-const _kIcons = <String, IconData>{
-  'tasks': CupertinoIcons.square_list_fill,
-  'fitness': CupertinoIcons.flame_fill,
-  'sleep': CupertinoIcons.bed_double_fill,
-  'wind': CupertinoIcons.sunset_fill,
-};
-const _kGlyphs = {
-  // four tiles, the top-left one a triangle with the same round corners
-  'overview':
-      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M7 5.2 L8.8 8.8 L5.2 8.8 Z" stroke="#ffffff" stroke-width="4.4" stroke-linejoin="round"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/></svg>',
-  // head in profile, like Health "Mental Wellbeing"
-  'focus':
-      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M9.2 21.5v-3.1C6.4 17 4.4 14.1 4.4 10.7 4.4 6 8.2 2.4 12.9 2.4c4.2 0 7.4 3 7.4 6.9l1.5 3c.3.6-.1 1.2-.7 1.2h-1v2.5c0 1.2-1 2.1-2.1 2.1h-1.4v3.4z"/></svg>',
-  // figure with arms out, like Health "Body Measurements"
-  'body':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.9" r="2" fill="#ffffff" stroke="none"/><path d="M4.5 8.2 L12 9.6 L19.5 8.2M12 9.6v4.6M12 14.2 L9 21M12 14.2 L15 21"/></svg>',
-  'settings':
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
-};
-
-class Glyph extends StatelessWidget {
-  final String id;
-  final double size;
-  final Color? color;
-  const Glyph(this.id, {super.key, this.size = 16, this.color});
-  @override
-  Widget build(BuildContext context) {
-    final icon = _kIcons[id];
-    if (icon != null) return Icon(icon, size: size, color: color ?? O.ink);
-    return SvgPicture.string(_kGlyphs[id]!,
-        width: size,
-        height: size,
-        colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn));
-  }
-}
-
 class OpggShell extends StatefulWidget {
   const OpggShell({super.key});
   @override
@@ -101,6 +63,10 @@ class _OpggShellState extends State<OpggShell> {
   final _page = ValueNotifier<int>(0);
   PageController _pager = PageController();
   int _gen = 0; // bumps on every tab pick → fresh pages, scrolled to the top
+  // Paket 14: how far each page of the open tab is scrolled, for the
+  // gradient at the top (it moves up with the page).
+  final _glowY = ValueNotifier<double>(0);
+  final _scrolled = <int, double>{};
   bool _menu = false; // tab list open
   bool _prof = false; // profile page open (7b)
   OpggDay? _day; // last loaded day, for the profile page
@@ -165,6 +131,7 @@ class _OpggShellState extends State<OpggShell> {
     DictStore.instance.removeListener(_onDict);
     _pager.dispose();
     _page.dispose();
+    _glowY.dispose();
     super.dispose();
   }
 
@@ -177,6 +144,8 @@ class _OpggShellState extends State<OpggShell> {
       _set = false;
       _closePops();
       _page.value = 0;
+      _scrolled.clear();
+      _glowY.value = 0;
       _gen++;
       _pager = PageController();
     });
@@ -407,8 +376,8 @@ class _OpggShellState extends State<OpggShell> {
         !_tab.hasTrend
             ? const <String>[]
             : _tab == OTab.fitness
-                ? const ['Heute', 'Woche', 'Monat', 'Übungen']
-                : const ['Heute', 'Woche', 'Monat'];
+                ? const ['Heute', 'Verlauf', 'Übungen'] // Paket 14: Woche + Monat = Verlauf
+                : const ['Heute', 'Verlauf'];
     final todos = _todos(app);
     final mq = MediaQuery.of(context);
     final head = mq.padding.top + 48;
@@ -580,7 +549,12 @@ class _OpggShellState extends State<OpggShell> {
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: _dictOpen
-                ? const DictPanel(key: ValueKey('dict'))
+                // Paket 14: the panel lights up in the open tab's colour.
+                ? TabAccent(
+                    key: const ValueKey('dict'),
+                    color: O.accentOf(_tab.name),
+                    tab: _tab.name,
+                    child: const DictPanel())
                 : const SizedBox.shrink(key: ValueKey('none')),
           ),
         ),
@@ -591,7 +565,8 @@ class _OpggShellState extends State<OpggShell> {
         Positioned(
           left: 20,
           bottom: 24,
-          child: _MicButton(open: _micOn, onDown: _micDown, onUp: _micUp),
+          child: _MicButton(
+              open: _micOn, onDown: _micDown, onUp: _micUp, accent: O.accentOf(_tab.name)),
         ),
         if (!(_menu && _set))
         Positioned(
@@ -671,15 +646,35 @@ class _OpggShellState extends State<OpggShell> {
           // Paket 11: the pages know their tab colour (selected bars etc.).
           child: TabAccent(
           color: O.accentOf(_tab.name),
+          tab: _tab.name,
+          // Paket 14: gradient in the tab colour at the top, like Apple
+          // Health; it moves up with the page being scrolled.
+          child: Stack(children: [
+          Positioned.fill(
+            child: _TopGlow(color: O.glow(O.accentOf(_tab.name)), offset: _glowY),
+          ),
+          NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis == Axis.vertical && n.depth <= 2) {
+              _scrolled[_page.value] = n.metrics.pixels;
+              _glowY.value = n.metrics.pixels;
+            }
+            return false;
+          },
           child: PageView(
           controller: _pager,
-          onPageChanged: (i) => _page.value = i,
+          onPageChanged: (i) {
+            _page.value = i;
+            _glowY.value = _scrolled[i] ?? 0;
+          },
           // The next page is built ahead, so a swipe does not wait for it.
           allowImplicitScrolling: true,
           children: [
             today,
-            for (final n in const [7, 30])
-              switch (_tab) {
+            // Paket 14: one Verlauf page, 7 or 30 days as picked on top.
+            ValueListenableBuilder<int>(
+              valueListenable: kPeriodDays,
+              builder: (_, n, __) => switch (_tab) {
                 OTab.overview => OverviewPeriod(day: d, n: n),
                 OTab.sleep => SleepPeriod(day: d, n: n),
                 OTab.tasks => TasksPeriod(n: n),
@@ -687,13 +682,50 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.body => BodyPeriod(n: n, day: d),
                 _ => FocusPeriod(n: n),
               },
+            ),
             if (_tab == OTab.fitness) const FitnessExercises(),
           ],
           ),
           ),
+          ]),
+          ),
         );
     }
   }
+}
+
+/// Paket 14: gradient at the top of a tab like Apple Health — the darkened tab
+/// colour behind the status bar and the tab name, running out into black. It
+/// belongs to the page: scrolled down, it moves up out of sight, and comes
+/// back when scrolled up again.
+class _TopGlow extends StatelessWidget {
+  final Color color;
+  final ValueListenable<double> offset;
+  const _TopGlow({required this.color, required this.offset});
+  static const _h = 300.0;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: offset,
+          builder: (_, y, child) {
+            final up = y.clamp(0.0, _h);
+            if (up >= _h) return const SizedBox.shrink();
+            return Stack(children: [
+              Positioned(top: -up, left: 0, right: 0, height: _h, child: child!),
+            ]);
+          },
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [color, color.withValues(alpha: .55), color.withValues(alpha: 0)],
+                stops: const [0, .45, 1],
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A freshly picked tab fades in over 160 ms instead of popping in (F20).
@@ -923,8 +955,6 @@ class _NavButton extends StatelessWidget {
                       : Glyph(glyph, key: ValueKey(glyph), size: 22, color: O.ink),
                 ),
               ),
-              if (todo && !open)
-                Positioned(top: 12, right: 12, child: Dot(accent, blink: false)),
             ]);
     return Semantics(
       button: true,
@@ -932,13 +962,31 @@ class _NavButton extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         // Paket 13: as × (tab list open) solid grey instead of glass.
-        child: open
-            ? Container(
-                width: 56,
-                height: 56,
-                decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
-                child: inner)
-            : Glass(width: 56, height: 56, child: inner),
+        // Paket 14: the to-do dot sits on the edge of the button (top right,
+        // half over the rim), like a badge on iOS — no longer inside.
+        child: Stack(clipBehavior: Clip.none, children: [
+          open
+              ? Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
+                  child: inner)
+              : Glass(width: 56, height: 56, child: inner),
+          if (todo && !open)
+            Positioned(
+              top: 1,
+              right: 1,
+              child: Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: O.black, width: 2),
+                ),
+              ),
+            ),
+        ]),
       ),
     );
   }
@@ -948,10 +996,11 @@ class _NavButton extends StatelessWidget {
 class _MicButton extends StatelessWidget {
   final bool open;
   final VoidCallback onDown, onUp; // Paket 13: hold to speak
-  const _MicButton({required this.open, required this.onDown, required this.onUp});
+  final Color accent; // Paket 14: lights up in the tab colour instead of white
+  const _MicButton({required this.open, required this.onDown, required this.onUp, required this.accent});
   @override
   Widget build(BuildContext context) {
-    final stroke = open ? '#1c1c1e' : '#ffffff';
+    const stroke = '#ffffff';
     return Semantics(
       button: true,
       toggled: open,
@@ -964,7 +1013,7 @@ class _MicButton extends StatelessWidget {
         child: Glass(
           width: 56,
           height: 56,
-          color: open ? const Color(0xF2FFFFFF) : const Color(0x14FFFFFF),
+          color: open ? O.tone(accent).withValues(alpha: .85) : const Color(0x14FFFFFF),
           child: Center(
             child: SvgPicture.string(
               '<svg viewBox="0 0 24 24" fill="none" stroke="$stroke" stroke-width="2" stroke-linecap="round" '
@@ -1247,10 +1296,10 @@ class _SyncPopover extends StatelessWidget {
                         height: 32,
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: O.ink, borderRadius: BorderRadius.circular(9)),
+                        decoration: BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(9)), // Paket 14: grey, not white
                         child: Text('Rückgängig ${t.secondsLeft} s',
                             style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600, color: O.bg, fontFeatures: O.tabular)),
+                                fontSize: 12, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
                       ),
                     ),
                   ]),

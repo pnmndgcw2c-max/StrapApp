@@ -124,6 +124,7 @@ const kSeriesKeys = [
   'stress', // 0–100 (Baevsky SI over the scored night)
   'resp_rate', // breaths/min
   'skin_temp_z', // skin temperature vs. personal norm (z)
+  'calories_total', // Paket 16: kcal burned (Grundumsatz + Puls, OpenStrap's estimate)
 ];
 
 /// Today's HR averaged into [bucketSec] buckets, straight from the band's

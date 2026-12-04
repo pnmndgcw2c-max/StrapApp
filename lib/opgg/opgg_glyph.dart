@@ -27,6 +27,12 @@ const kTabGlyphs = {
   // figure with arms out, like Health "Body Measurements"
   'body':
       '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="3.9" r="2" fill="#ffffff" stroke="none"/><path d="M4.5 8.2 L12 9.6 L19.5 8.2M12 9.6v4.6M12 14.2 L9 21M12 14.2 L15 21"/></svg>',
+  // apple with a leaf (Paket 16, prototype 04.12.)
+  'nutrition':
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M15.6 2.2c.2 1.6-.9 3.1-2.4 3.4-.2-1.5.9-3 2.4-3.4zM12 7.1c1-.6 2.3-1.1 3.6-1.1 3.2 0 5.1 2.6 5.1 6.2 0 4.6-3.2 9.6-6 9.6-1 0-1.6-.5-2.7-.5s-1.7.5-2.7.5c-2.8 0-6-5-6-9.6C3.3 8.6 5.2 6 8.4 6c1.3 0 2.6.5 3.6 1.1z"/></svg>',
+  // two circular arrows (Paket 17, prototype 04.12.)
+  'routines':
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M12 3a9 9 0 0 1 8.5 6h-2.2A7 7 0 0 0 5.6 8.5L8 11H2V5l2.2 2.2A9 9 0 0 1 12 3zm-8.5 12h2.2a7 7 0 0 0 12.7.5L16 13h6v6l-2.2-2.2A9 9 0 0 1 3.5 15z"/></svg>',
   'settings':
       '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };

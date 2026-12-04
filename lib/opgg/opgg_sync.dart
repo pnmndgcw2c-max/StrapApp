@@ -19,9 +19,10 @@ import 'opgg_ai.dart' show Report;
 import 'opgg_data.dart';
 import 'opgg_focus.dart' show FocusSession, FocusStore;
 import 'opgg_mirror.dart';
-import 'opgg_style.dart' show wdDm, de;
+import 'opgg_style.dart' show wdDm, de, kWd;
 
 part 'opgg_sync9.dart';
+part 'opgg_sync16.dart';
 
 // ── schema (created by OPGG on the shared "OPGG" page) ─────────────────────
 
@@ -599,6 +600,7 @@ class NotionStore extends ChangeNotifier {
     // Paket 9: "Trainings pro Woche" (shown on the profile page).
     final tpw = OTask._numOf(p, 'Trainings pro Woche');
     Prefs.setString(_kTpw, tpw == null ? '' : '$tpw');
+    _readProfile16(p); // Paket 16: Ernährungsziel, kcal-Ziel, Eiweiß pro kg
     final year = OTask._numOf(p, 'Geburtsjahr')?.round();
     final sex = OTask._selOf(p, 'Geschlecht');
     final fields = <String, dynamic>{
@@ -631,6 +633,10 @@ class NotionStore extends ChangeNotifier {
   final mSessions = Mirror('sessions'), mTrain = Mirror('trainings'), mSets = Mirror('saetze');
   final mUnits = Mirror('einheiten'), mEx = Mirror('uebungen'), mMetrics = Mirror('messwerte');
   final mSleep = Mirror('schlaf'), mDays = Mirror('tageswerte'), mReports = Mirror('berichte');
+  // Pakete 16/17: Ernährung und Routinen (see opgg_sync16.dart).
+  String? foodDs, mealsDs, routDs, rlogDs;
+  final mFood = Mirror('lebensmittel'), mMeals = Mirror('mahlzeiten');
+  final mRout = Mirror('routinen'), mRlog = Mirror('routinenlog');
   bool mirrorsLoaded = false;
   void _changed() => notifyListeners();
   int mirrorStamp = 0; // changes whenever a mirror changed (screens reload)
@@ -1186,6 +1192,7 @@ class NotionStore extends ChangeNotifier {
       }
       // Paket 9 tables and new columns (once).
       await _ensure9(api);
+      await _ensure16(api);
       // 1. push queued writes in order; a transient failure stops the run.
       //    Values typed before "Körperwerte" existed go along once (8b).
       if (bodyDs == null && bodyBackfill != null && !Prefs.getBool(_kBodyAdopted, false)) _backfillBody();
@@ -1232,6 +1239,7 @@ class NotionStore extends ChangeNotifier {
       await _pullProfile(api);
       // 5. Paket 9: the other tables, one-time copies, nights and days.
       await _pull9(api, full: full);
+      await _pull16(api, full: full);
       count['Übung'] = (count['Übung'] ?? 0) + await _seedExercises(api);
       count['Messwert'] = (count['Messwert'] ?? 0) + await _seedMetrics(api);
       final (nights, days) = await _writeNights(api);
@@ -1266,6 +1274,7 @@ class NotionStore extends ChangeNotifier {
 
   Future<void> _push(NotionApi api, Map<String, dynamic> op, Map<String, int> count) async {
     if (await _push9(api, op, count)) return;
+    if (await _push16(api, op, count)) return;
     void add(String k) => count[k] = (count[k] ?? 0) + 1;
     switch (op['op']) {
       case 'session':

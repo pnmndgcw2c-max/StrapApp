@@ -82,6 +82,7 @@ Map<String, Object?> daysSchema() => {
       'Ruhe': _num(),
       'Schlaf (%)': _num(),
       'Energie': _num(),
+      'Verbrauch (kcal)': _num(),
     };
 
 /// The Körper chips.
@@ -105,6 +106,7 @@ const _kNouns = {
   'Aufgabe': 'Aufgaben', 'Session': 'Sessions', 'Training': 'Trainings', 'Satz': 'Sätze',
   'Körperwert': 'Körperwerte', 'Profil': 'Profil', 'Einheit': 'Einheiten', 'Übung': 'Übungen',
   'Messwert': 'Messwerte', 'Nacht': 'Nächte', 'Tag': 'Tageswerte',
+  'Mahlzeit': 'Mahlzeiten', 'Routine': 'Routinen', 'Routinen-Eintrag': 'Routinen-Einträge',
 };
 
 String syncSummary(Map<String, int> n) => [
@@ -133,7 +135,7 @@ Map<String, String> _map(String k) {
 }
 
 extension NotionMirrors on NotionStore {
-  List<Mirror> get _mirrors => [mSessions, mTrain, mSets, mUnits, mEx, mSleep, mDays, mMetrics, mReports];
+  List<Mirror> get _mirrors => [mSessions, mTrain, mSets, mUnits, mEx, mSleep, mDays, mMetrics, mReports, ..._mirrors16];
 
   /// Paket 9: the last mirror, shown at once on start.
   Future<void> loadMirrors() async {
@@ -146,6 +148,7 @@ extension NotionMirrors on NotionStore {
     sleepDs = NotionStore._nz(Prefs.getString(_k9Sleep, ''));
     daysDs = NotionStore._nz(Prefs.getString(_k9Days, ''));
     metricsDs = NotionStore._nz(Prefs.getString(_k9Metrics, ''));
+    _load16();
     mirrorsLoaded = true;
     mirrorStamp++;
     _changed();
@@ -165,6 +168,7 @@ extension NotionMirrors on NotionStore {
       Prefs.setString(k, '');
     }
     unitsDs = exDs = setsDs = sleepDs = daysDs = metricsDs = null;
+    _clear16();
     mirrorStamp++;
   }
 
@@ -371,7 +375,7 @@ extension NotionMirrors on NotionStore {
       }
       // ── Tageswerte ──
       final rec = band.on('recovery', day), st = band.on('stress', day);
-      if (rec != null || st != null || dur != null) {
+      if (rec != null || st != null || dur != null || band.on('calories_total', day) != null) {
         final calm = st == null ? null : (100 - st).clamp(0.0, 100.0);
         final slp = dur == null ? null : (dur / need * 100).clamp(0.0, 100.0);
         final en = rec != null && calm != null && slp != null ? (rec.clamp(0.0, 100.0) + calm + slp) / 3 : null;
@@ -381,6 +385,9 @@ extension NotionMirrors on NotionStore {
           'Ruhe': calm?.round(),
           'Schlaf (%)': slp?.round(),
           'Energie': en?.round(),
+          // Paket 16: OpenStrap's estimate (Grundumsatz + Puls), only for
+          // finished days (today's grows all day).
+          'Verbrauch (kcal)': ds == _day(t0) ? null : band.on('calories_total', day)?.round(),
         };
         final sig = jsonEncode(vals);
         final props = <String, Object?>{

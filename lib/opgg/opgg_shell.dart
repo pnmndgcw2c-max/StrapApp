@@ -25,6 +25,7 @@ import 'opgg_charts.dart' show kPeriodDays;
 import 'opgg_fitness.dart';
 import 'opgg_glyph.dart';
 import 'opgg_focus.dart';
+import 'opgg_food.dart';
 import 'opgg_overview.dart';
 import 'opgg_profile.dart';
 import 'opgg_sleep.dart';
@@ -41,6 +42,7 @@ enum OTab {
   fitness('Fitness', 'Workouts, Sätze, Gewicht', Icons.fitness_center, true),
   focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
   body('Körper', 'Gewicht und eigene Werte', Icons.monitor_weight_outlined, true),
+  nutrition('Ernährung', 'Kalorien, Makros, Mahlzeiten', Icons.restaurant_rounded, true), // Paket 16
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
 
   const OTab(this.label, this.hint, this.icon, this.hasTrend);
@@ -627,9 +629,11 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.tasks:
       case OTab.fitness:
       case OTab.body:
+      case OTab.nutrition:
         final Widget today = switch (_tab) {
           OTab.fitness => const FitnessToday(),
           OTab.body => const BodyToday(),
+          OTab.nutrition => NutritionToday(day: d),
           OTab.tasks => TasksPage(
               energy: Energy.of(d).total,
               onStart: _startTask,
@@ -680,6 +684,7 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.tasks => TasksPeriod(n: n),
                 OTab.fitness => FitnessPeriod(n: n),
                 OTab.body => BodyPeriod(n: n, day: d),
+                OTab.nutrition => NutritionPeriod(n: n, day: d),
                 _ => FocusPeriod(n: n),
               },
             ),

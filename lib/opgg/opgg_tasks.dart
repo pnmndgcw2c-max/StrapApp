@@ -121,7 +121,7 @@ class _TasksPageState extends State<TasksPage> {
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
                 const SizedBox(height: 6),
                 const Text('Deine Aufgaben kommen aus Notion. Einmal verbinden, '
-                    'dann legt OPGG die Tabellen selbst an.',
+                    'dann legt Delta die Tabellen selbst an.',
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: O.ink3)),
                 const SizedBox(height: 18),
                 SizedBox(width: 240, child: OButton('Einrichten', onTap: widget.onSettings, height: 46)),

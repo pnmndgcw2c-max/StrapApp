@@ -725,7 +725,7 @@ class DictStore extends ChangeNotifier {
       _ready = false;
     }
     if (!_ready) {
-      _fail('Spracherkennung nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen unter OPGG.');
+      _fail('Spracherkennung nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen unter Delta.');
       return;
     }
     try {

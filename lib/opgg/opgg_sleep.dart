@@ -698,7 +698,7 @@ class _WindDownState extends State<_WindDown> {
     if (bed == null || start == null) {
       phase = 'Kein Wecker';
       clock = '--:--:--';
-      sub = 'Stell einen Wecker, dann rechnet OPGG Wind-down und Bettzeit aus.';
+      sub = 'Stell einen Wecker, dann rechnet Delta Wind-down und Bettzeit aus.';
       dot = O.grey;
     } else if (now.isBefore(start)) {
       phase = 'Bereit';

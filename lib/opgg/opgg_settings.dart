@@ -261,7 +261,7 @@ class _OpggSettingsState extends State<OpggSettings> {
             ]),
             const SizedBox(height: 26),
             const Center(
-              child: Text('OPGG · nicht mit WHOOP verbunden oder verwandt',
+              child: Text('Delta · nicht mit WHOOP verbunden oder verwandt',
                   style: TextStyle(fontSize: 11, color: O.ink3)),
             ),
           ],
@@ -284,8 +284,8 @@ class _OpggSettingsState extends State<OpggSettings> {
         decoration: tileDeco(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text(
-              '1. Auf notion.so/profile/integrations eine interne Integration „OPGG“ anlegen.\n'
-              '2. In Notion eine leere Seite „OPGG“ anlegen und über „…“ → Verbindungen '
+              '1. Auf notion.so/profile/integrations eine interne Integration „Delta“ anlegen.\n'
+              '2. In Notion eine leere Seite „Delta“ anlegen und über „…“ → Verbindungen '
               'mit der Integration verbinden.\n'
               '3. Den „Secret“-Schlüssel hier einfügen.',
               style: TextStyle(fontSize: 13, color: O.ink2, height: 1.45)),
@@ -323,7 +323,7 @@ class _OpggSettingsState extends State<OpggSettings> {
       );
 
   Widget _connected(NotionStore n, SyncState s) => _card([
-        _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'OPGG'}“', syncLabel(s, n)),
+        _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'Delta'}“', syncLabel(s, n)),
         // Paket 8a: the tables one below the other; tapping opens the table in
         // Notion. A table that does not exist yet shows "—".
         for (final (title, ds, sub) in [
@@ -440,7 +440,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                         ? null
                         : () async {
                             if (!await _confirm('Schlüssel löschen?',
-                                'Danach schreibt OPGG keine Berichte mehr, bis du einen neuen einträgst.', 'Löschen')) {
+                                'Danach schreibt Delta keine Berichte mehr, bis du einen neuen einträgst.', 'Löschen')) {
                               return;
                             }
                             try {
@@ -557,7 +557,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         _exported = res.hasFailures ? 'Export fehlgeschlagen' : 'Noch nichts zu exportieren';
       } else {
         await Share.shareXFiles([for (final p in res.paths) XFile(p)],
-            subject: 'OPGG Export', sharePositionOrigin: origin);
+            subject: 'Delta Export', sharePositionOrigin: origin);
         _exported = '${res.paths.length} CSV-Dateien um ${hhmm(DateTime.now())}'
             '${res.hasFailures ? ' (${res.failed.length} fehlgeschlagen)' : ''}';
       }
@@ -701,7 +701,7 @@ class _OpggSettingsState extends State<OpggSettings> {
       OToast.instance.show('Noch kein Log vorhanden');
       return;
     }
-    await Share.shareXFiles([XFile(path)], subject: 'OPGG Log', sharePositionOrigin: origin);
+    await Share.shareXFiles([XFile(path)], subject: 'Delta Log', sharePositionOrigin: origin);
   }
 
   // ── building blocks ──

@@ -8,7 +8,7 @@
 
 workflows:
   opgg-ios:
-    name: OPGG iOS (unsigniert)
+    name: Delta iOS (unsigniert)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -47,7 +47,7 @@ workflows:
           cd build/ios/iphoneos
           mkdir -p Payload
           cp -R Runner.app Payload/Runner.app
-          zip -qr "OPGG-b$N-$SHA.ipa" Payload
-          echo "IPA: OPGG-b$N-$SHA.ipa"
+          zip -qr "Delta-b$N-$SHA.ipa" Payload
+          echo "IPA: Delta-b$N-$SHA.ipa"
     artifacts:
-      - build/ios/iphoneos/OPGG-b*.ipa
+      - build/ios/iphoneos/Delta-b*.ipa

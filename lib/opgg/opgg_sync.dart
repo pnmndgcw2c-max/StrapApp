@@ -827,13 +827,23 @@ class NotionStore extends ChangeNotifier {
     }
     _token = token.trim();
     try {
-      final pages = await api.searchPages('OPGG');
+      // Paket 15: the app is called Delta now; an existing "OPGG" page
+      // keeps working. The page already in use wins (renaming it in Notion
+      // changes nothing), then exact "Delta", then exact "OPGG".
+      final used = pageId;
+      final pages = [
+        ...await api.searchPages('Delta'),
+        ...await api.searchPages('OPGG'),
+      ];
       if (pages.isEmpty) {
-        return 'Keine Seite gefunden. Lege in Notion eine Seite „OPGG“ an und '
+        return 'Keine Seite gefunden. Lege in Notion eine Seite „Delta“ an und '
             'verbinde sie über „…“ → Verbindungen mit deiner Integration.';
       }
-      final page = pages.firstWhere((p) => p.title.trim().toUpperCase() == 'OPGG',
-          orElse: () => pages.first);
+      bool named(({String id, String title}) p, String n) => p.title.trim().toUpperCase() == n;
+      final page = pages.firstWhere((p) => used != null && bareId(p.id) == bareId(used),
+          orElse: () => pages.firstWhere((p) => named(p, 'DELTA'),
+              orElse: () => pages.firstWhere((p) => named(p, 'OPGG'),
+                  orElse: () => pages.first)));
       Future<String?> existing(String title) => _existing(api, page.id, title);
 
       var t = await existing(kTasksTitle);

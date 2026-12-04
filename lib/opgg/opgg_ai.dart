@@ -60,7 +60,7 @@ int presetOf(CoachConfig cfg) {
 
 // ── the one prompt ───────────────────────────────────────────────────────────
 
-const kReportSystem = '''Du schreibst kurze Berichte für OPGG, Jonas' private App für Energie, Schlaf, Fokus und Aufgaben. Die Werte kommen vom WHOOP-Band (ausgewertet von OpenStrap) und aus Notion.
+const kReportSystem = '''Du schreibst kurze Berichte für Delta, Jonas' private App für Energie, Schlaf, Fokus und Aufgaben. Die Werte kommen vom WHOOP-Band (ausgewertet von OpenStrap) und aus Notion.
 Regeln:
 1. Deutsch, Du-Form, ruhig und sachlich. Keine Emojis, kein Markdown.
 2. Nutze nur die gelieferten Werte. „—“ heißt: Wert fehlt. Erwähne fehlende Werte nicht und leite nichts aus ihnen ab.

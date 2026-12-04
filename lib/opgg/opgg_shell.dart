@@ -27,6 +27,7 @@ import 'opgg_glyph.dart';
 import 'opgg_focus.dart';
 import 'opgg_food.dart';
 import 'opgg_overview.dart';
+import 'opgg_routines.dart';
 import 'opgg_profile.dart';
 import 'opgg_sleep.dart';
 import 'opgg_dictate.dart';
@@ -39,6 +40,7 @@ import 'opgg_toast.dart';
 enum OTab {
   overview('Übersicht', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
   tasks('Aufgaben', 'Notion nach Aufwand und Energie', Icons.check_box_outlined, true),
+  routines('Routinen', 'Was regelmäßig dran ist', Icons.repeat_rounded, true), // Paket 17
   fitness('Fitness', 'Workouts, Sätze, Gewicht', Icons.fitness_center, true),
   focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
   body('Körper', 'Gewicht und eigene Werte', Icons.monitor_weight_outlined, true),
@@ -94,6 +96,11 @@ class _OpggShellState extends State<OpggShell> {
     GlassFx.load(); // Paket 11: refraction shader for the glass buttons
     final app = context.read<AppState>();
     _focus.buzz = app.buzzBand;
+    // Paket 17: routines with a time buzz the band; due tasks are made.
+    RoutineStore.instance
+      ..buzz = app.buzzBand
+      ..connected = (() => app.isConnected)
+      ..start();
     FitStore.instance.buzz = app.buzzBand;
     FitStore.instance.addListener(_onFit);
     _focus.addListener(_onFocus);
@@ -275,6 +282,11 @@ class _OpggShellState extends State<OpggShell> {
     final fit = FitStore.instance.phase;
     if (fit != WPhase.idle) {
       out[OTab.fitness] = fit == WPhase.paused ? 'Training pausiert' : 'Training läuft';
+    }
+    // Paket 17: routines still open today.
+    final rt = RoutineStore.instance.openToday();
+    if (rt.isNotEmpty) {
+      out[OTab.routines] = '„${rt.first.name}“ offen${rt.length > 1 ? ' · +${rt.length - 1}' : ''}';
     }
     if (app.isPaired && !app.alarmSchedule.any((e) => e.enabled)) {
       out[OTab.sleep] = 'Kein Wecker am Band';
@@ -630,10 +642,12 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.fitness:
       case OTab.body:
       case OTab.nutrition:
+      case OTab.routines:
         final Widget today = switch (_tab) {
           OTab.fitness => const FitnessToday(),
           OTab.body => const BodyToday(),
           OTab.nutrition => NutritionToday(day: d),
+          OTab.routines => RoutinesToday(onOpen: (t) => _go(OTab.values.byName(t))),
           OTab.tasks => TasksPage(
               energy: Energy.of(d).total,
               onStart: _startTask,
@@ -685,6 +699,7 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.fitness => FitnessPeriod(n: n),
                 OTab.body => BodyPeriod(n: n, day: d),
                 OTab.nutrition => NutritionPeriod(n: n, day: d),
+                OTab.routines => RoutinesPeriod(n: n),
                 _ => FocusPeriod(n: n),
               },
             ),

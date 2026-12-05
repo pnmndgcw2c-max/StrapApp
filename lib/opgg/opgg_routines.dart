@@ -21,6 +21,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'opgg_body.dart' show BodyStore, BodyMetric;
 import 'opgg_charts.dart';
+import 'opgg_fitness.dart' show FitStore;
 import 'opgg_food.dart' show allMeals, openMealSheet;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
@@ -774,6 +775,78 @@ class _RoutineSheetState extends State<_RoutineSheet> {
       _effort = kEfforts.indexOf(widget.r?.effort ?? ''),
       _area = kAreas.indexOf(widget.r?.area ?? '');
   String? _err;
+  // Paket 19: kinds with a pick list instead of typing the "Bezug".
+  late String? _pick = widget.r?.ref;
+  String? _autoName; // name the last pick filled in (overwritten on the next pick)
+
+  static const _kAny = {
+    'Training': 'Jedes Training',
+    'Fokus': 'Jede Session',
+    'Mahlzeit': 'Jede Mahlzeit',
+  };
+
+  bool get _picks => const {'Training', 'Messwert', 'Mahlzeit', 'Fokus'}.contains(_kind);
+
+  /// The choices for [_kind]; a saved choice that's gone stays selectable.
+  List<String> _options() {
+    final List<String> out = switch (_kind) {
+      'Training' => [for (final t in FitStore.instance.templates) t.name],
+      'Messwert' => [for (final m in BodyStore.instance.metrics) m.name],
+      'Mahlzeit' => [...kMealKinds],
+      'Fokus' => _recentFocus(),
+      _ => const [],
+    };
+    final keep = widget.r?.kind == _kind ? widget.r?.ref : null;
+    if (keep != null && !out.any((o) => o.toLowerCase() == keep.toLowerCase())) out.add(keep);
+    return out;
+  }
+
+  static List<String> _recentFocus() {
+    final rows = [...NotionStore.instance.mSessions.rows]
+      ..sort((a, b) => (b.start('Zeit') ?? DateTime(0)).compareTo(a.start('Zeit') ?? DateTime(0)));
+    final out = <String>[];
+    for (final x in rows) {
+      final s = (x.s('Name') ?? '').trim();
+      if (s.isEmpty || out.any((o) => o.toLowerCase() == s.toLowerCase())) continue;
+      out.add(s);
+      if (out.length == 8) break;
+    }
+    return out;
+  }
+
+  String get _pickLabel => switch (_kind) {
+        'Training' => 'EINHEIT',
+        'Messwert' => 'MESSWERT',
+        'Mahlzeit' => 'MAHLZEIT',
+        _ => 'SESSION',
+      };
+
+  String get _emptyHint => switch (_kind) {
+        'Training' => 'Noch keine Einheiten – anlegen in Fitness.',
+        'Messwert' => 'Noch keine Messwerte – anlegen in Körper.',
+        _ => 'Noch keine Fokus-Sessions.',
+      };
+
+  void _choose(String? v) {
+    _pick = v;
+    final auto = v ?? _kAny[_kind];
+    final cur = _name.text.trim();
+    if (auto != null && (cur.isEmpty || cur == _autoName)) {
+      _name.text = auto;
+      _autoName = auto;
+    }
+    _err = null;
+  }
+
+  void _setKind(String k) {
+    if (k == _kind) return;
+    final cur = _name.text.trim();
+    if (cur.isNotEmpty && cur == _autoName) _name.clear();
+    _autoName = null;
+    _kind = k;
+    _pick = widget.r?.kind == k ? widget.r?.ref : null;
+    _err = null;
+  }
 
   @override
   void dispose() {
@@ -785,10 +858,6 @@ class _RoutineSheetState extends State<_RoutineSheet> {
 
   String get _refHint => switch (_kind) {
         'Aufgabe' => 'Teil des Aufgaben-Namens (leer = Name)',
-        'Training' => 'Einheit, z. B. Push (leer = jedes Training)',
-        'Fokus' => 'Wort im Session-Namen (leer = jede Session)',
-        'Messwert' => 'Messwert, z. B. Gewicht (leer = Name)',
-        'Mahlzeit' => 'Art, z. B. Frühstück (leer = jede Mahlzeit)',
         _ => 'Notiz (optional)',
       };
 
@@ -830,6 +899,10 @@ class _RoutineSheetState extends State<_RoutineSheet> {
       );
 
   Routine? _build({bool? active}) {
+    if (_kind == 'Messwert' && _pick == null) {
+      setState(() => _err = 'Bitte einen Messwert wählen');
+      return null;
+    }
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _err = 'Bitte einen Namen eingeben');
@@ -850,7 +923,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
       days: _days,
       time: _time,
       active: active ?? r?.active ?? true,
-      ref: _ref.text.trim().isEmpty ? null : _ref.text.trim(),
+      ref: _picks ? _pick : (_ref.text.trim().isEmpty ? null : _ref.text.trim()),
       start: r?.start ?? _day(DateTime.now()),
       energy: _kind == 'Aufgabe' && _energy >= 0 ? kEnergies[_energy] : null,
       effort: _kind == 'Aufgabe' && _effort >= 0 ? kEfforts[_effort] : null,
@@ -894,15 +967,33 @@ class _RoutineSheetState extends State<_RoutineSheet> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(edit ? 'Routine bearbeiten' : 'Neue Routine', style: O.body, textAlign: TextAlign.center),
             const SizedBox(height: 12),
+            // Paket 19: kind first, then what fits it; the name follows the pick.
+            _label('ART'),
+            _chips(kRoutKinds, (o) => o == _kind, _setKind, dot: kindColor),
+            if (_picks) ...[
+              _label(_pickLabel),
+              Builder(builder: (context) {
+                final opts = _options();
+                final any = _kAny[_kind];
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _chips([?any, ...opts], (o) => o == any ? _pick == null : _pick?.toLowerCase() == o.toLowerCase(),
+                      (o) => _choose(o == any ? null : o)),
+                  if (opts.isEmpty && _kind != 'Mahlzeit')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(_emptyHint, style: const TextStyle(fontSize: 12, color: O.ink3)),
+                    ),
+                ]);
+              }),
+            ],
+            _label('NAME'),
             TextField(
               controller: _name,
-              autofocus: !edit,
+              autofocus: !edit && !_picks,
               style: const TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
-              decoration: _deco('z. B. Dehnen'),
+              decoration: _deco(_picks ? 'füllt sich aus der Auswahl' : 'z. B. Dehnen'),
             ),
-            _label('ART'),
-            _chips(kRoutKinds, (o) => o == _kind, (o) => _kind = o, dot: kindColor),
             _label('RHYTHMUS'),
             _chips(const ['täglich', 'Wochentage', 'pro Woche', 'alle N Tage', 'monatlich'], (o) => o == _rhythm,
                 (o) => _rhythm = o),
@@ -952,13 +1043,15 @@ class _RoutineSheetState extends State<_RoutineSheet> {
               Seg(labels: const ['–', ...kAreas], index: _area + 1, height: 32,
                   onPick: (i) => setState(() => _area = i - 1)),
             ],
-            _label('BEZUG'),
-            TextField(
-              controller: _ref,
-              style: const TextStyle(color: O.ink, fontSize: 15),
-              cursorColor: O.ink,
-              decoration: _deco(_refHint),
-            ),
+            if (!_picks) ...[
+              _label(_kind == 'Aufgabe' ? 'BEZUG' : 'NOTIZ'),
+              TextField(
+                controller: _ref,
+                style: const TextStyle(color: O.ink, fontSize: 15),
+                cursorColor: O.ink,
+                decoration: _deco(_refHint),
+              ),
+            ],
             if (_err != null) ...[
               const SizedBox(height: 10),
               Text(_err!, style: const TextStyle(fontSize: 12, color: O.red), textAlign: TextAlign.center),

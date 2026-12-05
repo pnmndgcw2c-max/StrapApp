@@ -86,7 +86,6 @@ class TasksPage extends StatefulWidget {
 }
 
 class _TasksPageState extends State<TasksPage> {
-  bool _fit = true; // "Passt jetzt" vs "Alle"
   Timer? _tick;
 
   @override
@@ -134,25 +133,41 @@ class _TasksPageState extends State<TasksPage> {
         final open = suggest(n.tasks, widget.energy);
         final doneToday = [for (final t in n.done) if (t.doneAt != null && _sameDay(t.doneAt!, now)) t];
         bool fits(OTask t) => cap == null || (t.energy == null ? 1 : kEnergies.indexOf(t.energy!)) <= cap;
-        final shown = [
-          for (final t in open) if (!_fit || fits(t)) t,
-          ...doneToday,
-        ];
+        // Paket 18b (Jonas, 05.12.): no switch any more — "Passt jetzt" on
+        // top, every open task below (done today at the end).
+        final fitting = [for (final t in open) if (fits(t)) t];
+        final all = [...open, ...doneToday];
         final openMin = open.fold<int>(0, (a, t) => a + effortMinutes(t.effort));
         final points = doneToday.fold<int>(0, (a, t) => a + effortPoints(t.effort));
         final running = f.phase != FPhase.idle && f.taskId != null
             ? (open.where((t) => t.id == f.taskId).firstOrNull)
             : null;
 
+        Widget list(List<OTask> shown, String empty, {bool dimOthers = false}) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              decoration: tileDeco(),
+              child: shown.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(empty, style: O.small),
+                    )
+                  : Column(children: [
+                      for (var i = 0; i < shown.length; i++)
+                        TaskRow(
+                          shown[i],
+                          first: i == 0,
+                          done: doneToday.contains(shown[i]),
+                          dim: dimOthers && !fits(shown[i]),
+                          running: running?.id == shown[i].id,
+                          onToggle: () => _toggle(shown[i], doneToday.contains(shown[i])),
+                          onTap: () => _actions(context, shown[i]),
+                        ),
+                    ]),
+            );
+
         return ListView(
           padding: pagePad(context),
           children: [
-            Seg(
-                labels: const ['Passt jetzt', 'Alle'],
-                index: _fit ? 0 : 1,
-                onPick: (i) => setState(() => _fit = i == 0),
-                height: 40),
-            const SizedBox(height: 16),
             Row(children: [
               Expanded(child: _Tile('Offen', '${open.length}', '~${hMin(openMin)} Aufwand')),
               const SizedBox(width: 12),
@@ -165,37 +180,23 @@ class _TasksPageState extends State<TasksPage> {
             const SizedBox(height: 16),
             Row(children: [
               Text(
-                  _fit
-                      ? (widget.energy == null
-                          ? 'PASST JETZT · ENERGIE NOCH UNBEKANNT'
-                          : 'PASST ZU ENERGIE ${widget.energy!.round()}')
-                      : 'ALLE AUFGABEN',
+                  widget.energy == null
+                      ? 'PASST JETZT · ENERGIE NOCH UNBEKANNT'
+                      : 'PASST ZU ENERGIE ${widget.energy!.round()}',
                   style: O.label),
               const Spacer(),
               const Text('aus Notion', style: O.small),
             ]),
             const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-              decoration: tileDeco(),
-              child: shown.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                      child: Text('Keine passenden Aufgaben. Mit + neue anlegen.', style: O.small),
-                    )
-                  : Column(children: [
-                      for (var i = 0; i < shown.length; i++)
-                        TaskRow(
-                          shown[i],
-                          first: i == 0,
-                          done: doneToday.contains(shown[i]),
-                          dim: !fits(shown[i]),
-                          running: running?.id == shown[i].id,
-                          onToggle: () => _toggle(shown[i], doneToday.contains(shown[i])),
-                          onTap: () => _actions(context, shown[i]),
-                        ),
-                    ]),
-            ),
+            list(fitting, 'Gerade passt keine offene Aufgabe zur Energie.'),
+            const SizedBox(height: 16),
+            Row(children: [
+              const Text('ALLE AUFGABEN', style: O.label),
+              const Spacer(),
+              Text('${open.length} offen', style: O.small),
+            ]),
+            const SizedBox(height: 8),
+            list(all, 'Keine offenen Aufgaben. Mit + neue anlegen.', dimOthers: true),
             const SizedBox(height: 16),
             OButton('+ Neue Aufgabe', height: 48, onTap: () => _add(context)),
           ],
@@ -630,7 +631,7 @@ class TasksPeriod extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([store, focus]),
       builder: (context, _) {
-        final days = lastDays(n);
+        final days = lastDays(periodDataDays(n));
         final first = days.first;
         final done = [
           for (final t in store.done)
@@ -668,7 +669,7 @@ class TasksPeriod extends StatelessWidget {
           children: [
             PeriodHead(n,
                 hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
-                trailing: ReportPen(n == 7 ? RKind.tasksWeek : RKind.tasksMonth)),
+                trailing: n == 7 ? const ReportPen(RKind.tasksWeek) : n == 30 ? const ReportPen(RKind.tasksMonth) : null),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
@@ -687,7 +688,7 @@ class TasksPeriod extends StatelessWidget {
                               : 'schneller als geschätzt',
                       height: 118)),
             ]),
-            ReportPanel(n == 7 ? RKind.tasksWeek : RKind.tasksMonth),
+            if (n == 7 || n == 30) ReportPanel(n == 7 ? RKind.tasksWeek : RKind.tasksMonth),
             const SizedBox(height: 12),
             TrendCard(
                 spec: const TrendSpec('done', 'Erledigte Aufgaben', ''),

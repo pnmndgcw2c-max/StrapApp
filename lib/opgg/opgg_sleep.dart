@@ -18,24 +18,42 @@ import 'opgg_overview.dart' show Energy;
 import 'opgg_style.dart';
 import 'opgg_sync.dart' show NotionStore;
 
-class SleepToday extends StatelessWidget {
+/// Paket 18d (Jonas, 05.12.): no switch any more — Nacht, Wecker and
+/// Wind-down stand one below the other.
+class SleepToday extends StatefulWidget {
   final OpggDay day;
-  final int sub; // 0 Nacht · 1 Wecker · 2 Wind-down
-  final ValueChanged<int> onSub;
-  const SleepToday({super.key, required this.day, required this.sub, required this.onSub});
+  const SleepToday({super.key, required this.day});
+  @override
+  State<SleepToday> createState() => _SleepTodayState();
+}
+
+class _SleepTodayState extends State<SleepToday> {
+  final _wind = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
+    final day = widget.day;
     return ListView(
       padding: pagePad(context),
       children: [
-        Seg(labels: const ['Nacht', 'Wecker', 'Wind-down'], index: sub, onPick: onSub, height: 34),
-        const SizedBox(height: 16),
-        switch (sub) {
-          0 => _Night(day: day),
-          1 => _Alarm(day: day, onWind: () => onSub(2)),
-          _ => _WindDown(day: day),
-        },
+        const SectionHead('NACHT'),
+        const SizedBox(height: 8),
+        _Night(day: day),
+        const SizedBox(height: 24),
+        const SectionHead('WECKER'),
+        const SizedBox(height: 8),
+        _Alarm(
+            day: day,
+            onWind: () {
+              final c = _wind.currentContext;
+              if (c != null) {
+                Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
+              }
+            }),
+        const SizedBox(height: 24),
+        SectionHead('WIND-DOWN', key: _wind),
+        const SizedBox(height: 8),
+        _WindDown(day: day),
       ],
     );
   }
@@ -872,7 +890,7 @@ class SleepPeriod extends StatelessWidget {
   const SleepPeriod({super.key, required this.day, required this.n});
   @override
   Widget build(BuildContext context) {
-    final days = lastDays(n);
+    final days = lastDays(periodDataDays(n));
     final sl = valuesFor(day, _sleepSpec, days); // hours
     final avg = avgOf(sl);
     final goalH = needOrGoal(day) / 60;

@@ -712,7 +712,7 @@ class BodyPeriod extends StatelessWidget {
         listenable: BodyStore.instance,
         builder: (context, _) {
           final b = BodyStore.instance;
-          final days = lastDays(n);
+          final days = lastDays(periodDataDays(n));
           List<double?> vals(String id) => [for (final d in days) b.onDay(id, d)];
           final w = vals('w');
           final wv = w.whereType<double>().toList();

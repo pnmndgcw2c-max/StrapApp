@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode, CupertinoTheme, CupertinoThemeData, CupertinoTextThemeData;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -54,6 +55,7 @@ class Routine {
   final bool active;
   final String? ref; // Bezug
   final DateTime? start;
+  final String? energy, effort, area; // Paket 18c: for the task of kind "Aufgabe"
   final bool waiting;
   const Routine(
       {required this.lid,
@@ -67,6 +69,9 @@ class Routine {
       this.active = true,
       this.ref,
       this.start,
+      this.energy,
+      this.effort,
+      this.area,
       this.waiting = false});
 
   /// The routine's id for "Routinen-Log": its page, or its local id.
@@ -82,6 +87,9 @@ class Routine {
         'active': active ?? this.active,
         'ref': ref ?? '',
         'start': start?.millisecondsSinceEpoch,
+        'energy': energy,
+        'effort': effort,
+        'area': area,
       };
 
   static Routine ofFields(String lid, String? pid, Map f, {bool waiting = false}) {
@@ -99,6 +107,9 @@ class Routine {
       active: f['active'] != false,
       ref: nz(f['ref']),
       start: s == null ? null : DateTime.fromMillisecondsSinceEpoch(s),
+      energy: kEnergies.contains(f['energy']) ? '${f['energy']}' : null,
+      effort: kEfforts.contains(f['effort']) ? '${f['effort']}' : null,
+      area: kAreas.contains(f['area']) ? '${f['area']}' : null,
       waiting: waiting,
     );
   }
@@ -157,6 +168,9 @@ List<Routine> allRoutines() {
       'active': r.p['Aktiv'] != false,
       'ref': r.s('Bezug'),
       'start': r.start('Start')?.millisecondsSinceEpoch,
+      'energy': r.s('Energie'),
+      'effort': r.s('Aufwand'),
+      'area': r.s('Bereich'),
     }));
   }
   for (final o in ops) {
@@ -363,7 +377,8 @@ class RoutineStore {
         if (n.tasks.any((t) => _hit(t.name, r))) continue;
         made[r.lid] = today;
         Prefs.setString(_kMade, jsonEncode(made));
-        final res = await n.createTask(name: r.name, due: DateTime.now());
+        final res = await n.createTask(
+            name: r.name, energy: r.energy, effort: r.effort, area: r.area, due: DateTime.now());
         if (res.id != null) n.addLog('Notion', true, 'Routine „${r.name}“: Aufgabe angelegt');
       }
     } catch (_) {
@@ -755,6 +770,9 @@ class _RoutineSheetState extends State<_RoutineSheet> {
   late String _rhythm = widget.r?.rhythm ?? 'pro Woche';
   late Set<int> _days = {...?widget.r?.days};
   late String? _time = widget.r?.time;
+  late int _energy = kEnergies.indexOf(widget.r?.energy ?? ''),
+      _effort = kEfforts.indexOf(widget.r?.effort ?? ''),
+      _area = kAreas.indexOf(widget.r?.area ?? '');
   String? _err;
 
   @override
@@ -834,6 +852,9 @@ class _RoutineSheetState extends State<_RoutineSheet> {
       active: active ?? r?.active ?? true,
       ref: _ref.text.trim().isEmpty ? null : _ref.text.trim(),
       start: r?.start ?? _day(DateTime.now()),
+      energy: _kind == 'Aufgabe' && _energy >= 0 ? kEnergies[_energy] : null,
+      effort: _kind == 'Aufgabe' && _effort >= 0 ? kEfforts[_effort] : null,
+      area: _kind == 'Aufgabe' && _area >= 0 ? kAreas[_area] : null,
     );
   }
 
@@ -911,28 +932,26 @@ class _RoutineSheetState extends State<_RoutineSheet> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   _label('UHRZEIT · BAND VIBRIERT'),
-                  Row(children: [
-                    Expanded(
-                      child: OButton(_time ?? '—', primary: false, height: 44, onTap: () async {
-                        final p = _time;
-                        final t = await showTimePicker(
-                          context: context,
-                          initialTime: p == null
-                              ? const TimeOfDay(hour: 8, minute: 0)
-                              : TimeOfDay(hour: int.parse(p.substring(0, 2)), minute: int.parse(p.substring(3))),
-                        );
-                        if (t != null) setState(() => _time = '${pad2(t.hour)}:${pad2(t.minute)}');
-                      }),
-                    ),
-                    if (_time != null)
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 16, color: O.ink3),
-                        onPressed: () => setState(() => _time = null),
-                      ),
-                  ]),
+                  // Paket 18c: own window with a wheel like Apple's alarm.
+                  OButton(_time ?? 'Keine', primary: false, height: 44, onTap: () async {
+                    final t = await pickVibrationTime(context, _time);
+                    if (t != null) setState(() => _time = t.isEmpty ? null : t);
+                  }),
                 ]),
               ),
             ]),
+            // Paket 18c: the task this routine makes gets these values.
+            if (_kind == 'Aufgabe') ...[
+              _label('ENERGIE'),
+              Seg(labels: const ['–', ...kEnergies], index: _energy + 1, height: 32,
+                  onPick: (i) => setState(() => _energy = i - 1)),
+              _label('AUFWAND'),
+              Seg(labels: const ['–', ...kEfforts], index: _effort + 1, height: 32,
+                  onPick: (i) => setState(() => _effort = i - 1)),
+              _label('BEREICH'),
+              Seg(labels: const ['–', ...kAreas], index: _area + 1, height: 32,
+                  onPick: (i) => setState(() => _area = i - 1)),
+            ],
             _label('BEZUG'),
             TextField(
               controller: _ref,
@@ -974,7 +993,7 @@ class RoutinesPeriod extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([NotionStore.instance, BodyStore.instance]),
         builder: (context, _) {
-          final days = lastDays(n);
+          final days = lastDays(periodDataDays(n));
           final rs = [for (final r in allRoutines()) if (r.active) r];
           final dd = {for (final r in rs) r.lid: stateOf(r).doneDays};
           final sc = {for (final r in rs) r.lid: scoreOf(r, days, dd[r.lid]!)};
@@ -1088,4 +1107,59 @@ class _Stat extends StatelessWidget {
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
         ]),
       );
+}
+
+// ── Uhrzeit fürs Vibrieren (Paket 18c) ───────────────────────────────────────
+
+/// Own window with a wheel like Apple's alarm (Jonas, 05.12.). Returns
+/// "HH:MM", "" for "Keine Uhrzeit", or null when closed without a choice.
+Future<String?> pickVibrationTime(BuildContext context, String? now) {
+  var h = 8, m = 0;
+  if (now != null) {
+    h = int.parse(now.substring(0, 2));
+    m = int.parse(now.substring(3));
+  }
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: O.tile,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (c) => TabAccent(
+      color: O.accentOf('routines'),
+      tab: 'routines',
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Band vibriert um', style: O.body, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            const Text('nur wenn die Routine dann noch offen ist', style: O.small, textAlign: TextAlign.center),
+            SizedBox(
+              height: 200,
+              child: CupertinoTheme(
+                data: const CupertinoThemeData(
+                  brightness: Brightness.dark,
+                  textTheme: CupertinoTextThemeData(
+                      dateTimePickerTextStyle: TextStyle(fontSize: 22, color: O.ink)),
+                ),
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.time,
+                  use24hFormat: true,
+                  initialDateTime: DateTime(2000, 1, 1, h, m),
+                  onDateTimeChanged: (d) {
+                    h = d.hour;
+                    m = d.minute;
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OButton('Übernehmen', height: 50, onTap: () => Navigator.of(c).pop('${pad2(h)}:${pad2(m)}')),
+            const SizedBox(height: 8),
+            OButton('Keine Uhrzeit', primary: false, height: 46, onTap: () => Navigator.of(c).pop('')),
+          ]),
+        ),
+      ),
+    ),
+  );
 }

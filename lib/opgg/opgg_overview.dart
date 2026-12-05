@@ -702,7 +702,7 @@ class OverviewPeriod extends StatelessWidget {
   const OverviewPeriod({super.key, required this.day, required this.n});
   @override
   Widget build(BuildContext context) {
-    final days = lastDays(n);
+    final days = lastDays(periodDataDays(n));
     final energy = [for (final d in days) energyOn(day, d)];
     final avg = avgOf(energy);
     int? best;
@@ -714,7 +714,13 @@ class OverviewPeriod extends StatelessWidget {
       children: [
         PeriodHead(n,
             hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
-            trailing: ReportPen(n == 7 ? RKind.week : RKind.month, day: day)),
+            trailing: n == 1
+                ? ReportPen(RKind.day, day: day)
+                : n == 7
+                    ? ReportPen(RKind.week, day: day)
+                    : n == 30
+                        ? ReportPen(RKind.month, day: day)
+                        : null),
         const SizedBox(height: 10),
         Row(children: [
           Expanded(
@@ -727,13 +733,13 @@ class OverviewPeriod extends StatelessWidget {
                   'Bester Tag',
                   best == null
                       ? '—'
-                      : n == 7
+                      : n <= 7
                           ? kWd[days[best].weekday - 1]
                           : '${days[best].day}.${days[best].month}.',
                   best == null ? 'noch keine Energie-Tage' : 'Energie ${energy[best]!.round()}',
                   height: 118)),
         ]),
-        ReportPanel(n == 7 ? RKind.week : RKind.month),
+        if (n <= 30) ReportPanel(n == 1 ? RKind.day : n == 7 ? RKind.week : RKind.month),
         const SizedBox(height: 12),
         TrendCard(
             spec: const TrendSpec('energy', 'Energie', '/100'),

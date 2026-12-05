@@ -1037,7 +1037,7 @@ class FocusPeriod extends StatelessWidget {
     return ListenableBuilder(
       listenable: f,
       builder: (context, _) {
-        final days = lastDays(n);
+        final days = lastDays(periodDataDays(n));
         final perDay = [for (final d in days) f.onDay(d)];
         final sessions = [for (final l in perDay) ...l];
         return FutureBuilder<Map<String, int?>>(

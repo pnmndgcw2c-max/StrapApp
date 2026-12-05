@@ -18,6 +18,8 @@ const _k16Food = 'opgg_notion_food_ds', _k16Meals = 'opgg_notion_meals_ds';
 const _k16Rout = 'opgg_notion_rout_ds', _k16Rlog = 'opgg_notion_rlog_ds';
 const _k16ColsProfile = 'opgg_p16_cols_profile', _k16ColsDays = 'opgg_p16_cols_days';
 const _k16Goal = 'opgg_p16_goal', _k16Kcal = 'opgg_p16_kcal', _k16Prot = 'opgg_p16_prot';
+const _k18ColsRout = 'opgg_p18_cols_rout', _k18ColsProfile = 'opgg_p18_cols_profile';
+const _k18Delta = 'opgg_p18_kcal_delta', _k18Carbs = 'opgg_p18_carbs', _k18Fat = 'opgg_p18_fat';
 
 // ── schemas ────────────────────────────────────────────────────────────────────
 
@@ -74,6 +76,14 @@ Map<String, Object?> routSchema() => {
       'Aktiv': {'checkbox': {}},
       'Bezug': {'rich_text': {}},
       'Start': {'date': {}},
+      ...routTaskCols(),
+    };
+
+/// Paket 18c: the task a routine of kind "Aufgabe" makes gets these values.
+Map<String, Object?> routTaskCols() => {
+      'Energie': _sel([('niedrig', 'blue'), ('mittel', 'yellow'), ('hoch', 'red')]),
+      'Aufwand': _sel([('kurz', 'gray'), ('mittel', 'brown'), ('lang', 'purple')]),
+      'Bereich': _sel([('Uni', 'blue'), ('Arbeit', 'orange'), ('Privat', 'green')]),
     };
 
 /// Ticks for kinds without a table of their own (Wind-down, Erinnerung).
@@ -100,10 +110,10 @@ extension NotionFood on NotionStore {
   }
 
   void _clear16() {
-    for (final k in [_k16Food, _k16Meals, _k16Rout, _k16Rlog, _k16Goal, _k16Kcal, _k16Prot]) {
+    for (final k in [_k16Food, _k16Meals, _k16Rout, _k16Rlog, _k16Goal, _k16Kcal, _k16Prot, _k18Delta, _k18Carbs, _k18Fat]) {
       Prefs.setString(k, '');
     }
-    for (final k in [_k16ColsProfile, _k16ColsDays]) {
+    for (final k in [_k16ColsProfile, _k16ColsDays, _k18ColsRout, _k18ColsProfile]) {
       Prefs.setBool(k, false);
     }
     foodDs = mealsDs = routDs = rlogDs = null;
@@ -118,12 +128,56 @@ extension NotionFood on NotionStore {
   /// Eiweiß pro kg from "Profil", null = not set.
   num? get proteinPerKg => num.tryParse(Prefs.getString(_k16Prot, ''));
 
+  /// Paket 18e: kcal per day above (+) or below (−) the burn, null = 0.
+  num? get kcalDelta => num.tryParse(Prefs.getString(_k18Delta, ''));
+
+  /// Paket 18e: Kohlenhydrate and Fett goals in g, null = no goal.
+  num? get carbsGoal => num.tryParse(Prefs.getString(_k18Carbs, ''));
+  num? get fatGoal => num.tryParse(Prefs.getString(_k18Fat, ''));
+
+  void _setGoals(Map f) {
+    String s(Object? v) => v is num ? '$v' : '';
+    Prefs.setString(_k16Goal, '${f['goal'] ?? ''}');
+    Prefs.setString(_k16Kcal, s(f['kcal']));
+    Prefs.setString(_k16Prot, s(f['prot']));
+    Prefs.setString(_k18Delta, s(f['delta']));
+    Prefs.setString(_k18Carbs, s(f['carbs']));
+    Prefs.setString(_k18Fat, s(f['fat']));
+  }
+
+  Map<String, Object?> get goals => {
+        'goal': nutritionGoal,
+        'kcal': kcalGoal,
+        'prot': proteinPerKg,
+        'delta': kcalDelta,
+        'carbs': carbsGoal,
+        'fat': fatGoal,
+      };
+
+  /// Paket 18e: the goals set in the app → Notion "Profil" (held for the
+  /// undo window; shown at once). Returns an undo.
+  VoidCallback queueGoals(Map<String, Object?> f) {
+    final before = goals;
+    _setGoals(f);
+    final h = _hold9({'op': 'goals', 'f': f}, (o) => o['op'] == 'goals');
+    _changed();
+    return () {
+      undoHeld([h]);
+      _setGoals(before);
+      _changed();
+    };
+  }
+
   void _readProfile16(Map p) {
     Prefs.setString(_k16Goal, OTask._selOf(p, 'Ernährungsziel') ?? '');
     final k = OTask._numOf(p, 'kcal-Ziel');
     Prefs.setString(_k16Kcal, k == null ? '' : '$k');
     final e = OTask._numOf(p, 'Eiweiß pro kg');
     Prefs.setString(_k16Prot, e == null ? '' : '$e');
+    for (final (k, col) in const [(_k18Delta, 'kcal-Abstand'), (_k18Carbs, 'Kohlenhydrate-Ziel (g)'), (_k18Fat, 'Fett-Ziel (g)')]) {
+      final v = OTask._numOf(p, col);
+      Prefs.setString(k, v == null ? '' : '$v');
+    }
   }
 
   /// The four tables are made on the first sync; Profil and Tageswerte get
@@ -145,6 +199,19 @@ extension NotionFood on NotionStore {
     if (!Prefs.getBool(_k16ColsDays, false) && daysDs != null) {
       await api.updateDataSource(daysDs!, {'Verbrauch (kcal)': _num()});
       Prefs.setBool(_k16ColsDays, true);
+    }
+    // Paket 18 (Jonas, 05.12.): new columns once.
+    if (!Prefs.getBool(_k18ColsRout, false) && routDs != null) {
+      await api.updateDataSource(routDs!, routTaskCols());
+      Prefs.setBool(_k18ColsRout, true);
+    }
+    if (!Prefs.getBool(_k18ColsProfile, false) && profileDs != null) {
+      await api.updateDataSource(profileDs!, {
+        'kcal-Abstand': _num(),
+        'Kohlenhydrate-Ziel (g)': _num(),
+        'Fett-Ziel (g)': _num(),
+      });
+      Prefs.setBool(_k18ColsProfile, true);
     }
   }
 
@@ -305,6 +372,10 @@ extension NotionFood on NotionStore {
           'Aktiv': {'checkbox': f['active'] != false},
           'Bezug': NotionApi.text('${f['ref'] ?? ''}'),
           'Start': NotionApi.dateOnly(start == null ? null : DateTime.fromMillisecondsSinceEpoch(start)),
+          // Paket 18c: values for the task a routine of kind "Aufgabe" makes.
+          'Energie': NotionApi.select(f['energy'] as String?),
+          'Aufwand': NotionApi.select(f['effort'] as String?),
+          'Bereich': NotionApi.select(f['area'] as String?),
         };
         var pid = (op['pid'] as String?) ?? _sessionPages['routine:$lid'];
         Map<String, dynamic> row;
@@ -344,6 +415,18 @@ extension NotionFood on NotionStore {
         mRlog.put(NRow.fromPage(row));
         await mRlog.save();
         add('Routinen-Eintrag');
+        return true;
+      case 'goals':
+        add('Profil');
+        final g = (op['f'] as Map?) ?? const {};
+        await _writeProfileRow(api, {
+          'Ernährungsziel': NotionApi.select(g['goal'] as String?),
+          'kcal-Ziel': NotionApi.number(g['kcal'] as num?),
+          'Eiweiß pro kg': NotionApi.number(g['prot'] as num?),
+          'kcal-Abstand': NotionApi.number(g['delta'] as num?),
+          'Kohlenhydrate-Ziel (g)': NotionApi.number(g['carbs'] as num?),
+          'Fett-Ziel (g)': NotionApi.number(g['fat'] as num?),
+        });
         return true;
       case 'rlog_del':
         await _trash(api, '${op['pid']}', mRlog);

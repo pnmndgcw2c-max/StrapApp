@@ -60,12 +60,95 @@ class TrendCard extends StatefulWidget {
 class _TrendCardState extends State<TrendCard> {
   int? _sel;
 
+  /// Paket 18a, "T": today's value, the Ø of the 6 days before and small
+  /// bars of the last 7 days with today in the tab colour (Health "Heute").
+  Widget _todayCard(BuildContext context) {
+    final s = widget.spec;
+    final vals = widget.values;
+    final today = vals.isEmpty ? null : vals.last;
+    final before = avgOf(vals.length > 1 ? vals.sublist(0, vals.length - 1) : const []);
+    final c = s.tab == null ? TabAccent.of(context) : O.accentOf(s.tab!);
+    final present = vals.whereType<double>();
+    final hi = present.isEmpty ? 1.0 : present.reduce(math.max);
+    final lo = math.min(s.min ?? 0, present.isEmpty ? 0.0 : present.reduce(math.min));
+    String sub;
+    if (today == null) {
+      sub = before == null ? (widget.emptyNote ?? 'noch keine Daten') : 'heute noch kein Wert';
+    } else if (before == null) {
+      sub = 'heute';
+    } else {
+      final d = today - before;
+      sub = 'heute · ${d >= 0 ? '+' : '−'}${de(d.abs(), s.dec)} zum Ø der 6 Tage davor';
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: tileDeco(),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ChartTitle(s.label, tab: s.tab),
+            const SizedBox(height: 18),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: today == null ? '—' : de(today, s.dec),
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: O.ink)),
+                if (today != null)
+                  TextSpan(text: ' ${s.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
+              ]),
+              style: const TextStyle(fontFeatures: O.tabular),
+            ),
+            Text(sub, style: O.small),
+          ]),
+        ),
+        SizedBox(
+          height: 52,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < vals.length; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Container(
+                width: 7,
+                height: vals[i] == null
+                    ? 2
+                    : (4 + 48 * ((vals[i]! - lo) / (hi - lo == 0 ? 1 : hi - lo)).clamp(0.0, 1.0)),
+                decoration: BoxDecoration(
+                  color: i == vals.length - 1 ? O.tone(c) : O.gray3,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.spec;
-    final vals = widget.values;
+    // Paket 18a: "T" shows today like Health's "Heute" cards; 6 M. and J
+    // one point per week / month (Ø of the days with a value).
+    if (kPeriodDays.value == 1) return _todayCard(context);
+    var vals = widget.values;
+    final List<String> labels, names;
+    if (vals.length > 31) {
+      final b = bucketize(widget.days, vals, months: widget.days.length > 200);
+      vals = b.values;
+      labels = b.labels;
+      names = b.names;
+    } else {
+      final n0 = vals.length;
+      labels = [
+        for (var i = 0; i < n0; i++)
+          n0 <= 7
+              ? kWd[widget.days[i].weekday - 1]
+              : ((n0 - 1 - i) % 7 == 0 ? '${widget.days[i].day}.${widget.days[i].month}.' : ''),
+      ];
+      names = [for (final d in widget.days) wdDm(d)];
+    }
+    if (_sel != null && _sel! >= vals.length) _sel = null;
     final present = vals.whereType<double>().toList();
-    final avg = avgOf(vals);
+    final avg = avgOf(widget.values);
     final hi = present.isEmpty
         ? 1.0
         : math.max(present.reduce(math.max), s.goal ?? 0) * 1.08;
@@ -77,7 +160,7 @@ class _TrendCardState extends State<TrendCard> {
         ? (vals[sel] == null ? '—' : de(vals[sel]!, s.dec))
         : (avg == null ? '—' : de(avg, s.dec));
     final headSub = sel != null
-        ? wdDm(widget.days[sel])
+        ? names[sel]
         : (avg == null ? (widget.emptyNote ?? 'noch keine Daten') : 'Ø pro Tag');
 
     return Container(
@@ -147,11 +230,7 @@ class _TrendCardState extends State<TrendCard> {
             if (i > 0) SizedBox(width: gap),
             Expanded(
               child: Text(
-                n <= 7
-                    ? kWd[widget.days[i].weekday - 1]
-                    : ((n - 1 - i) % 7 == 0
-                        ? '${widget.days[i].day}.${widget.days[i].month}.'
-                        : ''),
+                labels[i],
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.visible,
@@ -400,10 +479,10 @@ class PeriodHead extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Seg(
-            labels: const ['Letzte 7 Tage', 'Letzte 30 Tage'],
-            index: n == 7 ? 0 : 1,
+            labels: [for (final p in kPeriods) p.$1],
+            index: math.max(0, kPeriods.indexWhere((p) => p.$2 == n)),
             height: 32,
-            onPick: (i) => kPeriodDays.value = i == 0 ? 7 : 30,
+            onPick: (i) => kPeriodDays.value = kPeriods[i].$2,
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -411,7 +490,10 @@ class PeriodHead extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(children: [
-                if (hint != null) Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
+                if (n == 1)
+                  Text('heute · verglichen mit den 6 Tagen davor', style: const TextStyle(fontSize: 12, color: O.ink2))
+                else if (hint != null)
+                  Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
                 const Spacer(),
                 ?trailing,
               ]),
@@ -443,4 +525,57 @@ class ChartTitle extends StatelessWidget {
       ),
     ]);
   }
+}
+
+// ── Paket 18a: T · W · M · 6 M. · J ──────────────────────────────────────────
+
+/// The choices of the period bar: label → days (T = 1, shown with the last
+/// 7 days for comparison).
+const kPeriods = [('T', 1), ('W', 7), ('M', 30), ('6 M.', 182), ('J', 365)];
+
+/// Days a Verlauf page reads for period [n] (T needs the 6 days before).
+int periodDataDays(int n) => n == 1 ? 7 : n;
+
+const _kMonths = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const _kMonthNames = [
+  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+];
+
+/// One point per week (ending today) or per calendar month: the Ø of the
+/// days with a value; a bucket without any stays empty.
+({List<double?> values, List<String> labels, List<String> names}) bucketize(
+    List<DateTime> days, List<double?> vals,
+    {required bool months}) {
+  final groups = <List<int>>[];
+  if (months) {
+    String? key;
+    for (var i = 0; i < days.length; i++) {
+      final k = '${days[i].year}-${days[i].month}';
+      if (k != key) {
+        groups.add([]);
+        key = k;
+      }
+      groups.last.add(i);
+    }
+  } else {
+    // From the end, so the last week ends today.
+    for (var end = days.length; end > 0; end -= 7) {
+      groups.insert(0, [for (var i = math.max(0, end - 7); i < end; i++) i]);
+    }
+  }
+  final out = <double?>[], labels = <String>[], names = <String>[];
+  for (var g = 0; g < groups.length; g++) {
+    final idx = groups[g];
+    out.add(avgOf([for (final i in idx) vals[i]]));
+    final first = days[idx.first], last = days[idx.last];
+    if (months) {
+      labels.add(_kMonths[first.month - 1].substring(0, 1));
+      names.add('${_kMonthNames[first.month - 1]} ${first.year} · Ø pro Tag');
+    } else {
+      labels.add((groups.length - 1 - g) % 4 == 0 ? '${first.day}.${first.month}.' : '');
+      names.add('${first.day}.${first.month}. – ${last.day}.${last.month}. · Ø pro Tag');
+    }
+  }
+  return (values: out, labels: labels, names: names);
 }

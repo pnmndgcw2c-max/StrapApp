@@ -226,6 +226,27 @@ Future<List<FoodItem>?> searchOff(String q) async {
 /// kcal burned on [day] (OpenStrap's estimate; today = so far).
 double? burnedOn(OpggDay d, DateTime day) => d.on('calories_total', day);
 
+/// Paket 18e: Ø kcal burned on the last 14 full days (OpenStrap's estimate);
+/// null without any such day.
+double? burnEstimate(OpggDay d) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final vs = [
+    for (var i = 1; i <= 14; i++) ?burnedOn(d, today.subtract(Duration(days: i))),
+  ];
+  return vs.isEmpty ? null : vs.reduce((a, b) => a + b) / vs.length;
+}
+
+/// Paket 18e: today's kcal goal — "kcal-Ziel" if set, else the estimate
+/// (Ø of 14 days, without history today's burn so far) + "kcal-Abstand".
+double? kcalTarget(OpggDay d) {
+  final n = NotionStore.instance;
+  if (n.kcalGoal != null) return n.kcalGoal!.toDouble();
+  final now = DateTime.now();
+  final base = burnEstimate(d) ?? burnedOn(d, DateTime(now.year, now.month, now.day));
+  return base == null ? null : base + (n.kcalDelta?.toDouble() ?? 0);
+}
+
 /// Eiweiß goal in g: "Eiweiß pro kg" from Profil (1,6 if not set, Annahme
 /// Paket 16) × the last weight; no weight → null ("--").
 double? proteinGoal() {
@@ -250,7 +271,7 @@ class NutritionToday extends StatelessWidget {
           final ms = mealsOn(allMeals(), today);
           final eaten = sumOf(ms, (m) => m.kcal);
           final burned = burnedOn(day, today);
-          final goal = n.kcalGoal?.toDouble() ?? burned;
+          final goal = kcalTarget(day);
           final left = goal == null ? null : goal - (eaten ?? 0);
           final accent = TabAccent.of(context);
           return ListView(
@@ -274,7 +295,11 @@ class NutritionToday extends StatelessWidget {
                   Row(children: [
                     const ChartTitle('Bilanz heute'),
                     const Spacer(),
-                    Text('Ziel ${n.nutritionGoal ?? 'halten'}', style: O.small),
+                    GestureDetector(
+                      onTap: () => openGoalsSheet(context, day),
+                      child: Text('Ziel ${n.nutritionGoal ?? 'halten'} ›',
+                          style: TextStyle(fontSize: 12, color: O.tone(accent))),
+                    ),
                   ]),
                   const SizedBox(height: 12),
                   Row(children: [
@@ -302,12 +327,9 @@ class NutritionToday extends StatelessWidget {
                         const Text('Gegessen', style: O.small),
                         _big(eaten),
                         const SizedBox(height: 8),
-                        Text(n.kcalGoal == null ? 'Verbraucht bisher' : 'Ziel', style: O.small),
-                        _big(n.kcalGoal?.toDouble() ?? burned),
-                        Text(
-                            n.kcalGoal == null
-                                ? 'Schätzung: Grundumsatz + Puls'
-                                : 'verbraucht bisher ${burned == null ? '—' : _k(burned)} kcal',
+                        const Text('Ziel', style: O.small),
+                        _big(goal),
+                        Text('verbraucht bisher ${burned == null ? '—' : _k(burned)} kcal (Schätzung)',
                             style: const TextStyle(fontSize: 11, color: O.ink3)),
                       ]),
                     ),
@@ -324,9 +346,9 @@ class NutritionToday extends StatelessWidget {
                   Row(children: [
                     Expanded(child: _Macro('Eiweiß', sumOf(ms, (m) => m.protein), proteinGoal())),
                     const SizedBox(width: 8),
-                    Expanded(child: _Macro('Kohlenh.', sumOf(ms, (m) => m.carbs), null)),
+                    Expanded(child: _Macro('Kohlenh.', sumOf(ms, (m) => m.carbs), n.carbsGoal?.toDouble())),
                     const SizedBox(width: 8),
-                    Expanded(child: _Macro('Fett', sumOf(ms, (m) => m.fat), null)),
+                    Expanded(child: _Macro('Fett', sumOf(ms, (m) => m.fat), n.fatGoal?.toDouble())),
                   ]),
                 ]),
               ),
@@ -845,7 +867,7 @@ class NutritionPeriod extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([NotionStore.instance, BodyStore.instance]),
         builder: (context, _) {
-          final days = lastDays(n);
+          final days = lastDays(periodDataDays(n));
           final all = allMeals();
           final eat = [for (final d in days) sumOf(mealsOn(all, d), (m) => m.kcal)];
           final prot = [for (final d in days) sumOf(mealsOn(all, d), (m) => m.protein)];
@@ -938,3 +960,162 @@ class _Stat extends StatelessWidget {
       );
 }
 
+
+// ── Ziele (Paket 18e) ────────────────────────────────────────────────────────
+
+/// Typical gap per goal when the field is still empty (Annahme Paket 18e).
+const _kGap = {'halten': 0, 'abnehmen': -300, 'aufbauen': 250};
+
+Future<void> openGoalsSheet(BuildContext context, OpggDay day) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: O.tile,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (c) => TabAccent(color: O.accentOf('nutrition'), tab: 'nutrition', child: _GoalsSheet(day)),
+    );
+
+class _GoalsSheet extends StatefulWidget {
+  final OpggDay day;
+  const _GoalsSheet(this.day);
+  @override
+  State<_GoalsSheet> createState() => _GoalsSheetState();
+}
+
+class _GoalsSheetState extends State<_GoalsSheet> {
+  final n = NotionStore.instance;
+  late int _goal = math.max(0, kGoals.indexOf(n.nutritionGoal ?? 'halten'));
+  late final _delta = TextEditingController(text: _t(n.kcalDelta));
+  late final _kcal = TextEditingController(text: _t(n.kcalGoal));
+  late final _prot = TextEditingController(text: _t(n.proteinPerKg));
+  late final _carbs = TextEditingController(text: _t(n.carbsGoal));
+  late final _fat = TextEditingController(text: _t(n.fatGoal));
+
+  static String _t(num? v) => v == null ? '' : de(v, v % 1 == 0 ? 0 : 1);
+  static num? _num(TextEditingController c) {
+    final v = double.tryParse(c.text.trim().replaceAll(',', '.').replaceAll('−', '-'));
+    return v == null ? null : (v % 1 == 0 ? v.round() : v);
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_delta, _kcal, _prot, _carbs, _fat]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? get _proposal {
+    final e = burnEstimate(widget.day);
+    return e == null ? null : e + (_num(_delta)?.toDouble() ?? 0);
+  }
+
+  InputDecoration _deco(String hint, String unit) => InputDecoration(
+        isDense: true,
+        hintText: hint,
+        suffixText: unit,
+        hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+        suffixStyle: const TextStyle(color: O.ink3, fontSize: 12),
+        filled: true,
+        fillColor: O.well,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      );
+
+  Widget _field(String label, TextEditingController c, String hint, String unit) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: O.label),
+        const SizedBox(height: 4),
+        TextField(
+          controller: c,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          style: const TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular),
+          cursorColor: O.ink,
+          onChanged: (_) => setState(() {}),
+          decoration: _deco(hint, unit),
+        ),
+      ]);
+
+  void _save() {
+    final undo = n.queueGoals({
+      'goal': kGoals[_goal],
+      'kcal': _num(_kcal),
+      'prot': _num(_prot),
+      'delta': _num(_delta),
+      'carbs': _num(_carbs),
+      'fat': _num(_fat),
+    });
+    Navigator.of(context).pop();
+    OToast.instance.show('Ziele gespeichert · an Notion', undo: undo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final est = burnEstimate(widget.day);
+    final prop = _proposal;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 18, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Ernährungsziele', style: O.body, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            Seg(
+                labels: kGoals,
+                index: _goal,
+                height: 34,
+                onPick: (i) => setState(() {
+                      // An empty or typical gap follows the goal.
+                      final cur = _num(_delta);
+                      if (cur == null || _kGap.values.contains(cur)) {
+                        _delta.text = _t(_kGap[kGoals[i]]);
+                      }
+                      _goal = i;
+                    })),
+            const SizedBox(height: 12),
+            _field('ABSTAND PRO TAG', _delta, '0 = so viel wie verbraucht', 'kcal'),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(12)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Schätzung Verbrauch: ${est == null ? '—' : '${_k(est)} kcal'}',
+                    style: const TextStyle(fontSize: 13, color: O.ink)),
+                const Text('Ø der letzten 14 vollen Tage vom Band (Grundumsatz + Puls)',
+                    style: TextStyle(fontSize: 11, color: O.ink3)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Expanded(
+                    child: Text('Vorschlag: ${prop == null ? '—' : '${_k(prop)} kcal'}',
+                        style: const TextStyle(fontSize: 13, color: O.ink)),
+                  ),
+                  if (prop != null)
+                    GestureDetector(
+                      onTap: () => setState(() => _kcal.text = '${prop.round()}'),
+                      child: Text('übernehmen',
+                          style: TextStyle(fontSize: 13, color: O.tone(TabAccent.of(context)))),
+                    ),
+                ]),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            _field('KCAL-ZIEL', _kcal, prop == null ? 'leer = Vorschlag' : 'leer = Vorschlag (${_k(prop)})', 'kcal'),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: _field('EIWEISS', _prot, '1,6', 'g/kg')),
+              const SizedBox(width: 8),
+              Expanded(child: _field('KOHLENH.', _carbs, '—', 'g')),
+              const SizedBox(width: 8),
+              Expanded(child: _field('FETT', _fat, '—', 'g')),
+            ]),
+            const SizedBox(height: 6),
+            const Text('Leer = kein Ziel (Eiweiß: 1,6 g pro kg Körpergewicht).',
+                style: TextStyle(fontSize: 11, color: O.ink3)),
+            const SizedBox(height: 14),
+            OButton('Speichern', height: 50, onTap: n.configured ? _save : null),
+          ]),
+        ),
+      ),
+    );
+  }
+}

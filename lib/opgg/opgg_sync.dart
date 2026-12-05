@@ -1219,7 +1219,7 @@ class NotionStore extends ChangeNotifier {
           ]);
       tasks = [for (final r in rows) OTask.fromNotion(r)];
       // 3. tasks finished in the last two months (Woche/Monat, Monatsbericht).
-      final since = DateTime.now().subtract(const Duration(days: 62));
+      final since = DateTime.now().subtract(const Duration(days: 366)); // Paket 18a: J needs a year
       final doneRows = await api.query(tasksDs!, filter: {
         'and': [
           {

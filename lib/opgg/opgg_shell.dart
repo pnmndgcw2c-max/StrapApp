@@ -83,7 +83,6 @@ class _OpggShellState extends State<OpggShell> {
   int _bandLogAt = 0;
   bool _holdSync = false, _holdBand = false; // orange while a held sync runs
   bool _set = false; // settings open inside the tab list (Paket 8, 11)
-  int _sleepSub = 0; // Schlaf: 0 Nacht · 1 Wecker · 2 Wind-down
   Future<OpggDay>? _data;
   int? _syncKey;
 
@@ -397,8 +396,6 @@ class _OpggShellState extends State<OpggShell> {
     final head = mq.padding.top + 48;
     final glyph = _set
         ? 'settings'
-        : _tab == OTab.sleep && _sleepSub == 2
-            ? 'wind'
             : _tab.name;
 
     return Scaffold(
@@ -655,8 +652,7 @@ class _OpggShellState extends State<OpggShell> {
               onFocus: () => _go(OTab.focus)),
           OTab.overview =>
             OverviewToday(day: d, onStart: _startTask, onTasks: () => _go(OTab.tasks)),
-          OTab.sleep => SleepToday(
-              day: d, sub: _sleepSub, onSub: (i) => setState(() => _sleepSub = i)),
+          OTab.sleep => SleepToday(day: d),
           _ => FocusToday(energy: Energy.of(d).total),
         };
         return _FadeIn(

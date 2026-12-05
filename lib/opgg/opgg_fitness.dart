@@ -1481,7 +1481,7 @@ class FitnessPeriod extends StatelessWidget {
         listenable: FitStore.instance,
         builder: (context, _) {
           final f = FitStore.instance;
-          final days = lastDays(n);
+          final days = lastDays(periodDataDays(n));
           bool same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
           final per = [for (final d in days) f.recent.where((s) => same(s.start, d)).toList()];
           final all = [for (final l in per) ...l];
@@ -1514,7 +1514,7 @@ class FitnessPeriod extends StatelessWidget {
             children: [
               PeriodHead(n,
                   hint: '${wdDm(days.first)} – ${wdDm(days.last)}',
-                  trailing: ReportPen(n == 7 ? RKind.fitWeek : RKind.fitMonth)),
+                  trailing: n == 7 ? const ReportPen(RKind.fitWeek) : n == 30 ? const ReportPen(RKind.fitMonth) : null),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
@@ -1527,7 +1527,7 @@ class FitnessPeriod extends StatelessWidget {
                         avgPause == null ? 'wird ab jetzt erfasst' : '${withPause.length} Trainings mit Pausen',
                         height: 118)),
               ]),
-              ReportPanel(n == 7 ? RKind.fitWeek : RKind.fitMonth),
+              if (n == 7 || n == 30) ReportPanel(n == 7 ? RKind.fitWeek : RKind.fitMonth),
               const SizedBox(height: 12),
               TrendCard(
                   spec: const TrendSpec('fit_vol', 'Volumen', 't', dec: 1),

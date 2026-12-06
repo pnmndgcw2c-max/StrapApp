@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/opgg/opgg_style.dart';
 
 void main() {
-  testWidgets('Glas baut, Drücken vergrößert kurz', (t) async {
+  // Paket 20b: pressed glass gets smaller (was bigger until Paket 19).
+  testWidgets('Glas baut, Drücken verkleinert kurz', (t) async {
     await t.pumpWidget(MaterialApp(
       home: BackdropGroup(
         child: Center(
@@ -17,7 +18,7 @@ void main() {
     expect(find.byType(Glass), findsOneWidget);
     final g = await t.startGesture(t.getCenter(find.byType(Glass)));
     await t.pump(const Duration(milliseconds: 200));
-    expect(t.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, greaterThan(1));
+    expect(t.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, lessThan(1));
     await g.up();
     await t.pump(const Duration(milliseconds: 200));
     expect(t.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);

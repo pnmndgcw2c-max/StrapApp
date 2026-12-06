@@ -318,7 +318,7 @@ class TaskRow extends StatelessWidget {
       if (prog > 0 && !done) '$prog %',
       if (t.focusMin > 0) '${hMin(t.focusMin)} getrackt',
     ].join(' · ');
-    return InkWell(
+    return Press(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),

@@ -469,14 +469,13 @@ class _OpggShellState extends State<OpggShell> {
               child: const ColoredBox(color: Colors.transparent),
             ),
           ),
-        // Tab list and profile fade in and out instead of popping (F20).
+        // Paket 20a: the tab list grows out of the round button bottom right
+        // and shrinks back into it (was a plain fade, F20).
         Positioned.fill(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            child: _menu
-                ? _TabList(
+          child: Reveal(
+            open: _menu,
+            from: Alignment.bottomRight,
+            child: _TabList(
                     key: const ValueKey('tabs'),
                     current: _tab,
                     settingsOpen: _set,
@@ -540,8 +539,7 @@ class _OpggShellState extends State<OpggShell> {
                         ],
                       ),
                     ]),
-                  )
-                : const SizedBox.shrink(key: ValueKey('none')),
+                  ),
           ),
         ),
         if (_bandPop) _BandPopover(app: app),
@@ -601,18 +599,16 @@ class _OpggShellState extends State<OpggShell> {
             }),
           ),
         ),
+        // Paket 20a: the profile grows out of the profile button top left.
         Positioned.fill(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            child: _prof
-                ? ProfilePage(
-                    key: const ValueKey('profile'),
-                    day: _day,
-                    onClose: () => setState(() => _prof = false),
-                  )
-                : const SizedBox.shrink(key: ValueKey('none')),
+          child: Reveal(
+            open: _prof,
+            from: Alignment.topLeft,
+            child: ProfilePage(
+              key: const ValueKey('profile'),
+              day: _day,
+              onClose: () => setState(() => _prof = false),
+            ),
           ),
         ),
       ]),
@@ -794,7 +790,9 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  // Paket 20b: answers on touch like every button (smaller, dimmer).
+  Widget build(BuildContext context) => Press(
+        shrink: true,
         onTap: widget.onTap,
         onLongPress: widget.onLongPress == null
             ? null
@@ -867,7 +865,8 @@ class _TopBar extends StatelessWidget {
               Semantics(
                 button: true,
                 label: 'Profil',
-                child: GestureDetector(
+                child: Press(
+                  shrink: true, // Paket 20b
                   onTap: onProfile,
                   // Paket 12: solid grey with the first letter of the
                   // profile name, like Apple Health (person without a name).
@@ -929,10 +928,11 @@ class _Dots extends StatelessWidget {
                   width: 24,
                   height: 44,
                   child: Center(
+                    // Paket 20c: no overshoot (was 350 ms with a bounce).
                     child: AnimatedScale(
                       scale: i == page ? 1.15 : 1,
-                      duration: const Duration(milliseconds: 350),
-                      curve: Curves.easeOutBack,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOutCubic,
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 250),
                         width: 8,
@@ -1078,8 +1078,14 @@ class _TabList extends StatelessWidget {
           color: settingsOpen ? O.black : const Color(0x00000000),
           child: Stack(children: [
             Positioned.fill(
+              // Paket 20a: the settings come down from the gear and go back
+              // up; the tab cards fade.
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, a) =>
+                    fromTopTransition(child, a, slideKey: const ValueKey('set')),
                 child: settingsOpen
                     // Paket 8 (11): the settings open in place of the tab
                     // cards, under the gear that stays put.
@@ -1129,7 +1135,8 @@ class _TabList extends StatelessWidget {
                   button: true,
                   selected: settingsOpen,
                   label: settingsOpen ? 'Einstellungen schließen, zurück zur Tab-Liste' : 'Einstellungen',
-                  child: GestureDetector(
+                  child: Press(
+                    shrink: true, // Paket 20b
                     onTap: onSettings,
                     // Paket 13: solid grey, no glass. Paket 10: in the
                     // settings the gear becomes × (back to the tab list).
@@ -1158,7 +1165,8 @@ class _TabList extends StatelessWidget {
     return Semantics(
       button: true,
       selected: cur,
-      child: GestureDetector(
+      child: Press(
+        shrink: true, // Paket 20b
         onTap: () => onPick(t),
         child: Container(
           constraints: const BoxConstraints(minHeight: 84),

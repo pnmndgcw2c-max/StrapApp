@@ -829,7 +829,7 @@ class _FoodRow extends StatelessWidget {
   final VoidCallback onTap;
   const _FoodRow(this.f, {this.tag, required this.onTap});
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Press(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),

@@ -832,7 +832,7 @@ class _WindDownState extends State<_WindDown> {
         decoration: tileDeco(),
         child: Column(children: [
           for (var i = 0; i < routine.length; i++)
-            InkWell(
+            Press(
               onTap: () => _toggle(routine[i].$1),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 52),

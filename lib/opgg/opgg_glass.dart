@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../state/prefs.dart';
+import 'opgg_motion.dart';
 
 /// Loads the refraction shader once and holds the Debug switch.
 class GlassFx {
@@ -138,10 +139,13 @@ class _GlassState extends State<Glass> {
       onPointerDown: (_) => _set(true),
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
+      // Paket 20b: like every button, the glass gets a little smaller while
+      // pressed (was bigger, with a bounce); with "Bewegung reduzieren" it
+      // only brightens.
       child: AnimatedScale(
-        scale: _down ? 1.06 : 1,
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutBack,
+        scale: _down && !reducedMotion(context) ? 0.94 : 1,
+        duration: Duration(milliseconds: _down ? 90 : 240),
+        curve: Curves.easeOutCubic,
         child: glass,
       ),
     );

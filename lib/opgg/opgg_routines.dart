@@ -470,7 +470,7 @@ class RoutinesToday extends StatelessWidget {
                 const SizedBox(height: 12),
                 _Card(title: 'Pausiert', children: [
                   for (final r in paused)
-                    InkWell(
+                    Press(
                       onTap: () => openRoutineSheet(context, r),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -651,7 +651,7 @@ class _TodayRow extends StatelessWidget {
       if (s.note.isNotEmpty) s.note,
       if (r.waiting) 'wartet auf Sync',
     ].join(' · ');
-    return InkWell(
+    return Press(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
@@ -706,7 +706,7 @@ class _WeekRow extends StatelessWidget {
     final a = O.tone(TabAccent.of(context));
     final today = _day(DateTime.now());
     final met = s.target > 0 && s.got >= s.target;
-    return InkWell(
+    return Press(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -874,7 +874,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
           {Color? Function(String)? dot}) =>
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final o in opts)
-          InkWell(
+          Press(
             borderRadius: BorderRadius.circular(16),
             onTap: () => setState(() => pick(o)),
             child: Container(

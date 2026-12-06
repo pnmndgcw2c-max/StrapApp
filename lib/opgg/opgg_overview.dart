@@ -245,7 +245,7 @@ class _OverviewTodayState extends State<OverviewToday> {
             ]),
             const SizedBox(height: 4),
             for (var i = 0; i < acts.length; i++)
-              InkWell(
+              Press(
                 onTap: () => setState(() => _sel = _sel == i ? -1 : i),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
@@ -558,7 +558,7 @@ class _FitRow extends StatelessWidget {
   final bool first;
   const _FitRow(this.t, {required this.first});
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Press(
         onTap: () {
           final n = NotionStore.instance;
           final lists = n.snapshot();

@@ -571,7 +571,7 @@ class _BodyTodayState extends State<BodyToday> {
     final wk = b.weekBefore(m.id);
     final d = last == null || wk == null ? null : last.v - wk.v;
     final url = last == null ? null : NotionStore.instance.sessionUrl('body:${last.id}');
-    return InkWell(
+    return Press(
       onTap: () async {
         if (url != null) {
           await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);

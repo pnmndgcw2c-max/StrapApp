@@ -355,7 +355,7 @@ class _OpggSettingsState extends State<OpggSettings> {
   Widget _tableRow(NotionStore n, String title, String? ds, String? sub) {
     final row = _row(title, sub: sub, value: ds == null ? '—' : 'öffnen ›');
     if (ds == null) return row;
-    return InkWell(
+    return Press(
       onTap: () async {
         final url = await n.tableUrl(ds);
         if (url == null) {

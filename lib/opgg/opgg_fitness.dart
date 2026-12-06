@@ -1274,7 +1274,7 @@ class _FitnessTodayState extends State<FitnessToday> {
               padding: const EdgeInsets.all(6),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (final x in f.templates)
-                  InkWell(
+                  Press(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () {
                       f.pick(x.id);
@@ -1296,7 +1296,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                   ),
                 if (f.templates.isNotEmpty) const Divider(height: 8, color: O.line),
                 if (!_creating)
-                  InkWell(
+                  Press(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(() => _creating = true),
                     child: const Padding(
@@ -1396,7 +1396,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                   child: Text('PAUSE ZWISCHEN SÄTZEN', style: O.label),
                 ),
                 for (final v in const [60, 90, 120, 180, 0])
-                  InkWell(
+                  Press(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () {
                       f.setRest(v);
@@ -1650,7 +1650,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
     }
     final diff = vals.length > 1 ? vals.last - vals.first : null;
     return Column(children: [
-      InkWell(
+      Press(
         onTap: () => _toggle(k),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),

@@ -7,7 +7,10 @@
 
 import 'package:flutter/material.dart';
 
+import 'opgg_motion.dart';
+
 export 'opgg_glass.dart' show Glass, GlassFx;
+export 'opgg_motion.dart' show Press, Reveal, reducedMotion, fromTopTransition;
 
 class O {
   O._();
@@ -244,9 +247,11 @@ class Seg extends StatelessWidget {
         return SizedBox(
           height: height,
           child: Stack(children: [
+            // Paket 20c: glides over without overshooting (was 450 ms with
+            // a bounce).
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOutBack,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
               left: index * (w + 4),
               top: 0,
               width: w,
@@ -266,8 +271,9 @@ class Seg extends StatelessWidget {
                 SizedBox(
                   width: w,
                   height: height,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                  // Paket 20b: dims on touch, like Apple's segmented control.
+                  child: Press(
+                    shrink: false,
                     onTap: () => onPick(i),
                     child: Center(
                       child: Text(labels[i],
@@ -305,11 +311,13 @@ class OButton extends StatelessWidget {
     final a = accent ?? TabAccent.of(context);
     final neutral = a == O.ink;
     final fg = !primary || neutral ? O.ink : a;
+    // Paket 20b: answers on touch (smaller, dimmer) instead of a ripple.
     return Opacity(
       opacity: enabled ? 1 : 0.35,
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
+      child: Press(
+        shrink: true,
+        onTap: onTap,
+        child: Container(
           height: height,
           decoration: BoxDecoration(
             color: primary
@@ -324,16 +332,12 @@ class OButton extends StatelessWidget {
                   ),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Center(
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
-                      color: fg)),
-            ),
+          child: Center(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
+                    color: fg)),
           ),
         ),
       ),

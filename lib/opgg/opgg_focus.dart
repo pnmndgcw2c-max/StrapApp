@@ -670,7 +670,7 @@ class _FocusTodayState extends State<FocusToday> {
                           (60, '60 min', 'lange Blöcke'),
                           (0, 'Aus', 'keine Erinnerung'),
                         ])
-                          InkWell(
+                          Press(
                             borderRadius: BorderRadius.circular(10),
                             onTap: () {
                               f.setRemind(o.$1);
@@ -991,7 +991,7 @@ class _SessionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = DateTime.fromMillisecondsSinceEpoch(s.start);
     final b = DateTime.fromMillisecondsSinceEpoch(s.end);
-    return InkWell(
+    return Press(
       onTap: _open,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),

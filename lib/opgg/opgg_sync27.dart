@@ -57,14 +57,14 @@ final kP27 = <String, P27Table>{
   'diary': const P27Table('diary', kDiaryTitle, '📔', 'opgg_notion_diary_ds', 'Tagebuch-Eintrag', {
     'Name': 't', 'Einfluss': 's', 'Wert': 'n', 'Einheit': 'x', 'Datum': 'd',
   }),
-  'days': P27Table('days', kDiaryDaysTitle, '🗓', 'opgg_notion_diarydays_ds', 'Tagebuch-Tag', const {
+  'days': P27Table('days', kDiaryDaysTitle, '📅', 'opgg_notion_diarydays_ds', 'Tagebuch-Tag', const {
     'Name': 't', 'Datum': 'D', 'Stimmung': 's', 'Notiz': 'x',
   }, {
     'Stimmung': [
       for (final (i, m) in kMoods.indexed) (m, const ['red', 'orange', 'gray', 'green', 'blue'][i])
     ],
   }),
-  'infl': const P27Table('infl', kInflTitle, '☕️', 'opgg_notion_infl_ds', 'Einfluss', {
+  'infl': const P27Table('infl', kInflTitle, '☕', 'opgg_notion_infl_ds', 'Einfluss', {
     'Name': 't', 'Einheit': 'x', 'Ja/Nein': 'b', 'Reihenfolge': 'n',
   }),
   'ill': P27Table('ill', kIllTitle, '🤒', 'opgg_notion_ill_ds', 'Krankheit', const {
@@ -124,6 +124,7 @@ extension NotionP27 on NotionStore {
   void _clear27() {
     for (final t in kP27.values) {
       Prefs.setString(t.pref, '');
+      Prefs.setBool('opgg_p27_cols_${t.key}', false);
     }
     Prefs.setBool(_k27Seeded, false);
     _ds27.clear();
@@ -214,6 +215,18 @@ extension NotionP27 on NotionStore {
     if (pageId == null) return;
     for (final t in kP27.values) {
       _ds27[t.key] ??= await _ensureDs(api, t.title, t.emoji, t.schema(), t.pref);
+      // A table of the same name already on the page may lack columns
+      // (Notion then refuses every write with 400): add the missing ones once.
+      final flag = 'opgg_p27_cols_${t.key}';
+      if (!Prefs.getBool(flag, false)) {
+        final have = await api.columnsOf(_ds27[t.key]!);
+        final add = {
+          for (final e in t.schema().entries)
+            if (!have.contains(e.key) && t.cols[e.key] != 't') e.key: e.value,
+        };
+        if (add.isNotEmpty) await api.updateDataSource(_ds27[t.key]!, add);
+        Prefs.setBool(flag, true);
+      }
     }
     if (!Prefs.getBool(_k27Seeded, false)) {
       final ds = _ds27['infl']!;
@@ -246,6 +259,7 @@ extension NotionP27 on NotionStore {
         await _m27[t.key]!.clear();
         Prefs.setString(t.pref, '');
         _ds27[t.key] = null;
+        Prefs.setBool('opgg_p27_cols_${t.key}', false);
         if (t.key == 'infl') Prefs.setBool(_k27Seeded, false);
       }
     }

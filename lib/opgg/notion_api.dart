@@ -24,6 +24,10 @@ class NotionError implements Exception {
         404 => 'Nicht gefunden – ist die Seite mit Delta verbunden?',
         409 => 'Notion war beschäftigt, nächster Versuch folgt',
         429 => 'Zu viele Anfragen, kurz warten',
+        // Paket 27 (F-Meldung "Fehler 400"): Notion's own sentence says
+        // what it refused (a missing column, a bad value …).
+        400 when message.isNotEmpty =>
+          'Notion-Fehler (400): ${message.length > 160 ? '${message.substring(0, 160)} …' : message}',
         _ => 'Notion-Fehler ($status)',
       };
 
@@ -145,7 +149,7 @@ class NotionApi {
 
   /// Creates a database under [pageId]; returns its first data source id.
   Future<String> createDatabase(
-      String pageId, String title, String emoji, Map<String, Object?> properties) async {
+      String pageId, String title, String? emoji, Map<String, Object?> properties) async {
     final j = await _call('POST', 'databases', {
       'parent': {'type': 'page_id', 'page_id': pageId},
       'title': [
@@ -154,7 +158,7 @@ class NotionApi {
           'text': {'content': title}
         }
       ],
-      'icon': {'type': 'emoji', 'emoji': emoji},
+      if (emoji != null) 'icon': {'type': 'emoji', 'emoji': emoji},
       'initial_data_source': {'properties': properties},
     });
     String? first(Map m) {
@@ -241,6 +245,13 @@ class NotionApi {
       _call('PATCH', 'pages/$pageId', {'in_trash': true});
 
   /// Adds/changes columns on an existing data source.
+  /// Column names of a data source.
+  Future<Set<String>> columnsOf(String dataSourceId) async {
+    final j = await _call('GET', 'data_sources/$dataSourceId');
+    final p = j['properties'];
+    return p is Map ? {for (final k in p.keys) '$k'} : <String>{};
+  }
+
   Future<Map<String, dynamic>> updateDataSource(String id, Map<String, Object?> properties) =>
       _call('PATCH', 'data_sources/$id', {'properties': properties});
 

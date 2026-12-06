@@ -898,8 +898,16 @@ class NotionStore extends ChangeNotifier {
   /// are needed, so connections from before Paket 4 get them too.
   Future<String> _ensureDs(NotionApi api, String title, String emoji,
       Map<String, Object?> schema, String prefKey) async {
-    final id = await _existing(api, pageId!, title) ??
-        await api.createDatabase(pageId!, title, emoji, schema);
+    var id = await _existing(api, pageId!, title);
+    if (id == null) {
+      try {
+        id = await api.createDatabase(pageId!, title, emoji, schema);
+      } on NotionError catch (e) {
+        // Paket 27: Notion refuses some emoji as icon; the table matters more.
+        if (e.status != 400) rethrow;
+        id = await api.createDatabase(pageId!, title, null, schema);
+      }
+    }
     Prefs.setString(prefKey, id);
     return id;
   }

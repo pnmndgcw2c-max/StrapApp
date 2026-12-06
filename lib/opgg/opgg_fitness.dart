@@ -27,8 +27,10 @@ import '../ui2/activity/catalogue.dart' show exerciseByKey, exerciseLibrary;
 import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
+import 'opgg_data.dart' show OpggDay;
 import 'opgg_detected.dart';
 import 'opgg_mirror.dart' show NRow, bareId;
+import 'opgg_move.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
@@ -787,7 +789,8 @@ String _mmss(int ms) {
 String _secTxt(int v) => v >= 60 ? (v % 60 == 0 ? '${v ~/ 60} min' : '${v ~/ 60}:${pad2(v % 60)} min') : '$v s';
 
 class FitnessToday extends StatefulWidget {
-  const FitnessToday({super.key});
+  final OpggDay day;
+  const FitnessToday({super.key, required this.day});
   @override
   State<FitnessToday> createState() => _FitnessTodayState();
 }
@@ -797,6 +800,53 @@ class _FitnessTodayState extends State<FitnessToday> {
   Timer? _tick;
   AppState? _app;
   bool _tplMenu = false, _restMenu = false, _creating = false;
+  // Paket 22: the big training area stays folded until a training runs (or
+  // Jonas opens it to edit the Einheit); menus hang below their chip.
+  bool _open = false;
+  final _stackKey = GlobalKey(), _tplKey = GlobalKey(), _restKey = GlobalKey();
+
+  /// Top of a menu right below [k], in the coordinates of the page's Stack.
+  double _below(GlobalKey k, double fallback) {
+    final box = k.currentContext?.findRenderObject() as RenderBox?;
+    final stack = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || stack == null || !box.attached || !stack.attached) return fallback;
+    return box.localToGlobal(Offset(0, box.size.height + 6), ancestor: stack).dy;
+  }
+
+  /// Paket 22: tapping an open training routine picks its Einheit (Bezug).
+  void _pickRoutine(String ref) {
+    final want = ref.trim().toLowerCase();
+    for (final x in f.templates) {
+      if (x.name.trim().toLowerCase() == want) {
+        if (f.workoutId == null) f.pick(x.id);
+        HapticFeedback.selectionClick();
+        setState(() {});
+        return;
+      }
+    }
+    OToast.instance.show('Keine Einheit „$ref“ gefunden');
+  }
+
+  Widget _unitChip(FitTemplate? t) => GestureDetector(
+        key: _tplKey,
+        onTap: () => setState(() {
+          _tplMenu = !_tplMenu;
+          _creating = f.templates.isEmpty;
+        }),
+        child: Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: tileDeco(),
+          child: Row(children: [
+            const Text('EINHEIT', style: O.label),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(t?.name ?? 'Neue Einheit erstellen',
+                    overflow: TextOverflow.ellipsis, style: O.body.copyWith(color: t == null ? O.ink3 : O.ink))),
+            Icon(_tplMenu ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
+          ]),
+        ),
+      );
   int? _selSet;
   final _newTpl = TextEditingController();
   final _newEx = TextEditingController();
@@ -868,35 +918,56 @@ class _FitnessTodayState extends State<FitnessToday> {
           done += f.sets.where((s) => s.exerciseKey == e.key).length;
         }
 
-        return Stack(children: [
+        final big = _open || f.phase != WPhase.idle || f.sets.isNotEmpty;
+
+        return Stack(key: _stackKey, children: [
           GestureDetector(
             onTap: () => setState(() => _selSet = null),
             child: ListView(
               padding: pagePad(context),
               children: [
+                // Paket 22: steps + kcal, this week's trainings, then the rest.
+                MoveCard(day: widget.day),
+                const SizedBox(height: 12),
+                WeekTrainings(onPick: _pickRoutine),
                 // Paket 21a: efforts the band found without a started workout.
                 const DetectedCard(kind: ActivityKind.workout),
+                if (!big) ...[
+                  // Paket 22: folded start area: Einheit chip + "Training starten".
+                  _unitChip(t),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(
+                      flex: 3,
+                      child: OButton('Training starten', height: 54, onTap: () {
+                        HapticFeedback.mediumImpact();
+                        f.primary(app);
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: OButton('Übungen',
+                          primary: false, height: 54, onTap: () => setState(() => _open = true)),
+                    ),
+                  ]),
+                ] else ...[
                 // Einheit
-                GestureDetector(
-                  onTap: () => setState(() {
-                    _tplMenu = !_tplMenu;
-                    _creating = f.templates.isEmpty;
-                  }),
-                  child: Container(
-                    height: 52,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: tileDeco(),
-                    child: Row(children: [
-                      const Text('EINHEIT', style: O.label),
-                      const SizedBox(width: 10),
-                      Expanded(
-                          child: Text(t?.name ?? 'Neue Einheit erstellen',
-                              overflow: TextOverflow.ellipsis,
-                              style: O.body.copyWith(color: t == null ? O.ink3 : O.ink))),
-                      Icon(_tplMenu ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
-                    ]),
-                  ),
-                ),
+                Row(children: [
+                  Expanded(child: _unitChip(t)),
+                  if (f.phase == WPhase.idle && f.sets.isEmpty) ...[
+                    const SizedBox(width: 8),
+                    Press(
+                      onTap: () => setState(() => _open = false),
+                      child: Container(
+                        width: 52,
+                        height: 52,
+                        decoration: tileDeco(),
+                        child: const Icon(Icons.expand_less, size: 20, color: O.ink3),
+                      ),
+                    ),
+                  ],
+                ]),
                 const SizedBox(height: 10),
                 // Training
                 Container(
@@ -919,6 +990,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                           style: O.body),
                       const Spacer(),
                       GestureDetector(
+                        key: _restKey,
                         onTap: () => setState(() => _restMenu = !_restMenu),
                         child: Container(
                           height: 30,
@@ -1018,6 +1090,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                         'Noch keine Einheit. Tipp oben auf „Neue Einheit erstellen“, z. B. „Brust · Bizeps“.',
                         style: O.small),
                   ),
+                ],
               ],
             ),
           ),
@@ -1267,7 +1340,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: GestureDetector(
                 onTap: () => setState(() => _tplMenu = false), child: Container(color: Colors.transparent))),
         Positioned(
-          top: pageTop(context) + 70,
+          top: _below(_tplKey, pageTop(context) + 70),
           left: 16,
           right: 16,
           child: Material(
@@ -1385,7 +1458,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: GestureDetector(
                 onTap: () => setState(() => _restMenu = false), child: Container(color: Colors.transparent))),
         Positioned(
-          top: pageTop(context) + 124,
+          top: _below(_restKey, pageTop(context) + 124),
           right: 28,
           width: 200,
           child: Material(
@@ -1478,7 +1551,8 @@ class _Stepper extends StatelessWidget {
 
 class FitnessPeriod extends StatelessWidget {
   final int n;
-  const FitnessPeriod({super.key, required this.n});
+  final OpggDay day;
+  const FitnessPeriod({super.key, required this.n, required this.day});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1556,6 +1630,20 @@ class FitnessPeriod extends StatelessWidget {
                   days: days,
                   values: strain,
                   emptyNote: 'braucht Puls vom Band'),
+              // Paket 22: steps (with the Schrittziel) and kcal burned per day.
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: TrendSpec('steps', 'Schritte', '',
+                      goal: stepGoalOf(context.read<AppState>()).toDouble(), goalLabel: 'Ziel'),
+                  days: days,
+                  values: [for (final d in days) day.on('steps', d)],
+                  emptyNote: 'braucht Daten vom Band'),
+              const SizedBox(height: 12),
+              TrendCard(
+                  spec: const TrendSpec('calories_total', 'Verbrauch (Schätzung)', 'kcal'),
+                  days: days,
+                  values: [for (final d in days) day.on('calories_total', d)],
+                  emptyNote: 'braucht Daten vom Band'),
             ],
           );
         },

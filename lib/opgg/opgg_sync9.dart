@@ -405,7 +405,7 @@ extension NotionMirrors on NotionStore {
       }
       // ── Tageswerte ──
       final rec = band.on('recovery', day), st = band.on('stress', day);
-      if (rec != null || st != null || dur != null || band.on('calories_total', day) != null) {
+      if (rec != null || st != null || dur != null || band.on('calories_total', day) != null || band.on('steps', day) != null) {
         final calm = st == null ? null : (100 - st).clamp(0.0, 100.0);
         final slp = dur == null ? null : (dur / need * 100).clamp(0.0, 100.0);
         final en = rec != null && calm != null && slp != null ? (rec.clamp(0.0, 100.0) + calm + slp) / 3 : null;
@@ -418,6 +418,8 @@ extension NotionMirrors on NotionStore {
           // Paket 16: OpenStrap's estimate (Grundumsatz + Puls), only for
           // finished days (today's grows all day).
           'Verbrauch (kcal)': ds == _day(t0) ? null : band.on('calories_total', day)?.round(),
+          // Paket 22: the band's steps, only for finished days.
+          'Schritte': ds == _day(t0) ? null : band.on('steps', day)?.round(),
         };
         final sig = jsonEncode(vals);
         final props = <String, Object?>{

@@ -20,6 +20,8 @@ const _k16ColsProfile = 'opgg_p16_cols_profile', _k16ColsDays = 'opgg_p16_cols_d
 const _k16Goal = 'opgg_p16_goal', _k16Kcal = 'opgg_p16_kcal', _k16Prot = 'opgg_p16_prot';
 const _k18ColsRout = 'opgg_p18_cols_rout', _k18ColsProfile = 'opgg_p18_cols_profile';
 const _k18Delta = 'opgg_p18_kcal_delta', _k18Carbs = 'opgg_p18_carbs', _k18Fat = 'opgg_p18_fat';
+const _k22ColsProfile = 'opgg_p22_cols_profile', _k22ColsDays = 'opgg_p22_cols_days'; // Paket 22
+const _k22Steps = 'opgg_p22_step_goal';
 
 // ── schemas ────────────────────────────────────────────────────────────────────
 
@@ -110,10 +112,10 @@ extension NotionFood on NotionStore {
   }
 
   void _clear16() {
-    for (final k in [_k16Food, _k16Meals, _k16Rout, _k16Rlog, _k16Goal, _k16Kcal, _k16Prot, _k18Delta, _k18Carbs, _k18Fat]) {
+    for (final k in [_k16Food, _k16Meals, _k16Rout, _k16Rlog, _k16Goal, _k16Kcal, _k16Prot, _k18Delta, _k18Carbs, _k18Fat, _k22Steps]) {
       Prefs.setString(k, '');
     }
-    for (final k in [_k16ColsProfile, _k16ColsDays, _k18ColsRout, _k18ColsProfile]) {
+    for (final k in [_k16ColsProfile, _k16ColsDays, _k18ColsRout, _k18ColsProfile, _k22ColsProfile, _k22ColsDays]) {
       Prefs.setBool(k, false);
     }
     foodDs = mealsDs = routDs = rlogDs = null;
@@ -174,10 +176,32 @@ extension NotionFood on NotionStore {
     Prefs.setString(_k16Kcal, k == null ? '' : '$k');
     final e = OTask._numOf(p, 'Eiweiß pro kg');
     Prefs.setString(_k16Prot, e == null ? '' : '$e');
-    for (final (k, col) in const [(_k18Delta, 'kcal-Abstand'), (_k18Carbs, 'Kohlenhydrate-Ziel (g)'), (_k18Fat, 'Fett-Ziel (g)')]) {
+    for (final (k, col) in const [
+      (_k18Delta, 'kcal-Abstand'),
+      (_k18Carbs, 'Kohlenhydrate-Ziel (g)'),
+      (_k18Fat, 'Fett-Ziel (g)'),
+      (_k22Steps, 'Schrittziel'), // Paket 22
+    ]) {
       final v = OTask._numOf(p, col);
       Prefs.setString(k, v == null ? '' : '$v');
     }
+  }
+
+  /// Paket 22: Schrittziel from "Profil", null = OpenStrap's (8000 by default).
+  num? get stepGoal => num.tryParse(Prefs.getString(_k22Steps, ''));
+
+  /// Paket 22: Schrittziel set in the app → Notion "Profil" (held for the
+  /// undo window; shown at once). Returns an undo.
+  VoidCallback setStepGoal(num? v) {
+    final before = Prefs.getString(_k22Steps, '');
+    Prefs.setString(_k22Steps, v == null ? '' : '${v.round()}');
+    final h = _hold9({'op': 'steps_goal', 'v': v?.round()}, (o) => o['op'] == 'steps_goal');
+    _changed();
+    return () {
+      undoHeld([h]);
+      Prefs.setString(_k22Steps, before);
+      _changed();
+    };
   }
 
   /// The four tables are made on the first sync; Profil and Tageswerte get
@@ -212,6 +236,15 @@ extension NotionFood on NotionStore {
         'Fett-Ziel (g)': _num(),
       });
       Prefs.setBool(_k18ColsProfile, true);
+    }
+    // Paket 22 (Jonas, 06.12.): Schrittziel and the steps of each day.
+    if (!Prefs.getBool(_k22ColsProfile, false) && profileDs != null) {
+      await api.updateDataSource(profileDs!, {'Schrittziel': _num()});
+      Prefs.setBool(_k22ColsProfile, true);
+    }
+    if (!Prefs.getBool(_k22ColsDays, false) && daysDs != null) {
+      await api.updateDataSource(daysDs!, {'Schritte': _num()});
+      Prefs.setBool(_k22ColsDays, true);
     }
   }
 
@@ -415,6 +448,10 @@ extension NotionFood on NotionStore {
         mRlog.put(NRow.fromPage(row));
         await mRlog.save();
         add('Routinen-Eintrag');
+        return true;
+      case 'steps_goal': // Paket 22
+        add('Profil');
+        await _writeProfileRow(api, {'Schrittziel': NotionApi.number(op['v'] as num?)});
         return true;
       case 'goals':
         add('Profil');

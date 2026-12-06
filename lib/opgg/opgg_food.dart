@@ -307,7 +307,7 @@ class NutritionToday extends StatelessWidget {
                       width: 112,
                       height: 112,
                       child: CustomPaint(
-                        painter: _Ring(
+                        painter: RingPainter(
                             goal == null || goal <= 0 ? 0 : ((eaten ?? 0) / goal).clamp(0.0, 1.0),
                             O.tone(accent)),
                         child: Center(
@@ -404,6 +404,9 @@ class NutritionToday extends StatelessWidget {
 }
 
 /// "2.180" (German thousands dot, no decimals).
+/// Paket 22: thousands with a dot ("12.340"), also for Fitness.
+String fmtThousands(num v) => _k(v);
+
 String _k(num v) {
   final s = v.round().abs().toString();
   final b = StringBuffer(v.round() < 0 ? '−' : '');
@@ -448,10 +451,10 @@ class _Macro extends StatelessWidget {
   }
 }
 
-class _Ring extends CustomPainter {
+class RingPainter extends CustomPainter {
   final double frac;
   final Color color;
-  _Ring(this.frac, this.color);
+  RingPainter(this.frac, this.color);
   @override
   void paint(Canvas canvas, Size size) {
     const w = 11.0;
@@ -472,7 +475,7 @@ class _Ring extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Ring o) => o.frac != frac || o.color != color;
+  bool shouldRepaint(RingPainter o) => o.frac != frac || o.color != color;
 }
 
 class _MealRow extends StatelessWidget {

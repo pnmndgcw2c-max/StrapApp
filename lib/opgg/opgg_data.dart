@@ -125,6 +125,7 @@ const kSeriesKeys = [
   'resp_rate', // breaths/min
   'skin_temp_z', // skin temperature vs. personal norm (z)
   'calories_total', // Paket 16: kcal burned (Grundumsatz + Puls, OpenStrap's estimate)
+  'steps', // Paket 22: the band's steps per day
 ];
 
 /// Today's HR averaged into [bucketSec] buckets, straight from the band's

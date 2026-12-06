@@ -738,7 +738,7 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.nutrition:
       case OTab.routines:
         final Widget today = switch (_tab) {
-          OTab.fitness => const FitnessToday(),
+          OTab.fitness => FitnessToday(day: d),
           OTab.body => const BodyToday(),
           OTab.nutrition => NutritionToday(day: d),
           OTab.routines => RoutinesToday(onOpen: (t) => _go(OTab.values.byName(t))),
@@ -789,7 +789,7 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.overview => OverviewPeriod(day: d, n: n),
                 OTab.sleep => SleepPeriod(day: d, n: n),
                 OTab.tasks => TasksPeriod(n: n),
-                OTab.fitness => FitnessPeriod(n: n),
+                OTab.fitness => FitnessPeriod(n: n, day: d),
                 OTab.body => BodyPeriod(n: n, day: d),
                 OTab.nutrition => NutritionPeriod(n: n, day: d),
                 OTab.routines => RoutinesPeriod(n: n),

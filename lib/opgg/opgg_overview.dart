@@ -1,6 +1,7 @@
-// Übersicht: energy triangle (Schlaf / Recovery / Ruhe), live biomarkers,
-// and the Woche/Monat trend pages. Values are OpenStrap's own; a missing input
-// shows "—" and the energy score is only formed when all three sides exist.
+// Energy triangle (Schlaf / Recovery / Ruhe), live biomarkers, the pulse curve
+// (since Paket 26 on Körper, `VitalsToday`) and the Woche/Monat trend pages of
+// the Übersicht. Values are OpenStrap's own; a missing input shows "—" and the
+// energy score is only formed when all three sides exist.
 
 import 'dart:math' as math;
 
@@ -13,12 +14,8 @@ import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
 import 'opgg_data.dart';
 import 'opgg_style.dart';
-import 'opgg_sync.dart';
 import 'opgg_fitness.dart' show FitStore;
 import 'opgg_focus.dart';
-import 'opgg_tasks.dart';
-import 'opgg_toast.dart';
-import 'opgg_week.dart';
 
 /// What the Today bundle says, or — while it still withholds last night
 /// (it waits about an hour past wake) — the value the derive already stored
@@ -88,16 +85,16 @@ String effortEst(String? effort) => switch (effort) {
       _ => '1 h',
     };
 
-class OverviewToday extends StatefulWidget {
+/// Paket 26: energy (triangle + why), the day report, biomarkers and the
+/// pulse curve – moved from the Übersicht to the top of Körper.
+class VitalsToday extends StatefulWidget {
   final OpggDay day;
-  final void Function(OTask) onStart;
-  final VoidCallback onTasks;
-  const OverviewToday({super.key, required this.day, required this.onStart, required this.onTasks});
+  const VitalsToday({super.key, required this.day});
   @override
-  State<OverviewToday> createState() => _OverviewTodayState();
+  State<VitalsToday> createState() => _VitalsTodayState();
 }
 
-class _OverviewTodayState extends State<OverviewToday> {
+class _VitalsTodayState extends State<VitalsToday> {
   bool _why = false;
   int _sel = -1; // selected activity on the pulse curve
 
@@ -119,8 +116,8 @@ class _OverviewTodayState extends State<OverviewToday> {
     final wakeMin = acts.where((a) => a.type == 'sleep').firstOrNull?.b ?? 0;
     final dayHr = d.hrAvg(wakeMin + 1, 1440);
 
-    return ListView(
-      padding: pagePad(context),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -192,8 +189,6 @@ class _OverviewTodayState extends State<OverviewToday> {
           ),
         ),
         const ReportPanel(RKind.day),
-        // Paket 25: Sonntags-Rückblick (Sunday until Monday noon).
-        const WeekReviewCard(),
         const SizedBox(height: 18),
         SectionHead('Biomarker',
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -280,53 +275,7 @@ class _OverviewTodayState extends State<OverviewToday> {
               ),
           ]),
         ),
-        const SizedBox(height: 18),
-        // ── tasks that fit today ──
-        ListenableBuilder(
-          listenable: NotionStore.instance,
-          builder: (context, _) {
-            final n = NotionStore.instance;
-            final top = suggest(n.tasks, e.total).take(3).toList();
-            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                const Text('HEUTE PASST', style: O.label),
-                const Spacer(),
-                GestureDetector(
-                  onTap: widget.onTasks,
-                  child: Container(
-                    height: 30,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    alignment: Alignment.center,
-                    decoration:
-                        BoxDecoration(color: O.pill, borderRadius: BorderRadius.circular(999)),
-                    child: const Text('Alle Aufgaben →',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: O.ink2)),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                decoration: tileDeco(),
-                child: !n.configured || top.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                            !n.configured
-                                ? 'Notion verbinden, dann erscheinen hier passende Aufgaben.'
-                                : 'Keine offenen Aufgaben.',
-                            style: O.small),
-                      )
-                    : Column(children: [
-                        for (var i = 0; i < top.length; i++)
-                          _FitRow(top[i], first: i == 0),
-                      ]),
-              ),
-            ]);
-          },
-        ),
-      ],
-    );
+    ]);
   }
 }
 
@@ -553,56 +502,6 @@ class _Reasons extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// "Heute passt" row: tap ticks the task off (with undo), as in the mockup.
-class _FitRow extends StatelessWidget {
-  final OTask t;
-  final bool first;
-  const _FitRow(this.t, {required this.first});
-  @override
-  Widget build(BuildContext context) => Press(
-        onTap: () {
-          final n = NotionStore.instance;
-          final lists = n.snapshot();
-          final uid = n.completeTask(t);
-          OToast.instance.show('In Notion abgehakt', undo: () => n.undo(uid, lists));
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration:
-              first ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
-          child: Row(children: [
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                  border: Border.all(color: O.ink3, width: 1.5),
-                  borderRadius: BorderRadius.circular(6)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: O.ink)),
-                const SizedBox(height: 2),
-                Text('${t.area ?? 'Aufgabe'} · ~${effortEst(t.effort)}', style: O.small),
-              ]),
-            ),
-            if (t.energy != null)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: O.pill, borderRadius: BorderRadius.circular(999)),
-                child: Text(t.energy!.toUpperCase(),
-                    style: const TextStyle(
-                        fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .5, color: O.ink2)),
-              ),
-          ]),
-        ),
-      );
 }
 
 class _Bio extends StatelessWidget {

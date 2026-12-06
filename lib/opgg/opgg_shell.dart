@@ -43,6 +43,7 @@ import 'opgg_glyph.dart';
 import 'opgg_focus.dart';
 import 'opgg_food.dart';
 import 'opgg_overview.dart';
+import 'opgg_pins.dart';
 import 'opgg_routines.dart';
 import 'opgg_profile.dart';
 import 'opgg_sleep.dart';
@@ -54,12 +55,12 @@ import 'opgg_tasks.dart';
 import 'opgg_toast.dart';
 
 enum OTab {
-  overview('Übersicht', 'Energie, Biomarker, Tag', Icons.change_history_rounded, true),
+  overview('Übersicht', 'Deine angepinnten Karten', Icons.change_history_rounded, true),
   tasks('Aufgaben', 'Notion nach Aufwand und Energie', Icons.check_box_outlined, true),
   routines('Routinen', 'Was regelmäßig dran ist', Icons.repeat_rounded, true), // Paket 17
   fitness('Fitness', 'Workouts, Sätze, Gewicht', Icons.fitness_center, true),
   focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
-  body('Körper', 'Gewicht und eigene Werte', Icons.monitor_weight_outlined, true),
+  body('Körper', 'Energie, Biomarker, eigene Werte', Icons.monitor_weight_outlined, true),
   nutrition('Ernährung', 'Kalorien, Makros, Mahlzeiten', Icons.restaurant_rounded, true), // Paket 16
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
 
@@ -754,7 +755,7 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.routines:
         final Widget today = switch (_tab) {
           OTab.fitness => FitnessToday(day: d),
-          OTab.body => const BodyToday(),
+          OTab.body => BodyToday(day: d),
           OTab.nutrition => NutritionToday(day: d),
           OTab.routines => RoutinesToday(onOpen: (t) => _go(OTab.values.byName(t))),
           OTab.tasks => TasksPage(
@@ -762,8 +763,7 @@ class _OpggShellState extends State<OpggShell> {
               onStart: _startTask,
               onSettings: _settings,
               onFocus: () => _go(OTab.focus)),
-          OTab.overview =>
-            OverviewToday(day: d, onStart: _startTask, onTasks: () => _go(OTab.tasks)),
+          OTab.overview => OverviewToday(day: d, onOpen: (t) => _go(OTab.values.byName(t))),
           OTab.sleep => SleepToday(day: d),
           _ => FocusToday(energy: Energy.of(d).total),
         };

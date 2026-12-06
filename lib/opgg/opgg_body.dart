@@ -20,6 +20,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'opgg_charts.dart';
 import 'opgg_data.dart';
+import 'opgg_overview.dart' show VitalsToday;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
@@ -399,8 +400,13 @@ String _when(BodyEntry? e) {
 
 // ── Heute ────────────────────────────────────────────────────────────────────
 
+/// Paket 26: whether "Wert eintragen" is open. Static so the Übersicht pin
+/// can open it; closes again after saving.
+final bodyEntryOpen = ValueNotifier<bool>(false);
+
 class BodyToday extends StatefulWidget {
-  const BodyToday({super.key});
+  final OpggDay day;
+  const BodyToday({super.key, required this.day});
   @override
   State<BodyToday> createState() => _BodyTodayState();
 }
@@ -420,9 +426,10 @@ class _BodyTodayState extends State<BodyToday> {
   Widget build(BuildContext context) {
     final app = context.read<AppState>();
     return ListenableBuilder(
-      listenable: Listenable.merge([BodyStore.instance, NotionStore.instance]),
+      listenable: Listenable.merge([BodyStore.instance, NotionStore.instance, bodyEntryOpen]),
       builder: (context, _) {
         final b = BodyStore.instance;
+        final open = bodyEntryOpen.value;
         final m = b.cur;
         final last = b.lastOf(m.id);
         // Start value: draft, else last entry; a value never entered starts
@@ -448,6 +455,8 @@ class _BodyTodayState extends State<BodyToday> {
         // the field for a new value.
         if (b.none) {
           return ListView(padding: pagePad(context), children: [
+            VitalsToday(day: widget.day),
+            const SizedBox(height: 24),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: wellDeco(),
@@ -469,9 +478,68 @@ class _BodyTodayState extends State<BodyToday> {
             ),
           ]);
         }
+        // Paket 26: the newest entry of any value, for the folded card.
+        BodyEntry? newest;
+        BodyMetric? newestM;
+        for (final x in b.metrics) {
+          final l = b.lastOf(x.id);
+          if (l != null && (newest == null || l.at.isAfter(newest.at))) {
+            newest = l;
+            newestM = x;
+          }
+        }
         return ListView(
           padding: pagePad(context),
           children: [
+            // Paket 26: Energie, Bericht, Biomarker, Puls heute (from the Übersicht).
+            VitalsToday(day: widget.day),
+            const SizedBox(height: 24),
+            const SectionHead('Werte'),
+            const SizedBox(height: 10),
+            if (!open)
+              // Paket 26: folded like Training and Wecker.
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                decoration: wellDeco(),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('zuletzt', style: O.small),
+                      const SizedBox(height: 2),
+                      Text(
+                          newest == null
+                              ? '—'
+                              : '${newestM!.name} ${_fmt(newest.v, newestM)} ${newestM.unit} · ${_when(newest)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: O.body),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 150,
+                    child: OButton('+ Wert eintragen', height: 40, onTap: () => bodyEntryOpen.value = true),
+                  ),
+                ]),
+              ),
+            if (open) ...[
+            Row(children: [
+              const Expanded(child: Text('Wert eintragen', style: O.body)),
+              Semantics(
+                button: true,
+                label: 'Einklappen',
+                child: GestureDetector(
+                  onTap: () => bodyEntryOpen.value = false,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: const BoxDecoration(color: O.pill, shape: BoxShape.circle),
+                    child: const Icon(Icons.keyboard_arrow_up, size: 20, color: O.ink2),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
             // Chips
             SizedBox(
               height: 36,
@@ -534,11 +602,11 @@ class _BodyTodayState extends State<BodyToday> {
                             OToast.instance.show(
                                 '${m.name} eingetragen${NotionStore.instance.configured ? ' · an Notion' : ''}',
                                 undo: undo);
+                            bodyEntryOpen.value = false; // Paket 26: folds again
                           }),
               ]),
             ),
-            const SizedBox(height: 24),
-            const SectionHead('Werte'),
+            ],
             const SizedBox(height: 10),
             Container(
               decoration: tileDeco(),

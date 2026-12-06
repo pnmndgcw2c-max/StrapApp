@@ -39,6 +39,12 @@ class _SleepTodayState extends State<SleepToday> {
     return ListView(
       padding: pagePad(context),
       children: [
+        // Paket 24 (Jonas, 06.12.): both reports on top – the KI sleep
+        // report (pen) and "Was war anders?" (no KI).
+        SleepReportHead(day: day),
+        const SizedBox(height: 8),
+        WhatDifferentCard(day: day),
+        const SizedBox(height: 24),
         // Paket 21a: naps the band found, to take over or drop.
         const DetectedCard(kind: ActivityKind.nap),
         const SectionHead('NACHT'),
@@ -53,20 +59,20 @@ class _SleepTodayState extends State<SleepToday> {
         _Alarm(
             day: day,
             onWind: () {
-              final c = _wind.currentContext;
-              if (c != null) {
-                Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
-              }
+              // Paket 24: the button on the alarm starts the wind-down too.
+              openWindDown();
+              setState(() {});
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final c = _wind.currentContext;
+                if (c != null) {
+                  Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
+                }
+              });
             }),
         const SizedBox(height: 24),
         SectionHead('WIND-DOWN', key: _wind),
         const SizedBox(height: 8),
         _WindDown(day: day),
-        // Paket 23: "Was war anders?" (no KI) and the KI sleep report.
-        const SizedBox(height: 24),
-        SleepReportHead(day: day),
-        const SizedBox(height: 8),
-        WhatDifferentCard(day: day),
       ],
     );
   }
@@ -301,6 +307,7 @@ class _AlarmState extends State<_Alarm> {
   Set<int>? _days; // 0=Mo..6=So, edited, not yet saved
   int? _win; // 0 = fest, else smart window in minutes (edited, not yet saved)
   bool _busy = false;
+  bool _open = false; // Paket 24: folded until tapped
   String? _err, _info;
 
   @override
@@ -346,14 +353,69 @@ class _AlarmState extends State<_Alarm> {
     final next = _nextFor(days, h, m);
     final until = next?.difference(now);
 
+    final bed = next == null ? '--:--' : hhmm(next.subtract(Duration(minutes: needOrGoal(widget.day).round())));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionHead('Wecker',
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Dot(dot),
             const SizedBox(width: 6),
             Text(on.isEmpty ? 'aus' : 'aktiv', style: O.small),
+            if (_open) ...[
+              const SizedBox(width: 4),
+              Press(
+                onTap: () => setState(() => _open = false),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.expand_less, size: 18, color: O.ink3),
+                ),
+              ),
+            ],
           ])),
       const SizedBox(height: 10),
+      // Paket 24: folded like the training on Fitness – one card with the
+      // time, its status and the bedtime; a tap opens the full alarm.
+      AnimatedSize(
+        duration: reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: !_open
+            ? Press(
+                onTap: () => setState(() => _open = true),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                  decoration: wellDeco(),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(on.isEmpty ? '--:--' : '${pad2(h)}:${pad2(m)}',
+                            style: TextStyle(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w300,
+                                height: 1.1,
+                                color: on.isEmpty ? O.dim : O.ink,
+                                fontFeatures: O.tabular)),
+                        const SizedBox(height: 4),
+                        Text(status, style: O.small, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        if (on.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text('Ins Bett um $bed', style: O.small),
+                        ],
+                      ]),
+                    ),
+                    Text(on.isEmpty ? 'Stellen' : 'Ändern', style: O.small),
+                    const Icon(Icons.chevron_right, size: 20, color: O.ink3),
+                  ]),
+                ),
+              )
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _full(
+                app, h, m, days, on, win, dirty, dot, status, next, until, bed, savedWin)),
+      ),
+    ]);
+  }
+
+  List<Widget> _full(AppState app, int h, int m, Set<int> days, Set<int> on, int win, bool dirty, Color dot,
+          String status, DateTime? next, Duration? until, String bed, int savedWin) =>
+      [
       Container(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 14),
         decoration: wellDeco(),
@@ -506,8 +568,7 @@ class _AlarmState extends State<_Alarm> {
       const Text(
           'Wiederholt sich an den markierten Tagen. Das Band vibriert auch ohne Handy in der Nähe.',
           style: O.small),
-    ]);
-  }
+    ];
 
   static bool _sameSet(Set<int> a, Set<int> b) => a.length == b.length && a.containsAll(b);
 
@@ -546,6 +607,7 @@ class _AlarmState extends State<_Alarm> {
         _m = null;
         _days = null;
         _win = null;
+        _open = false; // Paket 24: folds again once saved
         if (!onBand) {
           _info = app.isConnected
               ? 'Gespeichert – Band hat noch nicht geantwortet'
@@ -684,6 +746,8 @@ class _WindDownState extends State<_WindDown> {
     return 'opgg_wd_${n.year}${pad2(n.month)}${pad2(n.day)}';
   }
 
+  bool get _open => _breath != null || Prefs.getString(_kWdOpen, '') == _dayKey();
+
   Set<String> get _done => Prefs.getString(_dayKey(), '').split(',').where((e) => e.isNotEmpty).toSet();
 
   void _toggle(String id) {
@@ -762,7 +826,36 @@ class _WindDownState extends State<_WindDown> {
       ('br', 'Atmen', '4 min · Puls vom Band'),
     ];
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    // Paket 24: folded like the training on Fitness until started.
+    final folded = Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: wellDeco(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Dot(dot),
+          const SizedBox(width: 7),
+          Text(phase, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+          const Spacer(),
+          Text('Ruhe ${calm == null ? '—' : calm.round()}', style: O.small),
+        ]),
+        const SizedBox(height: 6),
+        Text(sub, style: O.small),
+        const SizedBox(height: 12),
+        OButton('Wind-down starten', height: 50, onTap: () {
+          HapticFeedback.mediumImpact();
+          openWindDown();
+          setState(() {});
+        }),
+      ]),
+    );
+
+    return AnimatedSize(
+      duration: reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: !_open
+          ? folded
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
         decoration: wellDeco(),
@@ -885,9 +978,24 @@ class _WindDownState extends State<_WindDown> {
       ),
       const SizedBox(height: 10),
       const Text('Wird nicht getrackt – nur für dich, jeden Abend neu.', style: O.small),
-    ]);
+      const SizedBox(height: 14),
+      OButton('Wind-down beenden', primary: false, height: 48, onTap: () {
+        Prefs.setString(_kWdOpen, '');
+        if (_breath != null) {
+          _breath = null;
+          _app?.releaseLiveHrView();
+        }
+        setState(() {});
+      }),
+    ]),
+    );
   }
 }
+
+/// Paket 24: the evening (day key) the wind-down was started on; it stays
+/// open that evening, also after leaving the tab.
+const _kWdOpen = 'opgg_wd_open';
+void openWindDown() => Prefs.setString(_kWdOpen, _WindDownState._dayKey());
 
 // ── Woche / Monat ─────────────────────────────────────────────────────────────
 

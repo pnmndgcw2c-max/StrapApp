@@ -21,6 +21,9 @@ import '../notify/battery_forecast.dart';
 import '../notify/tap_router.dart'
     show
         kRouteAlarm,
+        kRouteMovement,
+        kRouteRecap,
+        kRouteRecovery,
         kRouteDetectedActivities,
         kRouteProfile,
         kRouteSteps,
@@ -164,8 +167,20 @@ class _OpggShellState extends State<OpggShell> {
       DetectedStore.instance.focusId = routeId(s);
       unawaited(DetectedStore.instance.load(_app));
       _go(nap ? OTab.sleep : OTab.fitness);
-    } else if (path == kRouteWorkoutIdle || path == kRouteSteps) {
+    } else if (path == kRouteWorkoutIdle ||
+        path == kRouteSteps ||
+        // Paket 25: Bewegungs-Erinnerung (desk posture and the two-hour
+        // stillness nudge, which still carries the bare '/today').
+        path == kRouteMovement ||
+        path == '/today') {
       _go(OTab.fitness);
+    } else if (path == kRouteRecovery || path == kRouteRecap) {
+      // Paket 25: "Erholung bereit" and the Sunday lookback (its card).
+      _go(OTab.overview);
+    } else if (path == '/heart') {
+      // Paket 25: the health exception (illness signs, warm skin …) → Schlaf,
+      // where "Was war anders?" explains the night.
+      _go(OTab.sleep);
     } else if (path == kRouteAlarm) {
       _go(OTab.sleep);
     } else if (path == kRouteProfile) {

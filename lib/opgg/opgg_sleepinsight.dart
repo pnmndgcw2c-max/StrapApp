@@ -449,3 +449,55 @@ class _AlertPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AlertPainter o) => o.a != a || o.color != color;
 }
+
+/// Paket 25: the hint above the task suggestions, from today's alertness
+/// forecast. Null when there is nothing useful left to say for [nowHour]
+/// (hours since midnight, e.g. 14.5 = 14:30).
+String? alertTip(double troughStart, double troughEnd, double? peak, double nowHour) {
+  if (nowHour >= troughStart && nowHour < troughEnd) {
+    return 'Tief bis ca. ${_clock(troughEnd)} – eher leichte Aufgaben';
+  }
+  if (peak != null && nowHour < peak && peak - nowHour <= 3) {
+    return 'Hoch um ca. ${_clock(peak)} – gut für Schweres';
+  }
+  if (nowHour < troughStart && troughStart - nowHour <= 3) {
+    return 'Tief ab ca. ${_clock(troughStart)} – Schweres lieber vorher';
+  }
+  if (peak != null && nowHour < peak) {
+    return 'Hoch um ca. ${_clock(peak)} – gut für Schweres';
+  }
+  return null;
+}
+
+/// Paket 25: one line on the Aufgaben tab under "Passt zu Energie".
+class AlertHint extends StatefulWidget {
+  const AlertHint({super.key});
+  @override
+  State<AlertHint> createState() => _AlertHintState();
+}
+
+class _AlertHintState extends State<AlertHint> {
+  @override
+  void initState() {
+    super.initState();
+    // Loads at most every 10 minutes; the Schlaf tab may already have.
+    SleepInsights.instance.load(context.read<AppState>());
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: SleepInsights.instance,
+        builder: (context, _) {
+          final s = SleepInsights.instance;
+          final a = s.alert;
+          if (a == null) return const SizedBox.shrink();
+          final now = DateTime.now();
+          final tip = alertTip(a.troughStartHour, a.troughEndHour, s.peakHour, now.hour + now.minute / 60);
+          if (tip == null) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text('Wachheit: $tip', style: const TextStyle(fontSize: 12, color: O.ink2)),
+          );
+        },
+      );
+}

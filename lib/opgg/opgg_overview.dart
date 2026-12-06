@@ -18,6 +18,7 @@ import 'opgg_fitness.dart' show FitStore;
 import 'opgg_focus.dart';
 import 'opgg_tasks.dart';
 import 'opgg_toast.dart';
+import 'opgg_week.dart';
 
 /// What the Today bundle says, or — while it still withholds last night
 /// (it waits about an hour past wake) — the value the derive already stored
@@ -191,6 +192,8 @@ class _OverviewTodayState extends State<OverviewToday> {
           ),
         ),
         const ReportPanel(RKind.day),
+        // Paket 25: Sonntags-Rückblick (Sunday until Monday noon).
+        const WeekReviewCard(),
         const SizedBox(height: 18),
         SectionHead('Biomarker',
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [

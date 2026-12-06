@@ -17,6 +17,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
+import '../notify/notification_prefs.dart' show NotificationPrefs;
+import '../notify/notification_service.dart' show NotificationService;
 import '../data/csv_export.dart';
 import '../state/app_state.dart';
 import '../sync/file_log.dart';
@@ -108,6 +110,9 @@ class _OpggSettingsState extends State<OpggSettings> {
     final p = presetOf(cfg);
     _aiPreset = p < 0 ? 0 : p;
     _aiModel.text = p < 0 || cfg.savedModel.isEmpty ? kAiPresets[_aiPreset].model : cfg.savedModel;
+    NotificationPrefs.load().then((p) {
+      if (mounted) setState(() => _notif = p);
+    }, onError: (_) {});
     PackageInfo.fromPlatform().then((i) {
       if (mounted) setState(() => _version = i.version);
     }, onError: (_) {});
@@ -178,6 +183,16 @@ class _OpggSettingsState extends State<OpggSettings> {
               _row('Export',
                   sub: _exported ?? 'Alle Werte als CSV',
                   act: (_exporting ? 'Exportiert …' : 'Exportieren', _exporting ? null : _exportCsv)),
+            ]),
+            const SizedBox(height: 22),
+            // ── Meldungen (Paket 25) ──
+            const SectionHead('Meldungen'),
+            const SizedBox(height: 10),
+            _card([
+              _row('Bewegungs-Erinnerung',
+                  sub: 'nach 2 Stunden ohne Bewegung oder 90 Minuten am Schreibtisch: '
+                      'Meldung aufs iPhone, Band vibriert, wenn verbunden',
+                  toggle: (_notif?.movementEnabled ?? false, _notif == null ? null : (v) => _setMovement(app, v))),
             ]),
             const SizedBox(height: 22),
             // ── Update ──
@@ -565,6 +580,20 @@ class _OpggSettingsState extends State<OpggSettings> {
       _exported = 'Export fehlgeschlagen';
     }
     if (mounted) setState(() => _exporting = false);
+  }
+
+  // ── Meldungen (Paket 25): OpenStrap's own switches, stored by OpenStrap ──
+  NotificationPrefs? _notif;
+
+  Future<void> _setMovement(AppState app, bool on) async {
+    final next = (_notif ?? const NotificationPrefs()).copyWith(movementEnabled: on);
+    setState(() => _notif = next);
+    await next.save();
+    // Without iOS permission nothing can arrive: ask once when switched on.
+    if (on) await NotificationService.instance.ensurePermission();
+    // Re-run the scheduler like OpenStrap's own settings do, so "aus" also
+    // cancels a nudge that is already armed.
+    await app.refreshAiReminders();
   }
 
   // ── Update ──

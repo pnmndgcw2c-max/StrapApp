@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
 import 'opgg_focus.dart' show FPhase, FocusStore, finishFocus;
+import 'opgg_sleepinsight.dart' show AlertHint;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
@@ -187,6 +188,8 @@ class _TasksPageState extends State<TasksPage> {
               const Spacer(),
               const Text('aus Notion', style: O.small),
             ]),
+            // Paket 25: when today is low or high, from the alertness forecast.
+            const AlertHint(),
             const SizedBox(height: 8),
             list(fitting, 'Gerade passt keine offene Aufgabe zur Energie.'),
             const SizedBox(height: 16),

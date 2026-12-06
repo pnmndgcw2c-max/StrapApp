@@ -8,12 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../models/activity_suggestion.dart' show ActivityKind;
 import '../state/alarm_schedule.dart' show AlarmScheduleEntry;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/profile/alarm.dart' show AlarmArmState, alarmArmOf;
 import 'opgg_charts.dart';
 import 'opgg_data.dart';
+import 'opgg_detected.dart';
 import 'opgg_overview.dart' show Energy;
 import 'opgg_style.dart';
 import 'opgg_sync.dart' show NotionStore;
@@ -36,6 +38,8 @@ class _SleepTodayState extends State<SleepToday> {
     return ListView(
       padding: pagePad(context),
       children: [
+        // Paket 21a: naps the band found, to take over or drop.
+        const DetectedCard(kind: ActivityKind.nap),
         const SectionHead('NACHT'),
         const SizedBox(height: 8),
         _Night(day: day),

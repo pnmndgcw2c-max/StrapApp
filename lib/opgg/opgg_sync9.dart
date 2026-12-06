@@ -20,6 +20,10 @@ const _k9ExSeeded = 'opgg_p9_ex_seeded', _k9MetricsSeeded = 'opgg_p9_metrics_see
 const _k9NightsWritten = 'opgg_p9_nights_written', _k9DaysWritten = 'opgg_p9_days_written';
 const _k9NightsSig = 'opgg_p9_nights_sig', _k9DaysSig = 'opgg_p9_days_sig';
 const _k9Backfilled = 'opgg_p9_backfilled';
+const _k21SleepArt = 'opgg_p21_sleep_art'; // Paket 21a: column "Art" in "Schlaf"
+
+/// Paket 21a: "Art" in "Schlaf" tells a night from a nap (empty = night).
+const kArtNight = 'Nacht', kArtNap = 'Nickerchen';
 const _k10MetricsRepaired = 'opgg_p10_metrics_repaired';
 
 // ── schemas ────────────────────────────────────────────────────────────────────
@@ -71,6 +75,7 @@ Map<String, Object?> sleepSchema() => {
       'HRV (ms)': _num(),
       'Ruhepuls': _num(),
       'Atmung': _num(),
+      'Art': _sel(const [(kArtNight, 'blue'), (kArtNap, 'purple')]), // Paket 21a
     };
 
 /// One row per day: the three sides of the energy triangle and the energy.
@@ -137,6 +142,26 @@ Map<String, String> _map(String k) {
 extension NotionMirrors on NotionStore {
   List<Mirror> get _mirrors => [mSessions, mTrain, mSets, mUnits, mEx, mSleep, mDays, mMetrics, mReports, ..._mirrors16];
 
+  /// Paket 21a: the rows of "Schlaf" that are nights (naps have "Art" =
+  /// Nickerchen and never stand in for a night).
+  Iterable<NRow> get nightRows => mSleep.rows.where((r) => r.s('Art') != kArtNap);
+
+  /// Paket 21a: a detected nap that Jonas took over → its own row in
+  /// "Schlaf" with "Art" = Nickerchen. No undo window: OpenStrap has already
+  /// saved it.
+  void queueNap({required String id, required DateTime start, required DateTime end}) {
+    if (!configured) return;
+    queue = [
+      ...queue,
+      {
+        'op': 'nap', 'uid': 'nap${DateTime.now().microsecondsSinceEpoch}', 'nb': 0,
+        'id': id, 'a': start.millisecondsSinceEpoch, 'b': end.millisecondsSinceEpoch,
+      }
+    ];
+    _persistQueue();
+    syncSoon();
+  }
+
   /// Paket 9: the last mirror, shown at once on start.
   Future<void> loadMirrors() async {
     for (final m in _mirrors) {
@@ -161,7 +186,7 @@ extension NotionMirrors on NotionStore {
     for (final k in [_k9Units, _k9Ex, _k9Sets, _k9Sleep, _k9Days, _k9Metrics]) {
       Prefs.setString(k, '');
     }
-    for (final k in [_k9ColsSess, _k9ColsTrain, _k9ColsProfile, _k9ExSeeded, _k9MetricsSeeded, _k9Backfilled]) {
+    for (final k in [_k9ColsSess, _k9ColsTrain, _k9ColsProfile, _k9ExSeeded, _k9MetricsSeeded, _k9Backfilled, _k21SleepArt]) {
       Prefs.setBool(k, false);
     }
     for (final k in [_k9NightsWritten, _k9DaysWritten, _k9NightsSig, _k9DaysSig]) {
@@ -198,6 +223,11 @@ extension NotionMirrors on NotionStore {
     if (!Prefs.getBool(_k9ColsProfile, false) && profileDs != null) {
       await api.updateDataSource(profileDs!, {'Trainings pro Woche': _num()});
       Prefs.setBool(_k9ColsProfile, true);
+    }
+    // Paket 21a: "Art" tells a nap from a night (rows without it are nights).
+    if (!Prefs.getBool(_k21SleepArt, false)) {
+      await api.updateDataSource(sleepDs!, {'Art': sleepSchema()['Art']});
+      Prefs.setBool(_k21SleepArt, true);
     }
   }
 
@@ -315,7 +345,7 @@ extension NotionMirrors on NotionStore {
         if (on != null && wk != null) windows['${w['date']}'] = (onset: on, wake: wk);
       }
     } catch (_) {}
-    final rowN = {for (final x in mSleep.rows) if (x.start('Datum') case final d?) _day(d): x};
+    final rowN = {for (final x in nightRows) if (x.start('Datum') case final d?) _day(d): x};
     final rowD = {for (final x in mDays.rows) if (x.start('Datum') case final d?) _day(d): x};
     final need = sleepNeed?.call() ?? 480.0;
     var nN = 0, nD = 0, budget = 80;
@@ -433,10 +463,10 @@ extension NotionMirrors on NotionStore {
     final todayReady = st != null && st.overnightReady && (st.overnightDay == null || st.overnightDay == today);
     // F22: a row the app once wrote and that is gone now was deleted in
     // Notion; then the band must not stand in for it.
-    void fill(Mirror m, Map<String, String> cols, Set<String> written) {
+    void fill(Iterable<NRow> rows, Map<String, String> cols, Set<String> written) {
       final byKey = <String, List<TrendPoint>>{for (final k in cols.values) k: []};
       final have = <String>{};
-      for (final r in m.rows) {
+      for (final r in rows) {
         final d = r.start('Datum');
         if (d == null) continue;
         have.add(_day(d));
@@ -460,7 +490,7 @@ extension NotionMirrors on NotionStore {
     }
 
     if (sleepDs != null) {
-      fill(mSleep, const {
+      fill(nightRows, const {
         'Dauer (min)': 'sleep',
         'Tief (min)': 'deep',
         'REM (min)': 'rem',
@@ -471,10 +501,10 @@ extension NotionMirrors on NotionStore {
         'Atmung': 'resp_rate',
       }, _set(_k9NightsWritten));
     }
-    if (daysDs != null) fill(mDays, const {'Recovery': 'recovery', 'Stress': 'stress'}, _set(_k9DaysWritten));
+    if (daysDs != null) fill(mDays.rows, const {'Recovery': 'recovery', 'Stress': 'stress'}, _set(_k9DaysWritten));
     // Puls heute: the night from "Schlaf" (no band night).
     ({int onset, int wake})? night;
-    for (final r in mSleep.rows) {
+    for (final r in nightRows) {
       final a = r.start('Zeit'), b = r.end('Zeit');
       if (a == null || b == null) continue;
       if (night == null || b.millisecondsSinceEpoch ~/ 1000 > night.wake) {
@@ -543,6 +573,25 @@ extension NotionMirrors on NotionStore {
   /// Paket 9 ops. Returns false for ops it does not know.
   Future<bool> _push9(NotionApi api, Map<String, dynamic> op, Map<String, int> count) async {
     switch (op['op']) {
+      case 'nap':
+        // Paket 21a. Once per nap: the link remembers the row it made.
+        sleepDs ??= await _ensureDs(api, kSleepTitle, '🌙', sleepSchema(), _k9Sleep);
+        if (_sessionPages['nap:${op['id']}'] != null) return true;
+        final a = DateTime.fromMillisecondsSinceEpoch((op['a'] as num).toInt());
+        final b = DateTime.fromMillisecondsSinceEpoch((op['b'] as num).toInt());
+        final row = await api.createRow(sleepDs!, {
+          'Name': NotionApi.title('Nickerchen ${wdDm(a)} ${hhmm(a)}'),
+          'Datum': NotionApi.dateOnly(a),
+          'Zeit': NotionApi.date(a, b),
+          'Dauer (min)': NotionApi.number(b.difference(a).inMinutes),
+          'Art': NotionApi.select(kArtNap),
+        });
+        _sessionPages['nap:${op['id']}'] = '${row['id']}';
+        Prefs.setString(NotionStore._kSessPages, jsonEncode(_sessionPages));
+        mSleep.put(NRow.fromPage(row));
+        await mSleep.save();
+        count['Nickerchen'] = (count['Nickerchen'] ?? 0) + 1;
+        return true;
       case 'unit':
         unitsDs ??= await _ensureDs(api, kUnitsTitle, '📋', unitsSchema(), _k9Units);
         final lid = '${op['lid']}';

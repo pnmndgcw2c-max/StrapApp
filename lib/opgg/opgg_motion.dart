@@ -167,6 +167,70 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Paket 21c (F25, Jonas 06.12.): the tab list no longer grows out of the
+/// round button — that came too abruptly. It slides in calmly from the right
+/// edge and goes back out to the right, on the same critically damped spring
+/// with a slower response; reversible mid-way. With "Bewegung reduzieren" it
+/// only fades (Apple Health shows it without motion).
+class SlideIn extends StatefulWidget {
+  final bool open;
+  final Widget child;
+  final double response;
+  const SlideIn({super.key, required this.open, required this.child, this.response = 0.45});
+  @override
+  State<SlideIn> createState() => _SlideInState();
+}
+
+class _SlideInState extends State<SlideIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, value: widget.open ? 1 : 0, lowerBound: -0.1, upperBound: 1.1);
+  late Widget _last = widget.child;
+
+  @override
+  void didUpdateWidget(SlideIn old) {
+    super.didUpdateWidget(old);
+    if (widget.open) _last = widget.child;
+    if (widget.open != old.open) {
+      final to = widget.open ? 1.0 : 0.0;
+      if (reducedMotion(context)) {
+        _c.animateTo(to, duration: const Duration(milliseconds: 200), curve: Curves.linear);
+      } else {
+        _c.animateWith(SpringSimulation(appleSpring(response: widget.response), _c.value, to, _c.velocity));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = reducedMotion(context);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = _c.value.clamp(0.0, 1.0);
+        if (!widget.open && t < 0.01) return const SizedBox.shrink();
+        Widget w = child!;
+        if (still) {
+          w = Opacity(opacity: t, child: w);
+        } else {
+          // Only the last stretch fades, so the list reads as one sheet moving.
+          w = FractionalTranslation(
+            translation: Offset(1 - t, 0),
+            child: Opacity(opacity: (0.4 + 0.6 * t).clamp(0.0, 1.0), child: w),
+          );
+        }
+        return IgnorePointer(ignoring: !widget.open, child: w);
+      },
+      child: widget.open ? widget.child : _last,
+    );
+  }
+}
+
 /// Settings come down from the gear and go back up (Paket 20a); everything
 /// else in that switcher only fades. With "Bewegung reduzieren" all fade.
 Widget fromTopTransition(Widget child, Animation<double> a, {required Key slideKey}) {

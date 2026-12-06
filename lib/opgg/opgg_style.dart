@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'opgg_motion.dart';
 
 export 'opgg_glass.dart' show Glass, GlassFx;
-export 'opgg_motion.dart' show Press, Reveal, reducedMotion, fromTopTransition;
+export 'opgg_motion.dart' show Press, Reveal, SlideIn, reducedMotion, fromTopTransition;
 
 class O {
   O._();

@@ -26,7 +26,7 @@ void main() {
 
   test('Tab-Farben', () {
     expect(O.accentOf('overview'), O.ink);
-    expect(O.accentOf('tasks'), const Color(0xFFBF5AF2));
+    expect(O.accentOf('tasks'), const Color(0xFFAC8E68)); // Paket 14: braun
     expect(O.accentOf('fitness'), const Color(0xFFFF9F0A)); // Paket 13: orange
     expect(O.accentOf('focus'), const Color(0xFF0A84FF));
     expect(O.accentOf('body'), const Color(0xFF66D4CF));

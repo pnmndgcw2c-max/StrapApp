@@ -72,4 +72,24 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('x')), findsOneWidget);
   });
+
+  // Paket 21c (F25): the tab list slides in from the right and back out.
+  testWidgets('Tab-Liste kommt von rechts und geht nach rechts', (t) async {
+    Widget slide(bool open) => _app(SizedBox(
+          width: 300,
+          height: 300,
+          child: SlideIn(open: open, child: Container(key: const Key('s'), color: Colors.red)),
+        ));
+    await t.pumpWidget(slide(false));
+    expect(find.byKey(const Key('s')), findsNothing);
+    await t.pumpWidget(slide(true));
+    await t.pump(const Duration(milliseconds: 60));
+    final mid = t.getTopLeft(find.byKey(const Key('s'))).dx;
+    await t.pumpAndSettle();
+    final end = t.getTopLeft(find.byKey(const Key('s'))).dx;
+    expect(mid, greaterThan(end)); // came from the right
+    await t.pumpWidget(slide(false));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('s')), findsNothing);
+  });
 }

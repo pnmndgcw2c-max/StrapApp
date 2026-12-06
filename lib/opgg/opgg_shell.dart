@@ -16,11 +16,24 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../coach/coach_config.dart';
+import '../data/db.dart';
+import '../notify/battery_forecast.dart';
+import '../notify/tap_router.dart'
+    show
+        kRouteAlarm,
+        kRouteDetectedActivities,
+        kRouteProfile,
+        kRouteSteps,
+        kRouteWorkoutIdle,
+        kRouteWorkoutSuggestion,
+        routeId,
+        routePath;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/profile/devices.dart' show RePair;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
+import 'opgg_detected.dart';
 import 'opgg_charts.dart' show kPeriodDays;
 import 'opgg_fitness.dart';
 import 'opgg_glyph.dart';
@@ -115,6 +128,83 @@ class _OpggShellState extends State<OpggShell> {
     _notion.addListener(_onFocus);
     DictStore.instance.addListener(_onDict);
     _armMidnight();
+    // Paket 21a: a tapped notification lands in Delta (the old shell leaves
+    // it standing). A cold start may have set it before this shell existed.
+    _app = app;
+    app.navRequest.addListener(_tapSoon);
+    app.screenRequest.addListener(_tapSoon);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTap());
+  }
+
+  late final AppState _app;
+  bool _tapPending = false;
+  void _tapSoon() {
+    if (_tapPending) return;
+    _tapPending = true;
+    scheduleMicrotask(() {
+      _tapPending = false;
+      _onTap();
+    });
+  }
+
+  /// Paket 21a: where a notification tap leads in Delta. Detected efforts →
+  /// Fitness, naps → Schlaf, each with its card marked; the rest goes to the
+  /// tab it is about. Unknown ones just open the app.
+  void _onTap() {
+    if (!mounted) return;
+    final s = _app.screenRequest.value;
+    final tab = _app.navRequest.value;
+    if ((s == null || s.isEmpty) && tab < 0) return;
+    _app.screenRequest.value = null;
+    _app.navRequest.value = -1;
+    if (s == null || s.isEmpty) return;
+    final path = routePath(s);
+    if (path == kRouteDetectedActivities || path == kRouteWorkoutSuggestion) {
+      final nap = Uri.tryParse(s)?.queryParameters['kind'] == 'nap';
+      DetectedStore.instance.focusId = routeId(s);
+      unawaited(DetectedStore.instance.load(_app));
+      _go(nap ? OTab.sleep : OTab.fitness);
+    } else if (path == kRouteWorkoutIdle || path == kRouteSteps) {
+      _go(OTab.fitness);
+    } else if (path == kRouteAlarm) {
+      _go(OTab.sleep);
+    } else if (path == kRouteProfile) {
+      // Battery and band alerts: the tab list with the band window.
+      setState(() {
+        _closePops();
+        _menu = true;
+        _bandPop = true;
+      });
+    }
+  }
+
+  /// Paket 21b: OpenStrap's battery forecast for the Band pill, from the
+  /// stored battery readings; at most every 5 minutes.
+  BatteryForecast? _batt;
+  int _battAt = 0;
+  Future<void> _loadBattery() async {
+    final now = DateTime.now();
+    if (now.millisecondsSinceEpoch - _battAt < 5 * 60000) return;
+    _battAt = now.millisecondsSinceEpoch;
+    try {
+      final rows = await LocalDb.recentBandBatterySamples(limit: 400);
+      final f = const BatteryForecaster().forecast(
+        samples: [
+          for (final r in rows)
+            if (r['battery_pct'] != null && r['ts'] != null)
+              BatterySample(
+                tsSec: (r['ts'] as num).toInt(),
+                pct: (r['battery_pct'] as num).toDouble(),
+                charging: (r['charging'] as num?)?.toInt() == 1,
+              ),
+        ],
+        now: now,
+        wakeAt: now, // only the time it runs empty is read
+      );
+      if (mounted) setState(() => _batt = f);
+    } catch (_) {
+      // A forecast is a nicety; the pill works without it.
+    }
   }
 
   void _onFocus() {
@@ -137,6 +227,8 @@ class _OpggShellState extends State<OpggShell> {
     _notion.removeListener(_onFocus);
     _midnight?.cancel();
     DictStore.instance.removeListener(_onDict);
+    _app.navRequest.removeListener(_tapSoon);
+    _app.screenRequest.removeListener(_tapSoon);
     _pager.dispose();
     _page.dispose();
     _glowY.dispose();
@@ -363,6 +455,12 @@ class _OpggShellState extends State<OpggShell> {
             'Daten bis ${hhmm(DateTime.fromMillisecondsSinceEpoch(key * 1000))}');
       }
       _syncKey = key;
+      // Paket 21b: new band data → fresh battery forecast and proposals.
+      _battAt = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_loadBattery());
+        unawaited(DetectedStore.instance.load(app));
+      });
       _data = loadOpggDay(app.repo).then((band) {
         _bandDay = band;
         final d = _notion.overlay(band);
@@ -462,19 +560,11 @@ class _OpggShellState extends State<OpggShell> {
             ),
           ),
         ToastBar(dot: syncColor(_notion.state), top: head + 4),
-        if (_bandPop || _syncPop)
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => setState(_closePops),
-              child: const ColoredBox(color: Colors.transparent),
-            ),
-          ),
-        // Paket 20a: the tab list grows out of the round button bottom right
-        // and shrinks back into it (was a plain fade, F20).
+        // Paket 21c (F25): the tab list slides in calmly from the right
+        // (it grew too abruptly out of the round button).
         Positioned.fill(
-          child: Reveal(
+          child: SlideIn(
             open: _menu,
-            from: Alignment.bottomRight,
             child: _TabList(
                     key: const ValueKey('tabs'),
                     current: _tab,
@@ -484,12 +574,14 @@ class _OpggShellState extends State<OpggShell> {
                     focus: _focus.phase,
                     todos: todos,
                     // Paket 13: Band and Sync live only here now, top left.
+                    // F24: a pill opens its window over the tab list; the
+                    // list stays open.
                     pills: Row(mainAxisSize: MainAxisSize.min, children: [
                       _Pill(
                         onTap: () => setState(() {
-                          final v = !_bandPop;
-                          _closePops();
-                          _bandPop = v;
+                          _bandPop = !_bandPop;
+                          _syncPop = false;
+                          if (_bandPop) unawaited(_loadBattery());
                         }),
                         onLongPress: () => _held(() async {
                           if (!app.isPaired) return;
@@ -500,16 +592,16 @@ class _OpggShellState extends State<OpggShell> {
                         children: [
                           Dot(_holdBand ? O.orange : bandState(app).color),
                           const SizedBox(width: 6),
-                          const Text('Band',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2)),
+                          Text('Band${battShort(_batt) == null ? '' : ' · ${battShort(_batt)}'}',
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2, fontFeatures: O.tabular)),
                         ],
                       ),
                       const SizedBox(width: 8),
                       _Pill(
                         onTap: () => setState(() {
-                          final v = !_syncPop;
-                          _closePops();
-                          _syncPop = v;
+                          _syncPop = !_syncPop;
+                          _bandPop = false;
                         }),
                         onLongPress: () => _held(() async {
                           if (app.isPaired) {
@@ -542,8 +634,17 @@ class _OpggShellState extends State<OpggShell> {
                   ),
           ),
         ),
-        if (_bandPop) _BandPopover(app: app),
-        if (_syncPop)
+        // F24: above the tab list, so a tap beside the window reaches it and
+        // closes only the window.
+        if (_menu && (_bandPop || _syncPop))
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => setState(() => _bandPop = _syncPop = false),
+              child: const ColoredBox(color: Colors.transparent),
+            ),
+          ),
+        if (_menu && _bandPop) _BandPopover(app: app, batt: _batt),
+        if (_menu && _syncPop)
           _SyncPopover(
               n: _notion,
               onUndo: () {
@@ -1103,9 +1204,21 @@ class _TabList extends StatelessWidget {
                     : ListView(
                         key: const ValueKey('tabs'),
                         padding: EdgeInsets.fromLTRB(16, top + 8 + gearRow, 16, 110),
+                        // Paket 21c: two cards side by side, so more tabs
+                        // fit without scrolling.
                         children: [
-                          for (final t in OTab.values) ...[
-                            _card(t),
+                          for (var i = 0; i < OTab.values.length; i += 2) ...[
+                            IntrinsicHeight(
+                              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                Expanded(child: _card(OTab.values[i])),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: i + 1 < OTab.values.length
+                                      ? _card(OTab.values[i + 1])
+                                      : const SizedBox.shrink(),
+                                ),
+                              ]),
+                            ),
                             const SizedBox(height: 12),
                           ],
                         ],
@@ -1162,15 +1275,19 @@ class _TabList extends StatelessWidget {
   Widget _card(OTab t) {
     final todo = todos[t];
     final cur = t == current;
+    // Paket 21c (Jonas, 06.12.): only symbol, name and the to-do dot; the
+    // line below is gone (it stays readable for VoiceOver).
     return Semantics(
       button: true,
       selected: cur,
+      label: todo == null ? t.label : '${t.label}, $todo',
+      excludeSemantics: true,
       child: Press(
         shrink: true, // Paket 20b
         onTap: () => onPick(t),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 84),
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          constraints: const BoxConstraints(minHeight: 96),
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
           // Paket 12: solid grey like the cards in Apple Health; the open
           // tab keeps a fine white edge.
           decoration: BoxDecoration(
@@ -1178,35 +1295,20 @@ class _TabList extends StatelessWidget {
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: cur ? const Color(0x47FFFFFF) : O.gray6),
           ),
-          child: Row(children: [
-            // Paket 12: symbol without its frame, in the tab colour like Health.
-            SizedBox(
-              width: 34,
-              height: 44,
-              child: Center(child: Glyph(t.name, size: 28, color: O.accentOf(t.name))),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(
-                    child: Text(t.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
-                  ),
-                  if (todo != null) ...[
-                    const SizedBox(width: 8),
-                    // Paket 11: the list stays neutral; only a to-do shows the tab colour.
-                    Dot(O.accentOf(t.name), blink: false),
-                  ],
-                ]),
-                const SizedBox(height: 3),
-                Text(todo ?? t.hint,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: todo == null ? O.ink3 : O.accentOf(t.name))),
-              ]),
-            ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // Paket 12: symbol without its frame, in the tab colour like Health.
+              Glyph(t.name, size: 28, color: O.accentOf(t.name)),
+              const Spacer(),
+              // Paket 11: the list stays neutral; only a to-do shows the tab colour.
+              if (todo != null) Padding(padding: const EdgeInsets.only(top: 4), child: Dot(O.accentOf(t.name), blink: false)),
+            ]),
+            const Spacer(),
+            const SizedBox(height: 12),
+            Text(t.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
           ]),
         ),
       ),
@@ -1214,14 +1316,35 @@ class _TabList extends StatelessWidget {
   }
 }
 
+/// Paket 21b: how long the band still lasts, short for the pill ("2 T",
+/// "14 h", "lädt"); null when OpenStrap cannot tell yet.
+String? battShort(BatteryForecast? f) {
+  if (f == null) return null;
+  if (f.note == ForecastNote.charging) return 'lädt';
+  final e = f.predictedEmptyAt;
+  if (e == null) return null;
+  final h = e.difference(DateTime.now()).inHours;
+  if (h < 0) return null;
+  return h >= 48 ? '${(h / 24).floor()} T' : '$h h';
+}
+
+/// The same, in words for the band window.
+String battLong(BatteryForecast? f) {
+  if (f?.note == ForecastNote.charging) return 'Band lädt';
+  final e = f?.predictedEmptyAt;
+  if (e == null) return 'Reicht bis —';
+  return 'Reicht bis ca. ${kWd[e.weekday - 1]} ${hhmm(e)} Uhr';
+}
+
 class _BandPopover extends StatelessWidget {
   final AppState app;
-  const _BandPopover({required this.app});
+  final BatteryForecast? batt; // Paket 21b
+  const _BandPopover({required this.app, this.batt});
   @override
   Widget build(BuildContext context) {
     final band = bandState(app);
     final top = MediaQuery.of(context).padding.top + 60; // Paket 13: under the pills in the tab list
-    final batt = app.device.batteryPct;
+    final pct = app.device.batteryPct;
     final last = app.lastSynced?.tsEpoch;
     final hr = app.liveHr;
     return Positioned(
@@ -1243,12 +1366,15 @@ class _BandPopover extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             Row(children: [
-              _stat('Akku', batt == null ? '—' : '${batt.round()} %'),
+              _stat('Akku', pct == null ? '—' : '${pct.round()} %'),
               _stat('Puls', hr == null ? '—' : '$hr'),
               _stat('Daten bis',
                   last == null ? '—' : hhmm(DateTime.fromMillisecondsSinceEpoch(last * 1000))),
             ]),
             const SizedBox(height: 8),
+            // Paket 21b: OpenStrap's forecast from the battery readings.
+            Text(battLong(batt), style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+            const SizedBox(height: 6),
             const Text('Gedrückt halten: Daten jetzt abholen',
                 style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),

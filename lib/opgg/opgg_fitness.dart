@@ -20,12 +20,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/db.dart';
+import '../models/activity_suggestion.dart' show ActivityKind;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/activity/catalogue.dart' show exerciseByKey, exerciseLibrary;
 import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
+import 'opgg_detected.dart';
 import 'opgg_mirror.dart' show NRow, bareId;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
@@ -872,6 +874,8 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: ListView(
               padding: pagePad(context),
               children: [
+                // Paket 21a: efforts the band found without a started workout.
+                const DetectedCard(kind: ActivityKind.workout),
                 // Einheit
                 GestureDetector(
                   onTap: () => setState(() {

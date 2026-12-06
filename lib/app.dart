@@ -640,6 +640,9 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     // Leave the request standing if there is no shell to act on it — the next
     // one consumes it in its post-frame callback rather than finding it eaten.
     if (app == null || !mounted) return;
+    // OPGG Paket 21a: Delta's shell takes notification taps itself; the old
+    // shell must neither push its screens nor eat the request.
+    if (Prefs.getBool('opgg_ui', true)) return;
     final s = app.screenRequest.value;
     final tab = app.navRequest.value;
     app.screenRequest.value = null;

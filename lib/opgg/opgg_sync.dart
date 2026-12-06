@@ -19,7 +19,7 @@ import 'opgg_ai.dart' show Report;
 import 'opgg_data.dart';
 import 'opgg_focus.dart' show FocusSession, FocusStore;
 import 'opgg_mirror.dart';
-import 'opgg_style.dart' show wdDm, de, kWd;
+import 'opgg_style.dart' show wdDm, de, kWd, hhmm;
 
 part 'opgg_sync9.dart';
 part 'opgg_sync16.dart';

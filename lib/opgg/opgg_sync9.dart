@@ -112,6 +112,8 @@ const _kNouns = {
   'Körperwert': 'Körperwerte', 'Profil': 'Profil', 'Einheit': 'Einheiten', 'Übung': 'Übungen',
   'Messwert': 'Messwerte', 'Nacht': 'Nächte', 'Tag': 'Tageswerte',
   'Mahlzeit': 'Mahlzeiten', 'Routine': 'Routinen', 'Routinen-Eintrag': 'Routinen-Einträge',
+  'Tagebuch-Eintrag': 'Tagebuch-Einträge', 'Tagebuch-Tag': 'Tagebuch-Tage', 'Einfluss': 'Einflüsse',
+  'Krankheit': 'Krankheiten', 'Ziel': 'Ziele', 'Hinweis': 'Hinweise', // Paket 27
 };
 
 String syncSummary(Map<String, int> n) => [
@@ -140,7 +142,7 @@ Map<String, String> _map(String k) {
 }
 
 extension NotionMirrors on NotionStore {
-  List<Mirror> get _mirrors => [mSessions, mTrain, mSets, mUnits, mEx, mSleep, mDays, mMetrics, mReports, ..._mirrors16];
+  List<Mirror> get _mirrors => [mSessions, mTrain, mSets, mUnits, mEx, mSleep, mDays, mMetrics, mReports, ..._mirrors16, ..._mirrors27];
 
   /// Paket 21a: the rows of "Schlaf" that are nights (naps have "Art" =
   /// Nickerchen and never stand in for a night).
@@ -174,6 +176,7 @@ extension NotionMirrors on NotionStore {
     daysDs = NotionStore._nz(Prefs.getString(_k9Days, ''));
     metricsDs = NotionStore._nz(Prefs.getString(_k9Metrics, ''));
     _load16();
+    _load27();
     mirrorsLoaded = true;
     mirrorStamp++;
     _changed();
@@ -194,6 +197,7 @@ extension NotionMirrors on NotionStore {
     }
     unitsDs = exDs = setsDs = sleepDs = daysDs = metricsDs = null;
     _clear16();
+    _clear27();
     mirrorStamp++;
   }
 

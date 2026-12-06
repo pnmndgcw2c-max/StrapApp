@@ -25,7 +25,7 @@ void main() {
   test('jede Karte hat eine eigene Id und einen echten Tab', () {
     final ids = kPins.map((p) => p.id).toList();
     expect(ids.toSet().length, ids.length);
-    const tabs = {'overview', 'tasks', 'routines', 'fitness', 'focus', 'body', 'nutrition', 'sleep'};
+    const tabs = {'overview', 'tasks', 'routines', 'fitness', 'focus', 'body', 'nutrition', 'diary', 'health', 'sleep'};
     for (final p in kPins) {
       expect(tabs, contains(p.tab));
     }

@@ -13,9 +13,10 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'opgg_body.dart' show bodyEntryOpen;
 import 'opgg_data.dart';
+import 'opgg_diary.dart' show diaryOn;
 import 'opgg_focus.dart' show FocusStore;
+import 'opgg_health.dart' show healthFlags, hintRecOf, illFormOpen, loadFlags;
 import 'opgg_food.dart' show allMeals, fmtThousands, kcalTarget, mealsOn, sumOf;
-import 'opgg_motion.dart' show Press;
 import 'opgg_move.dart' show stepGoalOf;
 import 'opgg_overview.dart' show Energy, pick;
 import 'opgg_routines.dart' show allRoutines, stateOf;
@@ -104,6 +105,27 @@ final List<PinDef> kPins = [
     final ms = FocusStore.instance.onDay(DateTime.now()).fold<int>(0, (a, s) => a + s.studiedMs);
     return PinVal(ms == 0 ? '—' : '${ms ~/ 60000}', unit: ms == 0 ? '' : 'min', sub: 'Session starten');
   }),
+  // Paket 27
+  PinDef('einfluss', 'diary', 'Einfluss eintragen', (app, d) {
+    final n = NotionStore.instance.configured ? diaryOn(DateTime.now()).length : 0;
+    return PinVal('+', sub: n == 0 ? 'heute noch nichts' : 'heute $n eingetragen');
+  }, action: true),
+  PinDef('hinweis', 'health', 'Hinweis', (app, d) {
+    final f = healthFlags.value;
+    if (f == null) {
+      loadFlags(app); // shows on the next build
+      return const PinVal('—', sub: 'von OpenStrap');
+    }
+    final now = DateTime.now();
+    final fresh = f.where((x) => !x.$1.isBefore(DateTime(now.year, now.month, now.day - 2))).lastOrNull;
+    final r = fresh == null ? null : hintRecOf(fresh.$1);
+    final open = fresh != null && (r == null || r.s('Ergebnis') == 'offen');
+    return open
+        ? PinVal('!', sub: fresh.$2.split(' – ').first)
+        : const PinVal('—', sub: 'nichts Auffälliges');
+  }),
+  PinDef('krank', 'health', 'Krankheit eintragen', (app, d) => const PinVal('+', sub: 'Art, seit wann, Stärke'),
+      action: true, before: () => illFormOpen.value = true),
 ];
 
 /// Pinned until Jonas chooses himself (Paket 26).
@@ -152,7 +174,7 @@ class _OverviewTodayState extends State<OverviewToday> {
     final app = context.watch<AppState>();
     final pins = [for (final id in _ids) kPins.firstWhere((p) => p.id == id)];
     return ListenableBuilder(
-      listenable: Listenable.merge([NotionStore.instance, FocusStore.instance]),
+      listenable: Listenable.merge([NotionStore.instance, FocusStore.instance, healthFlags]),
       builder: (context, _) => ListView(
         padding: pagePad(context),
         children: [

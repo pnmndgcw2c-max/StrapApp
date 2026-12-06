@@ -33,6 +33,12 @@ const kTabGlyphs = {
   // two circular arrows (Paket 17, prototype 04.12.)
   'routines':
       '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M12 3a9 9 0 0 1 8.5 6h-2.2A7 7 0 0 0 5.6 8.5L8 11H2V5l2.2 2.2A9 9 0 0 1 12 3zm-8.5 12h2.2a7 7 0 0 0 12.7.5L16 13h6v6l-2.2-2.2A9 9 0 0 1 3.5 15z"/></svg>',
+  // book with a bookmark (Paket 27, mockup draft A)
+  'diary':
+      '<svg viewBox="0 0 24 24" fill="#ffffff" fill-rule="evenodd"><path fill-rule="evenodd" d="M6.5 2.5h11A2.5 2.5 0 0 1 20 5v14.5a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 19V5a2.5 2.5 0 0 1 2.5-2.5zM13 2.5v7.5l2-1.6 2 1.6V2.5z"/></svg>',
+  // plain heart (Paket 27)
+  'health':
+      '<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.3 3.1 4.5 6.7 4.5c2.1 0 3.6 1.1 4.6 2.6 1-1.5 2.5-2.6 4.6-2.6 3.6 0 5.7 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
   'settings':
       '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
 };

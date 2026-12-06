@@ -37,9 +37,11 @@ import '../ui2/profile/devices.dart' show RePair;
 import 'opgg_data.dart';
 import 'opgg_body.dart';
 import 'opgg_detected.dart';
+import 'opgg_diary.dart';
 import 'opgg_charts.dart' show kPeriodDays;
 import 'opgg_fitness.dart';
 import 'opgg_glyph.dart';
+import 'opgg_health.dart';
 import 'opgg_focus.dart';
 import 'opgg_food.dart';
 import 'opgg_overview.dart';
@@ -62,6 +64,8 @@ enum OTab {
   focus('Fokus', 'Lern- und Arbeitssessions', Icons.timer_outlined, true),
   body('Körper', 'Energie, Biomarker, eigene Werte', Icons.monitor_weight_outlined, true),
   nutrition('Ernährung', 'Kalorien, Makros, Mahlzeiten', Icons.restaurant_rounded, true), // Paket 16
+  diary('Tagebuch', 'Einflüsse, Stimmung, was es mit dir macht', Icons.menu_book_rounded, true), // Paket 27
+  health('Gesundheit', 'Krankheiten, Hinweise, Ziele', Icons.favorite_rounded, true), // Paket 27
   sleep('Schlaf', 'Nacht, Wecker, Wind-down', Icons.dark_mode_rounded, true);
 
   const OTab(this.label, this.hint, this.icon, this.hasTrend);
@@ -179,9 +183,9 @@ class _OpggShellState extends State<OpggShell> {
       // Paket 25: "Erholung bereit" and the Sunday lookback (its card).
       _go(OTab.overview);
     } else if (path == '/heart') {
-      // Paket 25: the health exception (illness signs, warm skin …) → Schlaf,
-      // where "Was war anders?" explains the night.
-      _go(OTab.sleep);
+      // Paket 27: the health exception (illness signs, warm skin …) → Gesundheit,
+      // where the hint waits with "Krankheit eintragen" / "Mir geht's gut".
+      _go(OTab.health);
     } else if (path == kRouteAlarm) {
       _go(OTab.sleep);
     } else if (path == kRouteProfile) {
@@ -753,6 +757,8 @@ class _OpggShellState extends State<OpggShell> {
       case OTab.body:
       case OTab.nutrition:
       case OTab.routines:
+      case OTab.diary:
+      case OTab.health:
         final Widget today = switch (_tab) {
           OTab.fitness => FitnessToday(day: d),
           OTab.body => BodyToday(day: d),
@@ -765,6 +771,8 @@ class _OpggShellState extends State<OpggShell> {
               onFocus: () => _go(OTab.focus)),
           OTab.overview => OverviewToday(day: d, onOpen: (t) => _go(OTab.values.byName(t))),
           OTab.sleep => SleepToday(day: d),
+          OTab.diary => DiaryToday(onSettings: _settings),
+          OTab.health => HealthToday(day: d, onSettings: _settings),
           _ => FocusToday(energy: Energy.of(d).total),
         };
         return _FadeIn(
@@ -808,6 +816,8 @@ class _OpggShellState extends State<OpggShell> {
                 OTab.body => BodyPeriod(n: n, day: d),
                 OTab.nutrition => NutritionPeriod(n: n, day: d),
                 OTab.routines => RoutinesPeriod(n: n),
+                OTab.diary => DiaryPeriod(n: n, day: d),
+                OTab.health => HealthPeriod(day: d, n: n),
                 _ => FocusPeriod(n: n),
               },
             ),

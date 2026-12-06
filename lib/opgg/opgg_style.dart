@@ -55,6 +55,8 @@ class O {
   static const indigo = Color(0xFF5E5CE6); // Schlaf
   static const yellow = Color(0xFFFFD60A); // Routinen (Jonas, Paket 17)
   static const nutrition = green; // Ernährung (Jonas, Paket 16)
+  static const diary = cyan; // Tagebuch (Jonas, Paket 27)
+  static const health = Color(0xFFFF375F); // Gesundheit, Apple Pink (Jonas, Paket 27)
 
   /// Colour of a tab by its id (`OTab.name`); overview/settings → white.
   static Color accentOf(String tab) => switch (tab) {
@@ -65,6 +67,8 @@ class O {
         'sleep' => indigo,
         'nutrition' => nutrition,
         'routines' => yellow,
+        'diary' => diary,
+        'health' => health,
         _ => ink,
       };
 

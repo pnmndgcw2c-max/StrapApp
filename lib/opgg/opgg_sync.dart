@@ -23,6 +23,7 @@ import 'opgg_style.dart' show wdDm, de, kWd, hhmm;
 
 part 'opgg_sync9.dart';
 part 'opgg_sync16.dart';
+part 'opgg_sync27.dart';
 
 // ── schema (created by OPGG on the shared "OPGG" page) ─────────────────────
 
@@ -637,6 +638,9 @@ class NotionStore extends ChangeNotifier {
   String? foodDs, mealsDs, routDs, rlogDs;
   final mFood = Mirror('lebensmittel'), mMeals = Mirror('mahlzeiten');
   final mRout = Mirror('routinen'), mRlog = Mirror('routinenlog');
+  // Paket 27: Tagebuch und Gesundheit (see opgg_sync27.dart).
+  final Map<String, String?> _ds27 = {};
+  final Map<String, Mirror> _m27 = {for (final k in kP27.keys) k: Mirror('p27_$k')};
   bool mirrorsLoaded = false;
   void _changed() => notifyListeners();
   int mirrorStamp = 0; // changes whenever a mirror changed (screens reload)
@@ -1195,6 +1199,7 @@ class NotionStore extends ChangeNotifier {
       // Paket 9 tables and new columns (once).
       await _ensure9(api);
       await _ensure16(api);
+      await _ensure27(api);
       // 1. push queued writes in order; a transient failure stops the run.
       //    Values typed before "Körperwerte" existed go along once (8b).
       if (bodyDs == null && bodyBackfill != null && !Prefs.getBool(_kBodyAdopted, false)) _backfillBody();
@@ -1242,6 +1247,7 @@ class NotionStore extends ChangeNotifier {
       // 5. Paket 9: the other tables, one-time copies, nights and days.
       await _pull9(api, full: full);
       await _pull16(api, full: full);
+      await _pull27(api, full: full);
       count['Übung'] = (count['Übung'] ?? 0) + await _seedExercises(api);
       count['Messwert'] = (count['Messwert'] ?? 0) + await _seedMetrics(api);
       final (nights, days) = await _writeNights(api);
@@ -1277,6 +1283,7 @@ class NotionStore extends ChangeNotifier {
   Future<void> _push(NotionApi api, Map<String, dynamic> op, Map<String, int> count) async {
     if (await _push9(api, op, count)) return;
     if (await _push16(api, op, count)) return;
+    if (await _push27(api, op, count)) return;
     void add(String k) => count[k] = (count[k] ?? 0) + 1;
     switch (op['op']) {
       case 'session':

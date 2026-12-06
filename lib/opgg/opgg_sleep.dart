@@ -17,6 +17,7 @@ import 'opgg_charts.dart';
 import 'opgg_data.dart';
 import 'opgg_detected.dart';
 import 'opgg_overview.dart' show Energy;
+import 'opgg_sleepinsight.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart' show NotionStore;
 
@@ -43,6 +44,9 @@ class _SleepTodayState extends State<SleepToday> {
         const SectionHead('NACHT'),
         const SizedBox(height: 8),
         _Night(day: day),
+        // Paket 23: OpenStrap's alertness forecast for today.
+        const SizedBox(height: 12),
+        const AlertnessCard(),
         const SizedBox(height: 24),
         const SectionHead('WECKER'),
         const SizedBox(height: 8),
@@ -58,6 +62,11 @@ class _SleepTodayState extends State<SleepToday> {
         SectionHead('WIND-DOWN', key: _wind),
         const SizedBox(height: 8),
         _WindDown(day: day),
+        // Paket 23: "Was war anders?" (no KI) and the KI sleep report.
+        const SizedBox(height: 24),
+        SleepReportHead(day: day),
+        const SizedBox(height: 8),
+        WhatDifferentCard(day: day),
       ],
     );
   }

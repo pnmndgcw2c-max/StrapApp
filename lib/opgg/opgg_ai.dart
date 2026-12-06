@@ -27,6 +27,7 @@ import 'opgg_fitness.dart' show FitSession, FitStore, exName, fmtSet;
 import 'opgg_focus.dart';
 import 'opgg_mirror.dart' show NRow;
 import 'opgg_overview.dart';
+import 'opgg_sleepinsight.dart' show SleepInsights;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_tasks.dart';
@@ -90,18 +91,18 @@ String fillTemplate(Map<String, String> v) {
 
 // ── kinds and periods ────────────────────────────────────────────────────────
 
-enum RKind { day, week, month, tasksWeek, tasksMonth, fitWeek, fitMonth }
+enum RKind { day, week, month, tasksWeek, tasksMonth, fitWeek, fitMonth, sleep }
 
 extension RKindX on RKind {
   bool get isTasks => this == RKind.tasksWeek || this == RKind.tasksMonth;
   bool get isFit => this == RKind.fitWeek || this == RKind.fitMonth;
   bool get needsDay => !isTasks && !isFit;
   String get reportName => switch (this) {
-        RKind.day => 'Tagesbericht',
+        RKind.day || RKind.sleep => 'Tagesbericht', // Paket 23: "Tagesbericht Schlaf" (no new Art in Notion)
         RKind.week || RKind.tasksWeek || RKind.fitWeek => 'Wochenbericht',
         RKind.month || RKind.tasksMonth || RKind.fitMonth => 'Monatsbericht',
       };
-  String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : 'Übersicht';
+  String get area => isTasks ? 'Aufgaben' : isFit ? 'Fitness' : this == RKind.sleep ? 'Schlaf' : 'Übersicht';
 }
 
 DateTime _d(DateTime t) => DateTime(t.year, t.month, t.day);
@@ -129,6 +130,9 @@ class RPeriod {
       case RKind.day:
         final y = DateTime(t.year, t.month, t.day - 1);
         return RPeriod([y], [t], 1, 'gestern, ${wdDm(y)}', 'heute, ${wdDm(t)}');
+      case RKind.sleep: // Paket 23: Rückblick = last night, Ausblick = today
+        final y = DateTime(t.year, t.month, t.day - 1);
+        return RPeriod([y], [t], 1, 'letzte Nacht (${_dm(y)} auf ${_dm(t)})', 'heute, ${wdDm(t)}');
       // Paket 14 (Jonas, 03.12.): the report covers the range picked on the
       // Verlauf page — the last 7 or 30 days up to today (Ausblick), set
       // against the same span before it (Rückblick). No days left over.
@@ -316,7 +320,59 @@ List<(String, String)> _todayBlock(OpggDay d) {
   ];
 }
 
-List<String> _notes(OpggDay? d, RKind k) => [
+/// Paket 23: last night against Jonas' own nights, plus OpenStrap's findings.
+List<(String, String)> _sleepNightBlock(OpggDay d) {
+  final last = d.latest('sleep');
+  final night = last == null ? null : DateTime.fromMillisecondsSinceEpoch(last.t * 1000);
+  final before = night == null
+      ? const <DateTime>[]
+      : [for (var i = 1; i <= 28; i++) DateTime(night.year, night.month, night.day - i)];
+  double? on(String k) => night == null ? null : d.on(k, night);
+  double? avg(String k) => avgOf([for (final x in before) d.on(k, x)]);
+  String both(String k, {int dec = 0, String unit = '', bool time = false}) {
+    String f(double? v) => v == null ? _na : (time ? hMin(v) : _n(v, dec: dec, unit: unit));
+    return '${f(on(k))} (Ø 28 Nächte davor: ${f(avg(k))})';
+  }
+
+  final n = d.night;
+  return [
+    ('Nacht', night == null ? _na : 'endete ${wdDm(night)}'),
+    (
+      'Zeit im Bett',
+      n == null
+          ? _na
+          : '${hhmm(DateTime.fromMillisecondsSinceEpoch(n.onset * 1000))} – ${hhmm(DateTime.fromMillisecondsSinceEpoch(n.wake * 1000))}'
+    ),
+    ('Schlaf', both('sleep', time: true)),
+    ('Tiefschlaf', both('deep', time: true)),
+    ('REM', both('rem', time: true)),
+    ('Effizienz', both('efficiency', unit: '%')),
+    ('HRV', both('hrv', unit: 'ms')),
+    ('Ruhepuls', both('resting_hr', unit: 'bpm')),
+    ('Atemfrequenz', both('resp_rate', dec: 1, unit: '/min')),
+    ('Stress nachts (0–100)', both('stress')),
+    ('Recovery (0–100)', both('recovery')),
+    ...SleepInsights.instance.aiLines(),
+  ];
+}
+
+List<(String, String)> _sleepTodayBlock(OpggDay d) => [
+      (
+        d.today.sleepNeed.value == null ? 'Schlafziel' : 'Gelernter Schlafbedarf',
+        hMin(d.today.sleepNeed.value?.toDouble() ?? 480)
+      ),
+      ('Energie heute (0–100)', _n(Energy.of(d).total)),
+      ...SleepInsights.instance.aiTodayLines(),
+      ('Uhrzeit', hhmm(DateTime.now())),
+    ];
+
+List<String> _notes(OpggDay? d, RKind k) => k == RKind.sleep
+    ? const [
+        'Die Prüfung „schwere Nacht“ und „Was sich verändert hat“ rechnet OpenStrap ohne KI gegen Jonas\' eigene Nächte und Tage. Sie nennen, was abwich, keine Ursache.',
+        'Die Wachheit ist eine Vorhersage aus der letzten Nacht ohne Zahlenwert; Nickerchen und Kaffee fließen nicht ein.',
+        'Ausblick: was das für heute und die nächste Nacht heißt (z. B. Schlafenszeit), ohne Diagnosen.',
+      ]
+    : [
       if (!k.isTasks)
         'Energie ist der Mittelwert aus Schlaf (Dauer zu Ziel), Recovery und Ruhe (100 minus Stress), 0–100. Sie gibt es nur, wenn alle drei Werte da sind.',
       if (!k.isTasks && d != null && d.today.readiness.value == null)
@@ -333,7 +389,7 @@ List<String> _notes(OpggDay? d, RKind k) => [
 /// The filled prompt for [k], built from what the screens already have.
 /// Title of the report for [p] – also how a saved one is found in Notion.
 String reportTitle(RKind k, RPeriod p) =>
-    '${k.reportName} ${k.area} · ${_span(k == RKind.day ? p.fwd : [p.fwd.first, DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1)])}';
+    '${k.reportName} ${k.area} · ${_span(p.total == 1 ? p.fwd : [p.fwd.first, DateTime(p.fwd.first.year, p.fwd.first.month, p.fwd.first.day + p.total - 1)])}';
 
 ({String title, String prompt, RPeriod p}) buildReport(RKind k, OpggDay? d) {
   final p = RPeriod.of(k);
@@ -352,6 +408,9 @@ String reportTitle(RKind k, RPeriod p) =>
   } else if (k.isTasks) {
     back = _tasksBlock(p.back);
     fwd = [..._tasksBlock(p.fwd), if (p.left > 0) ('Tage übrig', '${p.left}'), ..._openBlock(until, energy)];
+  } else if (k == RKind.sleep) {
+    back = _sleepNightBlock(d!);
+    fwd = _sleepTodayBlock(d);
   } else if (k == RKind.day) {
     back = _overviewBlock(d!, p.back);
     fwd = [..._todayBlock(d), ..._openBlock(p.fwd.first, energy)];

@@ -85,7 +85,7 @@ Map<String, Object?> sessionsSchema(String tasksDs) => {
 Map<String, Object?> reportsSchema() => {
       'Name': {'title': {}},
       'Art': _sel([('Tagesbericht', 'blue'), ('Wochenbericht', 'purple'), ('Monatsbericht', 'pink')]),
-      'Bereich': _sel([('Überblick', 'gray'), ('Aufgaben', 'green'), ('Fitness', 'orange')]),
+      'Bereich': _sel([('Überblick', 'gray'), ('Aufgaben', 'green'), ('Fitness', 'orange'), ('Schlaf', 'blue')]),
       'Zeitraum': {'date': {}},
       'Erstellt': {'date': {}},
       'Modell': {'rich_text': {}},
@@ -925,6 +925,8 @@ class NotionStore extends ChangeNotifier {
           ? 'Aufgaben'
           : r.kind.name.startsWith('fit')
               ? 'Fitness'
+              : r.kind.name == 'sleep'
+                  ? 'Schlaf' // Paket 23 (Notion adds the option on first write)
               : 'Überblick'), // Notion option stays (Paket 12: rename only in the app)
       'Zeitraum': NotionApi.dayRange(r.from, r.to),
       'Erstellt': NotionApi.date(DateTime.fromMillisecondsSinceEpoch(r.at)),

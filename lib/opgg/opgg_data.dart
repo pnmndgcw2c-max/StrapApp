@@ -21,8 +21,23 @@ class OpggDay {
   /// Workouts that touch today (OpenStrap sessions table).
   final List<Map<String, dynamic>> workouts;
 
+  // Paket 28 (F29): OpenStrap's sleep coach, read as-is from the cross-day
+  // insights. [baseNeedMin] is the learned personal need (OSD, clamped to
+  // 7–9.5 h exactly as OpenStrap uses it as baseline); [tonightNeedMin] is
+  // tonight's recommendation = baseline + debt + strain − naps (6–11 h);
+  // [debtMin] is OpenStrap's own sleep debt. All null when not known.
+  final double? baseNeedMin, tonightNeedMin, debtMin;
+  final int? strainBonusMin, napCreditMin;
+
   const OpggDay(this.today, this.series,
-      {this.hr = const [], this.night, this.workouts = const []});
+      {this.hr = const [],
+      this.night,
+      this.workouts = const [],
+      this.baseNeedMin,
+      this.tonightNeedMin,
+      this.debtMin,
+      this.strainBonusMin,
+      this.napCreditMin});
 
   /// Average of today's HR buckets between two minutes of the day.
   double? hrAvg(int fromMin, int toMin) {
@@ -190,5 +205,33 @@ Future<OpggDay> loadOpggDay(LocalRepository? repo) async {
     final from = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/ 1000;
     workouts = await repo.getSessions(from: from, includeDetected: false);
   } catch (_) {}
-  return OpggDay(today, series, hr: hr, night: night, workouts: workouts);
+  // Paket 28 (F29): the sleep coach from OpenStrap's cross-day insights.
+  double? baseNeed, tonight, debt;
+  int? strainBonus, napCredit;
+  try {
+    final ins = await repo.getInsights();
+    Map<String, dynamic>? val(Object? e) =>
+        e is Map && e['value'] is Map ? (e['value'] as Map).cast<String, dynamic>() : null;
+    final sd = val(ins['sleep_debt']);
+    final osd = (sd?['osd_hours'] as num?)?.toDouble();
+    if (osd != null) baseNeed = osd.clamp(7.0, 9.5).toDouble() * 60;
+    final dh = (sd?['debt_hours'] as num?)?.toDouble();
+    if (dh != null) debt = dh < 0 ? 0.0 : dh * 60;
+    final coach = ins['sleep_coach'];
+    if (coach is Map) {
+      final ns = (val(coach['need'])?['need_sec'] as num?)?.toDouble();
+      if (ns != null) tonight = ns / 60;
+      strainBonus = (coach['strain_bonus_min'] as num?)?.round();
+      napCredit = (coach['nap_credit_min'] as num?)?.round();
+    }
+  } catch (_) {}
+  return OpggDay(today, series,
+      hr: hr,
+      night: night,
+      workouts: workouts,
+      baseNeedMin: baseNeed,
+      tonightNeedMin: tonight,
+      debtMin: debt,
+      strainBonusMin: strainBonus,
+      napCreditMin: napCredit);
 }

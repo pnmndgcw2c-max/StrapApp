@@ -79,7 +79,28 @@ class _SleepTodayState extends State<SleepToday> {
 }
 
 /// Sleep need if OpenStrap has learned it, else Jonas' 8 h goal (minutes).
-double needOrGoal(OpggDay d) => d.today.sleepNeed.value?.toDouble() ?? 480;
+/// Paket 28 (F29): the learned personal need (OpenStrap's baseline), else
+/// Jonas' 8 h goal. Every night is measured against this one.
+double needOrGoal(OpggDay d) => d.baseNeedMin ?? 480;
+
+/// Paket 28 (F29): what to sleep TONIGHT — OpenStrap's recommendation
+/// (baseline + catching up debt + strain − naps), else [needOrGoal].
+double bedNeed(OpggDay d) => d.tonightNeedMin ?? needOrGoal(d);
+
+/// "Grundbedarf 8 h + Nachholen 1 h 30 + Training 20 min", null when there is
+/// no recommendation or it equals the baseline.
+String? bedNeedWhy(OpggDay d) {
+  final t = d.tonightNeedMin, b = d.baseNeedMin;
+  if (t == null || b == null || (t - b).abs() < 1) return null;
+  final sb = d.strainBonusMin ?? 0, nc = d.napCreditMin ?? 0;
+  final rest = (t - b - sb + nc).round();
+  return [
+    'Grundbedarf ${hMin(b)}',
+    if (rest > 0) '+ Nachholen ${hMin(rest.toDouble())}',
+    if (sb > 0) '+ Training ${hMin(sb.toDouble())}',
+    if (nc > 0) '− Nickerchen ${hMin(nc.toDouble())}',
+  ].join(' ');
+}
 
 /// Next armed alarm in the future, or null.
 DateTime? nextAlarm(AppState app) {
@@ -101,7 +122,7 @@ class _Night extends StatelessWidget {
     // The Today bundle waits ~1 h past wake before it shows the night; the
     // derive's stored night is the same measurement, so read that meanwhile.
     final dur = t.sleepDuration.value?.toDouble() ?? stage('sleep');
-    final need = t.sleepNeed.value?.toDouble();
+    final need = day.baseNeedMin;
     final eff = t.sleepEfficiency.value?.toDouble() ?? stage('efficiency');
     final deep = stage('deep'), light = stage('light'), rem = stage('rem');
     final stagesKnown = deep != null && light != null && rem != null;
@@ -166,7 +187,7 @@ class _Night extends StatelessWidget {
             const SizedBox(width: 10),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(need == null ? 'von 8 h Ziel' : 'von ${hMin(need)} Bedarf', style: O.small),
+              child: Text(need == null ? 'von 8 h Ziel' : 'von ${hMin(need)} Grundbedarf', style: O.small),
             ),
             const Spacer(),
             if (gap != null)
@@ -353,7 +374,7 @@ class _AlarmState extends State<_Alarm> {
     final next = _nextFor(days, h, m);
     final until = next?.difference(now);
 
-    final bed = next == null ? '--:--' : hhmm(next.subtract(Duration(minutes: needOrGoal(widget.day).round())));
+    final bed = next == null ? '--:--' : hhmm(next.subtract(Duration(minutes: bedNeed(widget.day).round())));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionHead('Wecker',
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -550,13 +571,18 @@ class _AlarmState extends State<_Alarm> {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Für ${hMin(needOrGoal(widget.day))} Schlaf ins Bett um', style: O.small),
+              Text(
+                  widget.day.tonightNeedMin == null
+                      ? 'Für ${hMin(bedNeed(widget.day))} Schlaf ins Bett um'
+                      : 'Heute Nacht empfohlen ${hMin(bedNeed(widget.day))} · ins Bett um',
+                  style: O.small),
               Text(
                   next == null
                       ? '--:--'
-                      : hhmm(next.subtract(Duration(minutes: needOrGoal(widget.day).round()))),
+                      : hhmm(next.subtract(Duration(minutes: bedNeed(widget.day).round()))),
                   style: const TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+              if (bedNeedWhy(widget.day) case final why?) Text(why, style: O.small),
             ]),
           ),
           SizedBox(
@@ -784,7 +810,7 @@ class _WindDownState extends State<_WindDown> {
     final app = context.watch<AppState>();
     final now = DateTime.now();
     final wake = nextAlarm(app);
-    final need = needOrGoal(widget.day);
+    final need = bedNeed(widget.day);
     final bed = wake?.subtract(Duration(minutes: need.round()));
     final start = bed?.subtract(const Duration(minutes: 45));
 
@@ -1015,9 +1041,10 @@ class SleepPeriod extends StatelessWidget {
     final sl = valuesFor(day, _sleepSpec, days); // hours
     final avg = avgOf(sl);
     final goalH = needOrGoal(day) / 60;
-    // Schlafschuld: what the recorded nights fell short of the goal, summed.
-    final nights = sl.whereType<double>().toList();
-    final debt = nights.fold<double>(0, (a, v) => a + (v < goalH ? goalH - v : 0));
+    // Paket 28 (F29): Schlafschuld is OpenStrap's own figure (current debt
+    // against the learned need), no longer Delta's sum against tonight's
+    // recommendation, which counted the debt twice.
+    final debt = day.debtMin;
     return ListView(
       padding: pagePad(context),
       children: [
@@ -1030,8 +1057,8 @@ class SleepPeriod extends StatelessWidget {
                   bar: avg == null ? null : avg / goalH, height: 118)),
           const SizedBox(width: 8),
           Expanded(
-              child: SumTile('Schlafschuld', nights.isEmpty ? '—' : hMin(debt * 60),
-                  nights.isEmpty ? 'noch keine Nächte' : 'unter Ziel · ${nights.length} Nächte',
+              child: SumTile('Schlafschuld', debt == null ? '—' : hMin(debt.round()),
+                  debt == null ? 'OpenStrap lernt noch' : 'jetzt · laut OpenStrap',
                   height: 118)),
         ]),
         const SizedBox(height: 12),

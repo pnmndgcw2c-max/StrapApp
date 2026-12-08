@@ -464,7 +464,7 @@ class _OpggShellState extends State<OpggShell> {
     // Not during build: it may write the Protokoll (notifies listeners).
     WidgetsBinding.instance.addPostFrameCallback((_) => _watchWake(app));
     _notion.bandDay ??= () => _bandDay;
-    _notion.sleepNeed ??= () => _bandDay?.today.sleepNeed.value?.toDouble() ?? 480.0;
+    _notion.sleepNeed ??= () => _bandDay?.baseNeedMin ?? 480.0;
     if (_data == null || key != _syncKey || _notion.mirrorStamp != _mirrorKey) {
       _mirrorKey = _notion.mirrorStamp;
       // Band syncs go to the Protokoll — at most every 30 min, not per drain.

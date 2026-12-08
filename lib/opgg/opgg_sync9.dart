@@ -517,7 +517,15 @@ extension NotionMirrors on NotionStore {
         night = (onset: a.millisecondsSinceEpoch ~/ 1000, wake: b.millisecondsSinceEpoch ~/ 1000);
       }
     }
-    return OpggDay(band.today, s, hr: band.hr, night: night);
+    return OpggDay(band.today, s,
+        hr: band.hr,
+        night: night,
+        workouts: band.workouts,
+        baseNeedMin: band.baseNeedMin,
+        tonightNeedMin: band.tonightNeedMin,
+        debtMin: band.debtMin,
+        strainBonusMin: band.strainBonusMin,
+        napCreditMin: band.napCreditMin);
   }
 
   /// Text of a saved report (its page in "Berichte").

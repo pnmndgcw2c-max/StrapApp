@@ -41,7 +41,8 @@ class Energy {
   factory Energy.of(OpggDay d) {
     final t = d.today;
     final dur = pick(t.sleepDuration.value, d, 'sleep');
-    final learned = t.sleepNeed.value?.toDouble();
+    // Paket 28 (F29): the learned baseline, not tonight's recommendation.
+    final learned = d.baseNeedMin;
     // Until OpenStrap has learned the sleep need, measure against the 8 h
     // goal Jonas set — labelled as the goal wherever it is shown.
     final need = learned ?? 480.0;
@@ -63,7 +64,7 @@ class Energy {
 double? energyOn(OpggDay d, DateTime day) {
   final sl = d.on('sleep', day), rc = d.on('recovery', day), st = d.on('stress', day);
   if (sl == null || rc == null || st == null) return null;
-  final need = d.today.sleepNeed.value?.toDouble() ?? 480.0;
+  final need = d.baseNeedMin ?? 480.0;
   return ((sl / need * 100).clamp(0.0, 100.0) + rc.clamp(0.0, 100.0) + (100 - st).clamp(0.0, 100.0)) /
       3;
 }

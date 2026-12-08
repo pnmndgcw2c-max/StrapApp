@@ -217,7 +217,7 @@ class _ProfilePageState extends State<ProfilePage> {
   /// "8 h · bis Bedarf gelernt" until OpenStrap has learned the sleep need.
   static String _sleepGoal(OpggDay? d) {
     if (d == null) return '—';
-    final need = d.today.sleepNeed.value?.toDouble();
+    final need = d.baseNeedMin;
     return need == null ? '8 h · bis Bedarf gelernt' : '${hMin(need)} · gelernt';
   }
 

@@ -173,7 +173,7 @@ List<(String, String)> _overviewBlock(OpggDay d, List<DateTime> days) {
     if (energy[i] != null && (best == null || energy[i]! > energy[best]!)) best = i;
   }
   final sleep = s('sleep');
-  final need = d.today.sleepNeed.value?.toDouble() ?? 480.0;
+  final need = d.baseNeedMin ?? 480.0;
   final hi = <double>[], lo = <double>[];
   for (var i = 0; i < days.length; i++) {
     if (energy[i] == null || sleep[i] == null) continue;
@@ -311,7 +311,7 @@ List<(String, String)> _todayBlock(OpggDay d) {
     ('Schlaf-Seite / Recovery / Ruhe',
         '${_n(e.sleep)} / ${_n(e.recovery)} / ${_n(e.calm)}'),
     ('Letzte Nacht', e.sleepMin == null ? _na : hMin(e.sleepMin!)),
-    (e.needIsGoal ? 'Schlafziel' : 'Gelernter Schlafbedarf', hMin(e.needMin ?? 480)),
+    (e.needIsGoal ? 'Schlafziel' : 'Gelernter Grundbedarf', hMin(e.needMin ?? 480)),
     ('HRV', _n(pick(t.hrv?.rmssd, d, 'hrv'), unit: 'ms')),
     ('Ruhepuls', _n(pick(t.restingHr.value, d, 'resting_hr'), unit: 'bpm')),
     ('Stress nachts (0–100)', _n(pick(t.stress?.score, d, 'stress'))),
@@ -358,9 +358,12 @@ List<(String, String)> _sleepNightBlock(OpggDay d) {
 
 List<(String, String)> _sleepTodayBlock(OpggDay d) => [
       (
-        d.today.sleepNeed.value == null ? 'Schlafziel' : 'Gelernter Schlafbedarf',
-        hMin(d.today.sleepNeed.value?.toDouble() ?? 480)
+        d.baseNeedMin == null ? 'Schlafziel' : 'Gelernter Grundbedarf',
+        hMin(d.baseNeedMin ?? 480)
       ),
+      ('Heute Nacht empfohlen (Grundbedarf + Nachholen + Training − Nickerchen)',
+          d.tonightNeedMin == null ? '—' : hMin(d.tonightNeedMin!)),
+      ('Schlafschuld laut OpenStrap', d.debtMin == null ? '—' : hMin(d.debtMin!)),
       ('Energie heute (0–100)', _n(Energy.of(d).total)),
       ...SleepInsights.instance.aiTodayLines(),
       ('Uhrzeit', hhmm(DateTime.now())),
@@ -377,7 +380,7 @@ List<String> _notes(OpggDay? d, RKind k) => k == RKind.sleep
         'Energie ist der Mittelwert aus Schlaf (Dauer zu Ziel), Recovery und Ruhe (100 minus Stress), 0–100. Sie gibt es nur, wenn alle drei Werte da sind.',
       if (!k.isTasks && d != null && d.today.readiness.value == null)
         'Recovery: ${recoveryWait(d)}.',
-      if (!k.isTasks && d != null && d.today.sleepNeed.value == null)
+      if (!k.isTasks && d != null && d.baseNeedMin == null)
         'Der Schlafbedarf ist noch nicht gelernt, daher gilt Jonas\' Ziel von 8 h.',
       'Aufwand in Notion: kurz ~20 min (1 Punkt), mittel ~1 h (2 Punkte), lang ~2 h 30 (3 Punkte).',
       if (k.isFit)

@@ -31,6 +31,13 @@ struct OpenStrapWidgetAttributes: ActivityAttributes {
     var calories: Int?
     var maxHr: Int
     var rhr: Int
+    // Delta (OPGG, Paket 28): the strength training on top. All optional, so a
+    // plain OpenStrap session (and an older frame) decodes and draws as before.
+    // phase: "run" | "rest" | "next" | "pause".
+    var label: String?
+    var phase: String?
+    var restEnd: Date?
+    var pausedAt: Date?
   }
   var sessionName: String
   var startedAt: Date
@@ -198,6 +205,135 @@ struct EndSessionIntent: LiveActivityIntent {
   }
 }
 
+// MARK: - Delta strength training (OPGG, Paket 28)
+// Delta pushes `label` (unit · set n of m · exercise), `phase` and the rest /
+// pause clocks on top of OpenStrap's frame. The two buttons only latch a tap
+// in the App Group (like EndSessionIntent); Delta's 1 Hz poll logs the set or
+// toggles the pause and pushes the real frame. The update here is just the
+// immediate feedback, so the countdown starts on the tap.
+
+@available(iOSApplicationExtension 17.0, *)
+struct OpggSetIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Satz eintragen"
+  func perform() async throws -> some IntentResult {
+    let d = UserDefaults(suiteName: kAppGroup)
+    d?.set((d?.integer(forKey: "opgg_set_taps") ?? 0) + 1, forKey: "opgg_set_taps")
+    let rest = d?.integer(forKey: "opgg_rest_sec") ?? 0
+    for activity in Activity<OpenStrapWidgetAttributes>.activities {
+      var s = activity.content.state
+      s.phase = rest > 0 ? "rest" : "run"
+      s.restEnd = rest > 0 ? Date().addingTimeInterval(Double(rest)) : nil
+      s.pausedAt = nil
+      await activity.update(ActivityContent(state: s, staleDate: Date().addingTimeInterval(60)))
+    }
+    return .result()
+  }
+}
+
+@available(iOSApplicationExtension 17.0, *)
+struct OpggPauseIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Pause"
+  func perform() async throws -> some IntentResult {
+    let d = UserDefaults(suiteName: kAppGroup)
+    d?.set((d?.integer(forKey: "opgg_pause_taps") ?? 0) + 1, forKey: "opgg_pause_taps")
+    for activity in Activity<OpenStrapWidgetAttributes>.activities {
+      var s = activity.content.state
+      if s.phase == "pause" {
+        s.phase = "run"
+        s.pausedAt = nil
+      } else {
+        s.phase = "pause"
+        s.pausedAt = Date()
+        s.restEnd = nil
+      }
+      await activity.update(ActivityContent(state: s, staleDate: Date().addingTimeInterval(60)))
+    }
+    return .result()
+  }
+}
+
+private func deltaCaption(_ phase: String) -> String {
+  switch phase {
+  case "rest": return "SATZPAUSE"
+  case "pause": return "PAUSE"
+  case "next": return "NÄCHSTER SATZ"
+  default: return "TRAINING"
+  }
+}
+
+// F27: below zone 1 is not "warming up" in a strength training, just no zone.
+private func deltaZoneText(_ zone: Int, live: Bool) -> String {
+  if !live { return "kein Signal" }
+  return zone >= 1 ? "Zone \(zone)" : "Zone –"
+}
+
+private struct DeltaClock: View {
+  let s: OpenStrapWidgetAttributes.ContentState
+  let startedAt: Date
+  var body: some View {
+    let phase = s.phase ?? "run"
+    if phase == "rest", let e = s.restEnd, e > Date() {
+      Text(timerInterval: Date()...e, countsDown: true)
+    } else if phase == "pause", let p = s.pausedAt {
+      Text(p, style: .timer)
+    } else if phase == "next" || phase == "rest" {
+      Text("Los")
+    } else {
+      Text(startedAt, style: .timer)
+    }
+  }
+}
+
+private struct DeltaLockView: View {
+  let context: ActivityViewContext<OpenStrapWidgetAttributes>
+  var body: some View {
+    let s = shownState(context)
+    let live = !isStale(context)
+    let phase = s.phase ?? "run"
+    VStack(alignment: .leading, spacing: 10) {
+      Text(s.label ?? "")
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+      HStack(alignment: .center) {
+        VStack(alignment: .leading, spacing: 0) {
+          DeltaClock(s: s, startedAt: context.attributes.startedAt)
+            .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(phase == "pause" ? Color.inkMuted : Color.ink)
+          Text(deltaCaption(phase)).font(.system(size: 10, weight: .bold)).tracking(1)
+            .foregroundStyle(Color.inkMuted)
+        }
+        Spacer()
+        VStack(alignment: .trailing, spacing: 2) {
+          HStack(spacing: 4) {
+            PulseHeart(size: 13, live: live)
+            Text(hrText(s.hr)).font(.system(size: 17, weight: .bold, design: .rounded))
+              .foregroundStyle(Color.ink).contentTransition(.numericText())
+          }
+          Text(deltaZoneText(s.zone, live: live)
+               + (s.strain.map { " · Strain " + String(format: "%.1f", $0) } ?? ""))
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(zoneColor(s.zone))
+        }
+      }
+      if #available(iOSApplicationExtension 17.0, *) {
+        HStack(spacing: 10) {
+          Button(intent: OpggSetIntent()) {
+            Label("Satz", systemImage: "checkmark").frame(maxWidth: .infinity)
+          }
+          .tint(Color.heartFill)
+          Button(intent: OpggPauseIntent()) {
+            Label(phase == "pause" ? "Weiter" : "Pause",
+                  systemImage: phase == "pause" ? "play.fill" : "pause.fill")
+              .frame(maxWidth: .infinity)
+          }
+          .tint(Color.inkMuted)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .buttonBorderShape(.capsule)
+      }
+    }
+    .padding(16).clay(24).padding(8)
+  }
+}
+
 // MARK: - Lock screen
 
 private struct LockScreenView: View {
@@ -250,7 +386,13 @@ private struct LockScreenView: View {
 struct OpenStrapWidgetLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: OpenStrapWidgetAttributes.self) { context in
-      LockScreenView(context: context)
+      Group {
+        if context.state.label != nil {
+          DeltaLockView(context: context)
+        } else {
+          LockScreenView(context: context)
+        }
+      }
         .activitySystemActionForegroundColor(Color.heartFill)
     } dynamicIsland: { context in
       let s = shownState(context)
@@ -283,6 +425,14 @@ struct OpenStrapWidgetLiveActivity: Widget {
             // is the unit claiming a measurement we don't have. The lock
             // screen dims the empty slot; here the whole label goes.
             Text(s.calories.map { "\($0) kcal" } ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            if s.label != nil {
+              if #available(iOSApplicationExtension 17.0, *) {
+                Button(intent: OpggSetIntent()) {
+                  Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                }
+                .tint(Color.heartFill).buttonBorderShape(.capsule)
+              }
+            }
             if #available(iOSApplicationExtension 17.0, *) {
               Button(intent: EndSessionIntent()) {
                 Image(systemName: "stop.fill").font(.system(size: 12, weight: .bold))
@@ -297,8 +447,14 @@ struct OpenStrapWidgetLiveActivity: Widget {
           Text(hrText(s.hr)).font(.system(size: 14, weight: .bold, design: .rounded))
         }
       } compactTrailing: {
-        Text(s.zone >= 1 ? "Z\(s.zone)" : "·")
+        if s.phase == "rest", let e = s.restEnd, e > Date() {
+          Text(timerInterval: Date()...e, countsDown: true)
+            .font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
+            .frame(maxWidth: 44)
+        } else {
+          Text(s.zone >= 1 ? "Z\(s.zone)" : "·")
           .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(zoneColor(s.zone))
+        }
       } minimal: {
         Text(hrText(s.hr)).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Color.heart)
       }

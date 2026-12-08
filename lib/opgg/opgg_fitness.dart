@@ -17,14 +17,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:provider/provider.dart';
 
 import '../data/db.dart';
+import '../live/live_activity.dart';
 import '../models/activity_suggestion.dart' show ActivityKind;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../ui2/activity/catalogue.dart' show exerciseByKey, exerciseLibrary;
 import '../ui2/activity/summary.dart' show LoggedSet, strengthSetsToRows;
+import '../widget/widget_service.dart';
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
 import 'opgg_data.dart' show OpggDay;
@@ -615,9 +618,18 @@ class FitStore extends ChangeNotifier {
   }
 
   void primary(AppState app) {
+    if (phase == WPhase.idle) {
+      start(app);
+      return;
+    }
+    _togglePause();
+  }
+
+  /// Pause / Weiter of a running training (also from the lock screen).
+  void _togglePause() {
     switch (phase) {
       case WPhase.idle:
-        start(app);
+        return;
       case WPhase.running:
         phase = WPhase.paused;
         pauseStart = now;
@@ -635,7 +647,13 @@ class FitStore extends ChangeNotifier {
 
   void logSet(AppState app, String key, double? kg, int reps) {
     if (workoutId == null && !start(app)) return;
-    if (phase == WPhase.paused) primary(app);
+    _addSet(key, kg, reps);
+  }
+
+  /// Logs a set of the running training (also from the lock screen).
+  void _addSet(String key, double? kg, int reps) {
+    if (workoutId == null) return;
+    if (phase == WPhase.paused) _togglePause();
     sets = [...sets, LoggedSet(key, reps, loadKg: kg, at: DateTime.now())];
     restAt = now;
     _closeRest(restAt);
@@ -656,6 +674,7 @@ class FitStore extends ChangeNotifier {
     sets = [...sets]..removeAt(index);
     _saveRun();
     _bank();
+    _pushLa();
     notifyListeners();
   }
 
@@ -682,6 +701,9 @@ class FitStore extends ChangeNotifier {
   }
 
   void _arm() {
+    // Paket 28: every state change also reaches the lock screen.
+    _pushLa();
+    _armLa();
     _watch?.cancel();
     _watch = null;
     if (phase != WPhase.running || restSel == 0) return;
@@ -694,8 +716,132 @@ class FitStore extends ChangeNotifier {
       _restBuzzed = true;
       unawaited(buzz?.call());
       HapticFeedback.heavyImpact();
+      _pushLa();
       notifyListeners();
     }
+  }
+
+
+  // ── Paket 28: lock screen (Live Activity) ──
+
+  Timer? _laPoll;
+
+  /// The unit this training runs, if it is still there.
+  FitTemplate? get _runTpl => runTemplate == null
+      ? null
+      : templates.where((t) => t.name == runTemplate).firstOrNull;
+
+  /// What "Satz ✓" on the lock screen logs: the last set again (same exercise,
+  /// reps, weight). Once that exercise has its planned sets, the unit's next
+  /// exercise not done yet, with the entry the page shows for it (draft, last
+  /// time, plan). Before any set: the unit's first exercise. Null without a
+  /// set and without a unit — then the tap is left for the page.
+  ({String key, double? kg, int reps})? nextSetGuess() {
+    final t = _runTpl;
+    ({String key, double? kg, int reps}) entryFor(FitEx e) {
+      final d = draft[e.key];
+      if (d != null) return (key: e.key, kg: d.$1, reps: d.$2);
+      final l = lastOf(e.key);
+      if (l != null) return (key: e.key, kg: l.loadKg, reps: l.reps);
+      return (key: e.key, kg: e.kg, reps: e.reps);
+    }
+
+    final last = sets.lastOrNull;
+    if (last == null) {
+      final first = t?.ex.firstOrNull;
+      return first == null ? null : entryFor(first);
+    }
+    final plan = t?.ex.where((e) => e.key == last.exerciseKey).firstOrNull;
+    final doneOfLast = sets.where((s) => s.exerciseKey == last.exerciseKey).length;
+    if (t != null && plan != null && doneOfLast >= plan.sets) {
+      for (final e in t.ex) {
+        if (sets.where((s) => s.exerciseKey == e.key).length < e.sets) return entryFor(e);
+      }
+    }
+    return (key: last.exerciseKey, kg: last.loadKg, reps: last.reps);
+  }
+
+  /// "Push · Satz 7 von 15 · Bankdrücken" (planned sets from the unit).
+  String _laLabel() {
+    final t = _runTpl;
+    final planned = t == null ? 0 : t.ex.fold<int>(0, (a, e) => a + e.sets);
+    final n = sets.length;
+    final next = nextSetGuess();
+    return [
+      runTemplate ?? 'Training',
+      planned > 0 ? 'Satz $n von $planned' : '$n ${n == 1 ? 'Satz' : 'Sätze'}',
+      if (next != null) exName(next.key),
+    ].join(' · ');
+  }
+
+  /// Pushes Delta's part of the lock screen frame (empty when nothing runs).
+  void _pushLa() {
+    if (workoutId == null) {
+      unawaited(LiveActivity.setExtra(const {}));
+      return;
+    }
+    final left = restLeft;
+    final String ph;
+    if (phase == WPhase.paused) {
+      ph = 'pause';
+    } else if (left != null && left > 0) {
+      ph = 'rest';
+    } else if (left != null) {
+      ph = 'next';
+    } else {
+      ph = 'run';
+    }
+    unawaited(LiveActivity.setExtra({
+      'label': _laLabel(),
+      'phase': ph,
+      'restEndMs': ph == 'rest' ? (restAt + restSel * 1000).toDouble() : null,
+      'pausedAtMs': ph == 'pause' ? pauseStart.toDouble() : null,
+    }));
+    unawaited(_laWrite('opgg_rest_sec', restSel));
+  }
+
+  static Future<void> _laWrite(String k, int v) async {
+    try {
+      await WidgetService.init();
+      await HomeWidget.saveWidgetData<int>(k, v);
+    } catch (_) {}
+  }
+
+  static Future<int> _laTake(String k) async {
+    try {
+      await WidgetService.init();
+      final v = await HomeWidget.getWidgetData<int>(k, defaultValue: 0) ?? 0;
+      if (v > 0) await HomeWidget.saveWidgetData<int>(k, 0);
+      return v;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Taps on the lock screen buttons arrive as counters in the App Group;
+  /// this 1 Hz poll turns them into sets and pauses while a training runs.
+  void _armLa() {
+    _laPoll?.cancel();
+    _laPoll = null;
+    if (workoutId == null) return;
+    var busy = false;
+    _laPoll = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (busy || workoutId == null) return;
+      busy = true;
+      try {
+        final pauses = await _laTake('opgg_pause_taps');
+        if (pauses.isOdd) _togglePause();
+        final taps = await _laTake('opgg_set_taps');
+        for (var i = 0; i < taps; i++) {
+          final g = nextSetGuess();
+          if (g == null) break;
+          _addSet(g.key, g.kg, g.reps);
+        }
+        if (pauses > 0 || taps > 0) _pushLa();
+      } finally {
+        busy = false;
+      }
+    });
   }
 
   /// Paket 10: "Training beenden" is held for the undo window like every

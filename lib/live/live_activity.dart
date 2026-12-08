@@ -10,6 +10,23 @@ class LiveActivity {
 
   static bool get isActive => _active;
 
+  // Delta (OPGG, Paket 28): label / phase / rest and pause clocks of the
+  // strength training, merged into every frame. [_last] is the last frame
+  // OpenStrap pushed, so a Delta change can re-push it at once.
+  static Map<String, Object?> _extra = const {};
+  static Map<String, Object?>? _last;
+
+  /// Sets the Delta fields (empty = a plain OpenStrap frame) and re-pushes the
+  /// last frame with them.
+  static Future<void> setExtra(Map<String, Object?> extra) async {
+    _extra = extra;
+    final l = _last;
+    if (!_active || l == null) return;
+    try {
+      await _ch.invokeMethod('update', {...l, ..._extra});
+    } catch (_) {}
+  }
+
   /// Start the activity for a session. [startedAt] drives the live timer.
   static Future<void> start({
     required DateTime startedAt,
@@ -27,7 +44,9 @@ class LiveActivity {
         // starts, and the widget renders an absent strain/kcal as "—".
         'hr': 0, 'zone': 0, 'strain': null, 'calories': null,
         'maxHr': maxHr, 'rhr': rhr,
+        ..._extra,
       });
+      _last = {'hr': 0, 'zone': 0, 'strain': null, 'calories': null, 'maxHr': maxHr, 'rhr': rhr};
       _active = true;
     } catch (_) {/* not iOS / not supported */}
   }
@@ -49,10 +68,12 @@ class LiveActivity {
   }) async {
     if (!_active) return;
     try {
-      await _ch.invokeMethod('update', {
+      final frame = <String, Object?>{
         'hr': hr, 'zone': zone, 'strain': strain, 'calories': calories,
         'maxHr': maxHr, 'rhr': rhr,
-      });
+      };
+      _last = frame;
+      await _ch.invokeMethod('update', {...frame, ..._extra});
     } catch (_) {}
   }
 
@@ -61,5 +82,7 @@ class LiveActivity {
       await _ch.invokeMethod('end');
     } catch (_) {}
     _active = false;
+    _last = null;
+    _extra = const {};
   }
 }

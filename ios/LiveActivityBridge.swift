@@ -25,6 +25,13 @@ struct OpenStrapWidgetAttributes: ActivityAttributes {
     var calories: Int?
     var maxHr: Int
     var rhr: Int
+    // Delta (OPGG, Paket 28): the strength training on top. All optional, so a
+    // plain OpenStrap session (and an older frame) decodes and draws as before.
+    // phase: "run" | "rest" | "next" | "pause".
+    var label: String?
+    var phase: String?
+    var restEnd: Date?
+    var pausedAt: Date?
   }
   var sessionName: String
   var startedAt: Date
@@ -92,7 +99,10 @@ enum LiveActivityBridge {
   @available(iOS 16.2, *)
   private static func state(_ a: [String: Any]) -> OpenStrapWidgetAttributes.ContentState {
     .init(hr: i(a, "hr"), zone: i(a, "zone"), strain: dblOpt(a, "strain"),
-          calories: iOpt(a, "calories"), maxHr: i(a, "maxHr", 190), rhr: i(a, "rhr", 60))
+          calories: iOpt(a, "calories"), maxHr: i(a, "maxHr", 190), rhr: i(a, "rhr", 60),
+          label: a["label"] as? String, phase: a["phase"] as? String,
+          restEnd: dblOpt(a, "restEndMs").map { Date(timeIntervalSince1970: $0 / 1000.0) },
+          pausedAt: dblOpt(a, "pausedAtMs").map { Date(timeIntervalSince1970: $0 / 1000.0) })
   }
 
   // How long a frame counts as live. The app pushes about every 4 s while the

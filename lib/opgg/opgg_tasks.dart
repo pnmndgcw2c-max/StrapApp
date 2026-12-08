@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../state/prefs.dart';
+
 import 'opgg_ai.dart' show RKind, ReportPanel, ReportPen;
 import 'opgg_charts.dart';
 import 'opgg_focus.dart' show FPhase, FocusStore, finishFocus;
@@ -88,6 +90,304 @@ class TasksPage extends StatefulWidget {
 
 class _TasksPageState extends State<TasksPage> {
   Timer? _tick;
+
+  // ── Paket 28: views (Woche · Bereich · Status · Alle) ──
+  static const _kView = 'opgg_tasks_view';
+  int _view = Prefs.getInt(_kView, 0).clamp(0, 3);
+  String? _filter; // Alle: one area, null = all
+  final Set<String> _openAreas = {'Uni'};
+
+  static const _noArea = 'Ohne Bereich';
+  static String _areaOf(OTask t) => t.area ?? _noArea;
+
+  /// One colour (Jonas, 08.12.): the areas are three shades of the tab colour.
+  Color _shade(BuildContext context, String area) {
+    final ac = O.tone(TabAccent.of(context));
+    return switch (area) {
+      'Uni' => ac,
+      'Arbeit' => ac.withValues(alpha: .6),
+      'Privat' => ac.withValues(alpha: .32),
+      _ => O.ink3,
+    };
+  }
+
+  List<String> _areaNames(List<OTask> ts) {
+    final out = <String>['Uni', 'Arbeit', 'Privat'];
+    for (final t in ts) {
+      final a = _areaOf(t);
+      if (!out.contains(a)) out.add(a);
+    }
+    return out;
+  }
+
+  int _mins(List<OTask> ts) => ts.fold<int>(0, (a, t) => a + effortMinutes(t.effort));
+
+  Widget _chip(BuildContext context, OTask t) => GestureDetector(
+        onTap: () => _actions(context, t),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 200, minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: _shade(context, _areaOf(t)), shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+            Flexible(
+                child: Text(t.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: O.ink2))),
+          ]),
+        ),
+      );
+
+  /// Woche: overdue, today and the next six days, each with the effort due
+  /// that day as a bar (line at 3 h, above it in the tab colour) and the
+  /// tasks as chips; tasks without a date at the end.
+  Widget _week(BuildContext context, List<OTask> open) {
+    final ac = O.tone(TabAccent.of(context));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime? day(OTask t) => t.due == null ? null : DateTime(t.due!.year, t.due!.month, t.due!.day);
+    final rows = <(String, List<OTask>, bool)>[
+      ('Überfällig', [for (final t in open) if (day(t) != null && day(t)!.isBefore(today)) t], true),
+      for (var i = 0; i < 7; i++)
+        (
+          i == 0 ? 'Heute' : (i == 1 ? 'Morgen' : wdDm(today.add(Duration(days: i)))),
+          [for (final t in open) if (day(t) == today.add(Duration(days: i))) t],
+          false,
+        ),
+      ('Ohne Datum', [for (final t in open) if (t.due == null) t], false),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: tileDeco(),
+      child: Column(children: [
+        for (var i = 0; i < rows.length; i++)
+          if (!(rows[i].$2.isEmpty && (i == 0 || i == rows.length - 1)))
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                  border: i == 0 || (i == 1 && rows[0].$2.isEmpty)
+                      ? null
+                      : const Border(top: BorderSide(color: O.line))),
+              child: Builder(builder: (context) {
+                final (label, ts, hot) = rows[i];
+                final m = _mins(ts);
+                final strong = hot || m > 180;
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    SizedBox(
+                        width: 84,
+                        child: Text(label,
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: i <= 1 ? FontWeight.w600 : FontWeight.w400,
+                                color: hot ? ac : O.ink))),
+                    Expanded(
+                      child: LayoutBuilder(builder: (c, box) {
+                        final w = box.maxWidth;
+                        return SizedBox(
+                          height: 14,
+                          child: Stack(alignment: Alignment.centerLeft, children: [
+                            Container(
+                                height: 8,
+                                decoration:
+                                    BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(4))),
+                            Container(
+                                width: w * (m / 240).clamp(0.0, 1.0),
+                                height: 8,
+                                decoration: BoxDecoration(
+                                    color: strong ? ac : O.ink3, borderRadius: BorderRadius.circular(4))),
+                            Positioned(left: w * .75, child: Container(width: 1, height: 14, color: O.ink3)),
+                          ]),
+                        );
+                      }),
+                    ),
+                    SizedBox(
+                        width: 70,
+                        child: Text(ts.isEmpty ? '—' : '${ts.length} · ${hMin(m)}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular))),
+                  ]),
+                  if (ts.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 84),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [for (final t in ts) _chip(context, t)]),
+                    ),
+                  ],
+                ]);
+              }),
+            ),
+      ]),
+    );
+  }
+
+  /// Bereich: one card per area with what is open, the effort and how much
+  /// of this week's tasks are done; tapping it opens its tasks.
+  Widget _areas(BuildContext context, List<OTask> open,
+      Widget Function(List<OTask>, String, {bool dimOthers}) list) {
+    final n = NotionStore.instance;
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+    final names = _areaNames(open);
+    return Column(children: [
+      for (final a in names)
+        Builder(builder: (context) {
+          final ts = [for (final t in open) if (_areaOf(t) == a) t];
+          final doneWeek = [
+            for (final t in n.done)
+              if (_areaOf(t) == a && t.doneAt != null && !t.doneAt!.isBefore(monday)) t
+          ];
+          if (ts.isEmpty && doneWeek.isEmpty && !const ['Uni', 'Arbeit', 'Privat'].contains(a)) {
+            return const SizedBox.shrink();
+          }
+          final total = ts.length + doneWeek.length;
+          final isOpen = _openAreas.contains(a);
+          final c = _shade(context, a);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Press(
+                onTap: () => setState(() => isOpen ? _openAreas.remove(a) : _openAreas.add(a)),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: tileDeco(),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Text(a,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: O.ink))),
+                      Text(ts.isEmpty ? 'nichts offen' : '${ts.length} offen · ~${hMin(_mins(ts))}',
+                          style: const TextStyle(fontSize: 13, color: O.ink2)),
+                      const SizedBox(width: 6),
+                      Icon(isOpen ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: total == 0 ? 0 : doneWeek.length / total,
+                        minHeight: 6,
+                        backgroundColor: O.raised,
+                        valueColor: AlwaysStoppedAnimation(c),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(total == 0 ? 'diese Woche noch nichts' : '${doneWeek.length} von $total diese Woche erledigt',
+                        style: O.small),
+                  ]),
+                ),
+              ),
+              if (isOpen && ts.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                list(ts, ''),
+              ],
+            ]),
+          );
+        }),
+    ]);
+  }
+
+  /// Status: Offen · Angefangen · Erledigt (heute) as columns to swipe.
+  Widget _status(BuildContext context, List<OTask> open, List<OTask> doneToday) {
+    final ac = O.tone(TabAccent.of(context));
+    final cols = <(String, Color, List<OTask>)>[
+      ('Offen', O.ink3, [for (final t in open) if (!t.started) t]),
+      ('Angefangen', ac, [for (final t in open) if (t.started) t]),
+      ('Erledigt heute', O.ink2, doneToday),
+    ];
+    String meta(OTask t) => [
+          _areaOf(t),
+          if (t.due != null) dueLabel(t.due!),
+          if (t.focusMin > 0) '${hMin(t.focusMin)} getrackt',
+        ].join(' · ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (name, c, ts) in cols)
+            Container(
+              width: 250,
+              margin: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: tileDeco(),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text(name,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink))),
+                  Text('${ts.length}', style: O.small),
+                ]),
+                const SizedBox(height: 8),
+                if (ts.isEmpty) const Text('—', style: O.small),
+                for (final t in ts.take(12))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Press(
+                      onTap: () => _actions(context, t),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        decoration: BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(12)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(t.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, color: O.ink)),
+                          const SizedBox(height: 4),
+                          Text(meta(t), style: O.small),
+                          if (t.started && t.progress > 0) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: t.progress / 100,
+                                minHeight: 4,
+                                backgroundColor: O.tile,
+                                valueColor: AlwaysStoppedAnimation(ac),
+                              ),
+                            ),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ),
+                if (ts.length > 12) Text('+ ${ts.length - 12} weitere', style: O.small),
+              ]),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      const Text('Wischen für weitere Spalten · Antippen öffnet die Aufgabe', style: O.small),
+    ]);
+  }
+
+  /// Alle: filter by area.
+  Widget _filterChips(List<OTask> open) {
+    final names = [null, ..._areaNames(open)];
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final a in names)
+        GestureDetector(
+          onTap: () => setState(() => _filter = a),
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: _filter == a ? O.sel : O.raised, borderRadius: BorderRadius.circular(999)),
+            child: Text(a ?? 'Alle',
+                style: TextStyle(fontSize: 13, color: _filter == a ? O.ink : O.ink2)),
+          ),
+        ),
+    ]);
+  }
 
   @override
   void initState() {
@@ -191,15 +491,37 @@ class _TasksPageState extends State<TasksPage> {
             // Paket 25: when today is low or high, from the alertness forecast.
             const AlertHint(),
             const SizedBox(height: 8),
-            list(fitting, 'Gerade passt keine offene Aufgabe zur Energie.'),
+            // Paket 28: at most three on top, the rest lives in the views.
+            list(fitting.take(3).toList(), 'Gerade passt keine offene Aufgabe zur Energie.'),
             const SizedBox(height: 16),
             Row(children: [
-              const Text('ALLE AUFGABEN', style: O.label),
+              const Text('ANSICHT', style: O.label),
               const Spacer(),
               Text('${open.length} offen', style: O.small),
             ]),
             const SizedBox(height: 8),
-            list(all, 'Keine offenen Aufgaben. Mit + neue anlegen.', dimOthers: true),
+            // Paket 28: views instead of the one long list.
+            Seg(
+                labels: const ['Woche', 'Bereich', 'Status', 'Alle'],
+                index: _view,
+                onPick: (i) {
+                  HapticFeedback.selectionClick();
+                  Prefs.setInt(_kView, i);
+                  setState(() => _view = i);
+                }),
+            const SizedBox(height: 10),
+            switch (_view) {
+              0 => _week(context, open),
+              1 => _areas(context, open, list),
+              2 => _status(context, open, doneToday),
+              _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _filterChips(open),
+                  const SizedBox(height: 8),
+                  list([for (final t in all) if (_filter == null || _areaOf(t) == _filter) t],
+                      'Keine offenen Aufgaben. Mit + neue anlegen.',
+                      dimOthers: true),
+                ]),
+            },
             const SizedBox(height: 16),
             OButton('+ Neue Aufgabe', height: 48, onTap: () => _add(context)),
           ],
@@ -692,6 +1014,13 @@ class TasksPeriod extends StatelessWidget {
                       height: 118)),
             ]),
             if (n == 7 || n == 30) ReportPanel(n == 7 ? RKind.tasksWeek : RKind.tasksMonth),
+            // Paket 28: by area, punctuality and focus per area (mockup).
+            const SizedBox(height: 12),
+            _AreaDays(days: days, done: done),
+            const SizedBox(height: 12),
+            _Punctual(done: done),
+            const SizedBox(height: 12),
+            _FocusByArea(days: days),
             const SizedBox(height: 12),
             TrendCard(
                 spec: const TrendSpec('done', 'Erledigte Aufgaben', ''),
@@ -713,6 +1042,245 @@ class TasksPeriod extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+// ── Paket 28: Verlauf by area (one colour: three shades of the tab colour) ──
+
+const _kAreas = ['Uni', 'Arbeit', 'Privat'];
+
+Color _areaShade(BuildContext context, String? area) {
+  final ac = O.tone(TabAccent.of(context));
+  return switch (area) {
+    'Uni' => ac,
+    'Arbeit' => ac.withValues(alpha: .6),
+    'Privat' => ac.withValues(alpha: .32),
+    _ => O.ink3,
+  };
+}
+
+Widget _legend(BuildContext context, List<String?> areas) => Wrap(spacing: 14, runSpacing: 6, children: [
+      for (final a in areas)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: _areaShade(context, a), borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 6),
+          Text(a ?? 'Ohne Bereich', style: const TextStyle(fontSize: 12, color: O.ink2)),
+        ]),
+    ]);
+
+/// Erledigt je Tag, stacked by area; tapping a day lists its tasks. Over a
+/// month the days become totals per area (columns would be too thin).
+class _AreaDays extends StatefulWidget {
+  final List<DateTime> days;
+  final List<OTask> done;
+  const _AreaDays({required this.days, required this.done});
+  @override
+  State<_AreaDays> createState() => _AreaDaysState();
+}
+
+class _AreaDaysState extends State<_AreaDays> {
+  int? _sel;
+  static bool _same(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = widget.days, done = widget.done;
+    final areas = <String?>[..._kAreas, if (done.any((t) => !_kAreas.contains(t.area))) null];
+    String? key(OTask t) => _kAreas.contains(t.area) ? t.area : null;
+    final perDay = [for (final d in days) [for (final t in done) if (_same(t.doneAt!, d)) t]];
+    final maxN = perDay.fold<int>(0, (a, l) => l.length > a ? l.length : a);
+    final daily = days.length <= 31;
+    final sel = (_sel != null && _sel! < perDay.length) ? _sel : (perDay.isEmpty ? null : perDay.length - 1);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: tileDeco(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Erledigt je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+        const SizedBox(height: 2),
+        Text(daily ? 'je Tag, gestapelt · Antippen zeigt die Aufgaben' : 'im Zeitraum', style: O.small),
+        const SizedBox(height: 10),
+        _legend(context, areas),
+        const SizedBox(height: 12),
+        if (done.isEmpty)
+          const Text('noch nichts erledigt', style: O.small)
+        else if (daily) ...[
+          SizedBox(
+            height: 130,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (var i = 0; i < days.length; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _sel = i),
+                    child: Opacity(
+                      opacity: sel == i ? 1 : .55,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: days.length > 14 ? 1 : 4),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          if (days.length <= 14 && perDay[i].isNotEmpty)
+                            Text('${perDay[i].length}', style: const TextStyle(fontSize: 11, color: O.ink2)),
+                          for (final a in areas.reversed)
+                            if (perDay[i].where((t) => key(t) == a).isNotEmpty)
+                              Container(
+                                height: 96 * perDay[i].where((t) => key(t) == a).length / maxN,
+                                margin: const EdgeInsets.only(top: 2),
+                                decoration: BoxDecoration(
+                                    color: _areaShade(context, a), borderRadius: BorderRadius.circular(3)),
+                              ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          if (days.length <= 14) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              for (final d in days)
+                Expanded(
+                    child: Text(kWd[d.weekday - 1],
+                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
+            ]),
+          ],
+          if (sel != null) ...[
+            const SizedBox(height: 10),
+            Container(height: 1, color: O.line),
+            const SizedBox(height: 8),
+            Text(
+                perDay[sel].isEmpty
+                    ? '${wdDm(days[sel])}: nichts erledigt'
+                    : '${wdDm(days[sel])}: ${perDay[sel].map((t) => t.name).join(', ')}',
+                style: const TextStyle(fontSize: 13, color: O.ink2)),
+          ],
+        ] else
+          for (final a in areas)
+            _bar(context, a ?? 'Ohne Bereich', done.where((t) => key(t) == a).length,
+                done.length, '${done.where((t) => key(t) == a).length}', _areaShade(context, a)),
+      ]),
+    );
+  }
+}
+
+Widget _bar(BuildContext context, String label, num v, num max, String text, Color c) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: O.ink))),
+          Text(text, style: const TextStyle(fontSize: 14, color: O.ink2, fontFeatures: O.tabular)),
+        ]),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+            value: max == 0 ? 0 : (v / max).clamp(0.0, 1.0).toDouble(),
+            minHeight: 10,
+            backgroundColor: O.raised,
+            valueColor: AlwaysStoppedAnimation(c),
+          ),
+        ),
+      ]),
+    );
+
+/// When tasks with a due date were finished: earlier, on the day, too late.
+class _Punctual extends StatelessWidget {
+  final List<OTask> done;
+  const _Punctual({required this.done});
+  @override
+  Widget build(BuildContext context) {
+    final ac = O.tone(TabAccent.of(context));
+    int early = 0, onDay = 0, late = 0;
+    for (final t in done) {
+      if (t.due == null || t.doneAt == null) continue;
+      final due = DateTime(t.due!.year, t.due!.month, t.due!.day);
+      final at = DateTime(t.doneAt!.year, t.doneAt!.month, t.doneAt!.day);
+      if (at.isBefore(due)) {
+        early++;
+      } else if (at == due) {
+        onDay++;
+      } else {
+        late++;
+      }
+    }
+    final n = early + onDay + late;
+    final parts = [(early, ac, 'früher'), (onDay, ac.withValues(alpha: .6), 'am Tag'), (late, O.raised, 'zu spät')];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: tileDeco(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(
+              child: Text('Pünktlichkeit',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
+          Text(n == 0 ? '—' : '${((early + onDay) / n * 100).round()} % pünktlich',
+              style: const TextStyle(fontSize: 13, color: O.ink2)),
+        ]),
+        const SizedBox(height: 2),
+        const Text('erledigte Aufgaben mit Fälligkeit', style: O.small),
+        const SizedBox(height: 10),
+        if (n == 0)
+          const Text('noch keine erledigte Aufgabe mit Datum', style: O.small)
+        else ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 26,
+              child: Row(children: [
+                for (final (v, c, _) in parts)
+                  if (v > 0) Expanded(flex: v, child: Container(color: c)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            for (final (v, _, label) in parts)
+              Expanded(
+                  child: Text('$v $label', style: const TextStyle(fontSize: 12, color: O.ink2))),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Focus time on tasks, per area of the task.
+class _FocusByArea extends StatelessWidget {
+  final List<DateTime> days;
+  const _FocusByArea({required this.days});
+  @override
+  Widget build(BuildContext context) {
+    final store = NotionStore.instance;
+    final areaById = {for (final t in [...store.tasks, ...store.done]) t.id: t.area};
+    final ms = <String?, int>{};
+    for (final d in days) {
+      for (final s in FocusStore.instance.onDay(d)) {
+        if (s.taskId == null) continue;
+        final a = areaById[s.taskId];
+        final k = _kAreas.contains(a) ? a : null;
+        ms[k] = (ms[k] ?? 0) + s.studiedMs;
+      }
+    }
+    final total = ms.values.fold<int>(0, (a, b) => a + b);
+    final maxV = ms.values.fold<int>(0, (a, b) => b > a ? b : a);
+    final areas = <String?>[..._kAreas, if (ms.containsKey(null)) null];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: tileDeco(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Fokuszeit je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+        const SizedBox(height: 2),
+        Text(total == 0 ? 'noch keine Fokuszeit an Aufgaben' : 'gesamt ${hMin(total / 60000)}', style: O.small),
+        if (total > 0) ...[
+          const SizedBox(height: 12),
+          for (final a in areas)
+            _bar(context, a ?? 'Ohne Bereich', ms[a] ?? 0, maxV,
+                (ms[a] ?? 0) == 0 ? '—' : hMin((ms[a] ?? 0) / 60000), _areaShade(context, a)),
+        ],
+      ]),
     );
   }
 }

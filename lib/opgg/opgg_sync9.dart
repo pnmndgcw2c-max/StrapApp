@@ -21,6 +21,7 @@ const _k9NightsWritten = 'opgg_p9_nights_written', _k9DaysWritten = 'opgg_p9_day
 const _k9NightsSig = 'opgg_p9_nights_sig', _k9DaysSig = 'opgg_p9_days_sig';
 const _k9Backfilled = 'opgg_p9_backfilled';
 const _k21SleepArt = 'opgg_p21_sleep_art'; // Paket 21a: column "Art" in "Schlaf"
+const _k28TrainRest = 'opgg_p28_train_rest'; // Paket 28: column "Satzpausen (min)" in "Trainings"
 
 /// Paket 21a: "Art" in "Schlaf" tells a night from a nap (empty = night).
 const kArtNight = 'Nacht', kArtNap = 'Nickerchen';
@@ -227,6 +228,11 @@ extension NotionMirrors on NotionStore {
     if (!Prefs.getBool(_k9ColsProfile, false) && profileDs != null) {
       await api.updateDataSource(profileDs!, {'Trainings pro Woche': _num()});
       Prefs.setBool(_k9ColsProfile, true);
+    }
+    // Paket 28: rest between sets, apart from the real pauses.
+    if (!Prefs.getBool(_k28TrainRest, false)) {
+      await api.updateDataSource(trainDs!, {'Satzpausen (min)': _num()});
+      Prefs.setBool(_k28TrainRest, true);
     }
     // Paket 21a: "Art" tells a nap from a night (rows without it are nights).
     if (!Prefs.getBool(_k21SleepArt, false)) {
@@ -687,6 +693,7 @@ extension NotionMirrors on NotionStore {
         'Pausen (min)': NotionApi.number(op['pause'] as num?),
         'Pausen gesamt (min)': NotionApi.number(op['pause'] as num?),
         'Anzahl Pausen': NotionApi.number(op['np'] as num?),
+        'Satzpausen (min)': NotionApi.number(op['rest'] as num?),
         'Volumen (kg)': NotionApi.number((op['vol'] as num?)?.round()),
         'Satzanzahl': NotionApi.number(op['n'] as num?),
         'Sätze': NotionApi.longText('${op['sets'] ?? ''}'),

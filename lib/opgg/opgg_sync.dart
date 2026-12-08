@@ -106,6 +106,7 @@ Map<String, Object?> trainSchema() => {
       'Pausen (min)': _num(),
       'Anzahl Pausen': _num(),
       'Pausen gesamt (min)': _num(),
+      'Satzpausen (min)': _num(),
       'Volumen (kg)': _num(),
       'Satzanzahl': _num(),
       'Sätze': {'rich_text': {}},
@@ -333,6 +334,7 @@ class NotionStore extends ChangeNotifier {
     required String setsText,
     List<Map<String, Object?>> setList = const [],
     int breakCount = 0,
+    int? restMin,
     int? avgHr,
     int? maxHr,
     double? strain,
@@ -345,6 +347,7 @@ class NotionStore extends ChangeNotifier {
         'id': id, 'tpl': template, 'a': start.millisecondsSinceEpoch, 'b': end.millisecondsSinceEpoch,
         'dur': activeMin, 'pause': breakMin, 'vol': volumeKg, 'n': setCount, 'sets': setsText,
         'avg': avgHr, 'max': maxHr, 'strain': strain, 'sl': setList, 'np': breakCount,
+        'rest': restMin,
       }
     ];
     _persistQueue();

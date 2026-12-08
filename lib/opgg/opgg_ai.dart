@@ -253,6 +253,7 @@ List<(String, String)> _fitBlock(List<DateTime> days) {
   final vols = [for (final s in ss) ?s.volumeKg];
   final sets = ss.fold<int>(0, (a, s) => a + s.sets.length);
   final withPause = [for (final s in ss) if (s.hasPause) s];
+  final withRest = [for (final s in ss) if (s.restMin != null) s];
   final strains = [for (final s in ss) ?s.strain];
   // Best set per exercise in the period (heaviest, then most reps).
   final best = <String, LoggedSet>{};
@@ -273,6 +274,8 @@ List<(String, String)> _fitBlock(List<DateTime> days) {
     ('Sätze', ss.isEmpty ? _na : '$sets'),
     ('Ø Pause pro Training',
         withPause.isEmpty ? _na : '${(withPause.fold<int>(0, (a, s) => a + s.breakMs) / withPause.length / 60000).round()} min'),
+    ('Ø Satzpausen pro Training (Paket 28)',
+        withRest.isEmpty ? _na : '${(withRest.fold<int>(0, (a, s) => a + s.restMin!) / withRest.length).round()} min'),
     ('Ø Strain im Training', strains.isEmpty ? _na : de(strains.reduce((a, b) => a + b) / strains.length, 1)),
     ('Beste Sätze je Übung',
         best.isEmpty ? _na : [for (final e in best.entries.take(8)) '${exName(e.key)} ${fmtSet(e.value)}'].join('; ')),

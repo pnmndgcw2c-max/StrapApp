@@ -74,8 +74,9 @@ class FitSession {
   final bool hasPause; // pauses were counted (Paket 5 on)
   final int? avgHr;
   final bool pending; // finished, not in Notion yet ("wartet auf Sync")
+  final int? restMin; // Paket 28: rest between sets, null when not counted
   const FitSession(this.id, this.start, this.durMin, this.strain, this.maxHr, this.sets,
-      this.template, this.breakMs, {this.hasPause = false, this.avgHr, this.pending = false});
+      this.template, this.breakMs, {this.hasPause = false, this.avgHr, this.pending = false, this.restMin});
 
   double? get volumeKg {
     var t = 0.0;
@@ -221,6 +222,11 @@ class FitStore extends ChangeNotifier {
   int breakMs = 0, pauseStart = 0, breaks = 0;
   List<LoggedSet> sets = [];
   int restAt = 0; // when the last set was logged (rest timer start)
+  // Paket 28: rest between sets, counted apart from the real pauses. A rest
+  // runs from "Satz" until its timer ends, or until the next set / "Pause"
+  // / "Beenden" if that comes first. No timer (aus) = no rest counted.
+  int restMs = 0, restFrom = 0, restLen = 0; // restLen in s
+  bool restCounted = false;
   bool _restBuzzed = false;
   final Map<String, (double?, int)> draft = {}; // key → (kg, reps)
 
@@ -302,6 +308,10 @@ class FitStore extends ChangeNotifier {
         pauseStart = (r['ps'] as num?)?.toInt() ?? 0;
         breaks = (r['br'] as num?)?.toInt() ?? 0;
         restAt = (r['ra'] as num?)?.toInt() ?? 0;
+        restMs = (r['rm'] as num?)?.toInt() ?? 0;
+        restFrom = (r['rf'] as num?)?.toInt() ?? 0;
+        restLen = (r['rl'] as num?)?.toInt() ?? 0;
+        restCounted = r['rc'] == true;
         sets = [
           for (final s in (r['sets'] as List? ?? const []))
             if (s is Map)
@@ -336,6 +346,7 @@ class FitStore extends ChangeNotifier {
         jsonEncode({
           'id': workoutId, 'tpl': runTemplate, 'start': startMs, 'phase': phase.name,
           'bm': breakMs, 'ps': pauseStart, 'br': breaks, 'ra': restAt,
+          'rm': restMs, 'rf': restFrom, 'rl': restLen, 'rc': restCounted,
           'sets': [
             for (final s in sets)
               {'k': s.exerciseKey, 'r': s.reps, 'kg': s.loadKg, 't': s.at.millisecondsSinceEpoch}
@@ -485,6 +496,7 @@ class FitStore extends ChangeNotifier {
           pause == null ? 0 : (pause * 60000).round(),
           hasPause: pause != null,
           avgHr: r.n('Ø Puls')?.round(),
+          restMin: r.n('Satzpausen (min)')?.round(),
         ));
       }
       // Finished but not in Notion yet: "wartet auf Sync".
@@ -509,6 +521,7 @@ class FitStore extends ChangeNotifier {
           hasPause: o['pause'] != null,
           avgHr: (o['avg'] as num?)?.toInt(),
           pending: true,
+          restMin: (o['rest'] as num?)?.toInt(),
         ));
       }
       out.sort((x, y) => y.start.compareTo(x.start));
@@ -555,6 +568,18 @@ class FitStore extends ChangeNotifier {
   /// Training time without the pauses.
   int get activeMs => workoutId == null ? 0 : math.max(0, now - startMs - breakMs - curBreak);
 
+  /// Paket 28: rest of the set that is resting right now (capped at its timer).
+  int get curRest => restFrom == 0 ? 0 : math.min(math.max(0, now - restFrom), restLen * 1000);
+
+  /// Paket 28: all rest between sets so far.
+  int get restTotal => restMs + curRest;
+
+  void _closeRest(int t) {
+    if (restFrom == 0) return;
+    restMs += math.min(math.max(0, t - restFrom), restLen * 1000);
+    restFrom = 0;
+  }
+
   bool start(AppState app) {
     if (workoutId != null) return true;
     // Paket 10: the last training is still in its undo window – end it now,
@@ -579,6 +604,8 @@ class FitStore extends ChangeNotifier {
     startMs = now;
     phase = WPhase.running;
     breakMs = breaks = pauseStart = restAt = 0;
+    restMs = restFrom = restLen = 0;
+    restCounted = false;
     sets = [];
     _restBuzzed = false;
     _saveRun();
@@ -594,6 +621,7 @@ class FitStore extends ChangeNotifier {
       case WPhase.running:
         phase = WPhase.paused;
         pauseStart = now;
+        _closeRest(pauseStart);
         breaks++;
       case WPhase.paused:
         breakMs += now - pauseStart;
@@ -610,6 +638,12 @@ class FitStore extends ChangeNotifier {
     if (phase == WPhase.paused) primary(app);
     sets = [...sets, LoggedSet(key, reps, loadKg: kg, at: DateTime.now())];
     restAt = now;
+    _closeRest(restAt);
+    if (restSel > 0) {
+      restFrom = restAt;
+      restLen = restSel;
+      restCounted = true;
+    }
     _restBuzzed = false;
     _saveRun();
     _bank();
@@ -692,10 +726,14 @@ class FitStore extends ChangeNotifier {
       pauseStart = 0;
       phase = WPhase.running;
     }
+    final end = now;
+    // Paket 28: the rest that was running ends with the training.
+    final restBefore = (rm: restMs, rf: restFrom);
+    _closeRest(end);
     final keep = (
       tpl: runTemplate, start: startMs, bm: breakMs, br: breaks, ra: restAt, sets: [...sets],
+      rm: restMs, rl: restLen, rc: restCounted,
     );
-    final end = now;
     void restore() {
       workoutId = id;
       runTemplate = keep.tpl;
@@ -703,6 +741,10 @@ class FitStore extends ChangeNotifier {
       breakMs = keep.bm;
       breaks = keep.br;
       restAt = keep.ra;
+      restMs = restBefore.rm;
+      restFrom = restBefore.rf;
+      restLen = keep.rl;
+      restCounted = keep.rc;
       sets = keep.sets;
       phase = WPhase.running;
       _saveRun();
@@ -715,6 +757,8 @@ class FitStore extends ChangeNotifier {
     phase = WPhase.idle;
     sets = [];
     restAt = breakMs = breaks = pauseStart = 0;
+    restMs = restFrom = restLen = 0;
+    restCounted = false;
     _arm();
     notifyListeners();
     _commitEnd = () async {
@@ -751,6 +795,7 @@ class FitStore extends ChangeNotifier {
             {'k': s.exerciseKey, 'n': exName(s.exerciseKey), 'kg': s.loadKg, 'r': s.reps, 't': s.at.millisecondsSinceEpoch}
         ],
         breakCount: keep.br,
+        restMin: keep.rc ? (keep.rm / 60000).round() : null,
         avgHr: avgHr?.round(),
         maxHr: maxHr,
         strain: strain,
@@ -762,7 +807,10 @@ class FitStore extends ChangeNotifier {
     _ending = Timer(NotionStore.kUndoWindow, () => unawaited(flushEnd()));
     final n = keep.sets.length;
     OToast.instance.show(
-        'Training beendet · $n ${n == 1 ? 'Satz' : 'Sätze'}${NotionStore.instance.configured ? ' · an Notion' : ''}',
+        // Paket 28: the end shows all three times.
+        'Training beendet · $n ${n == 1 ? 'Satz' : 'Sätze'} · ${_clock(end - keep.start)} gesamt'
+        '${keep.rc ? ' · Satzpausen ${_clock(keep.rm)}' : ''} · Pausen ${_clock(keep.bm)}'
+        '${NotionStore.instance.configured ? ' · an Notion' : ''}',
         undo: () {
       _ending?.cancel();
       _ending = null;
@@ -1024,11 +1072,18 @@ class _FitnessTodayState extends State<FitnessToday> {
                   ]),
                 ),
                 const SizedBox(height: 8),
+                // Paket 28: rest between sets next to the real pauses.
                 Row(children: [
+                  Expanded(
+                      child: _Mini('Satzpausen', f.restCounted ? _clock(f.restTotal) : '—',
+                          f.restSel == 0 ? 'Timer aus' : 'nach jedem Satz')),
+                  const SizedBox(width: 8),
                   Expanded(
                       child: _Mini('Pausen', _clock(f.breakMs + f.curBreak),
                           '${f.breaks} ${f.breaks == 1 ? 'Pause' : 'Pausen'}')),
-                  const SizedBox(width: 8),
+                ]),
+                const SizedBox(height: 8),
+                Row(children: [
                   Expanded(
                       child: _Mini(
                           'Puls',

@@ -12,7 +12,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -473,7 +472,7 @@ class _BodyTodayState extends State<BodyToday> {
                 const SizedBox(width: 6),
                 SizedBox(width: 64, child: _field(_unit, 'kg', 6)),
                 const SizedBox(width: 6),
-                SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add)),
+                SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add, semanticLabel: 'Hinzufügen')),
               ]),
             ),
           ]);
@@ -580,8 +579,8 @@ class _BodyTodayState extends State<BodyToday> {
                         TextSpan(
                             text: draft == null ? '—' : _fmt(draft, m),
                             style: const TextStyle(
-                                fontSize: 48, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
-                        TextSpan(text: ' ${m.unit}', style: const TextStyle(fontSize: 16, color: O.ink3)),
+                                fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
+                        TextSpan(text: ' ${m.unit}', style: const TextStyle(fontSize: 17, color: O.ink3)),
                       ]),
                       textAlign: TextAlign.center,
                     ),
@@ -597,7 +596,7 @@ class _BodyTodayState extends State<BodyToday> {
                     onTap: draft == null
                         ? null
                         : () {
-                            HapticFeedback.mediumImpact();
+                            Buzz.done();
                             final undo = b.save(app, draft);
                             OToast.instance.show(
                                 '${m.name} eingetragen${NotionStore.instance.configured ? ' · an Notion' : ''}',
@@ -623,7 +622,7 @@ class _BodyTodayState extends State<BodyToday> {
                     const SizedBox(width: 6),
                     SizedBox(width: 64, child: _field(_unit, 'cm', 6)),
                     const SizedBox(width: 6),
-                    SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add)),
+                    SizedBox(width: 44, child: OButton('+', height: 44, onTap: _add, semanticLabel: 'Hinzufügen')),
                   ]),
                 ),
               ]),
@@ -678,7 +677,7 @@ class _BodyTodayState extends State<BodyToday> {
   Widget _field(TextEditingController c, String hint, int max) => TextField(
         controller: c,
         maxLength: max,
-        style: const TextStyle(color: O.ink, fontSize: 14),
+        style: const TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         onSubmitted: (_) => _add(),
         decoration: InputDecoration(
@@ -748,7 +747,7 @@ class _RoundBtnState extends State<_RoundBtn> {
           onLongPressStart: onTap == null
               ? null
               : (_) {
-                  HapticFeedback.selectionClick();
+                  Buzz.pick();
                   _tick();
                 },
           onLongPressEnd: (_) => _stop(),

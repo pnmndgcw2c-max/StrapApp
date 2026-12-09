@@ -92,7 +92,7 @@ class _TrendCardState extends State<TrendCard> {
               TextSpan(children: [
                 TextSpan(
                     text: today == null ? '—' : de(today, s.dec),
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: O.ink)),
+                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink)),
                 if (today != null)
                   TextSpan(text: ' ${s.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
               ]),
@@ -179,7 +179,7 @@ class _TrendCardState extends State<TrendCard> {
             TextSpan(children: [
               TextSpan(
                   text: headValue,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: O.ink)),
+                  style: const TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink)),
               if (headValue != '--' && headValue != '—')
                 TextSpan(text: ' ${s.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
             ]),
@@ -218,7 +218,7 @@ class _TrendCardState extends State<TrendCard> {
                     right: 0,
                     top: (6 + (84 - 9) * (1 - ((s.goal! - lo) / (hi - lo)).clamp(0.0, 1.0)) - 14)
                         .clamp(0.0, 70.0),
-                    child: Text(s.goalLabel!, style: const TextStyle(fontSize: 10, color: O.ink3)),
+                    child: Text(s.goalLabel!, style: const TextStyle(fontSize: 11, color: O.ink3)),
                   ),
               ]),
             );
@@ -235,7 +235,7 @@ class _TrendCardState extends State<TrendCard> {
                 maxLines: 1,
                 overflow: TextOverflow.visible,
                 softWrap: false,
-                style: const TextStyle(fontSize: 10, color: O.ink3),
+                style: const TextStyle(fontSize: 11, color: O.ink3),
               ),
             ),
           ],
@@ -255,7 +255,8 @@ class SumTile extends StatelessWidget {
   const SumTile(this.label, this.value, this.sub, {super.key, this.bar, this.height});
   @override
   Widget build(BuildContext context) => Container(
-        height: height,
+        // Paket 29c: a fixed height grows with the iPhone text size.
+        height: height == null ? null : textRoom(context, height!),
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: tileDeco(),
         child: Column(
@@ -265,7 +266,7 @@ class SumTile extends StatelessWidget {
             Text(label, style: O.small),
             Text(value,
                 style: const TextStyle(
-                    fontSize: 30, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
+                    fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
             if (bar != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),

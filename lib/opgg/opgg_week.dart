@@ -119,12 +119,12 @@ class _WeekReviewCardState extends State<WeekReviewCard> {
             if (r != null && r.nights > 0) Text('${r.nights} von 7 Nächten', style: O.small),
           ]),
           const SizedBox(height: 4),
-          Text(head, style: const TextStyle(fontSize: 14, color: O.ink2, height: 1.4)),
+          Text(head, style: const TextStyle(fontSize: 15, color: O.ink2, height: 1.4)),
           if (r != null)
             for (final l in r.lines)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('· $l', style: const TextStyle(fontSize: 14, color: O.ink, height: 1.4)),
+                child: Text('· $l', style: const TextStyle(fontSize: 15, color: O.ink, height: 1.4)),
               ),
           const SizedBox(height: 8),
           const Text('Aus OpenStraps nächtlicher Auswertung, gegen deine eigenen Werte. Keine Diagnose.',

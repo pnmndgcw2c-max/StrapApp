@@ -475,7 +475,7 @@ class RoutinesToday extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(children: [
-                          Expanded(child: Text(r.name, style: const TextStyle(fontSize: 14, color: O.muted))),
+                          Expanded(child: Text(r.name, style: const TextStyle(fontSize: 15, color: O.muted))),
                           Text(r.rhythmText, style: O.small),
                         ]),
                       ),
@@ -580,7 +580,7 @@ class RoutinesToday extends StatelessWidget {
               controller: c,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: O.ink, fontSize: 18, fontFeatures: O.tabular),
+              style: const TextStyle(color: O.ink, fontSize: 20, letterSpacing: -0.3, fontFeatures: O.tabular),
               cursorColor: O.ink,
               decoration: InputDecoration(
                 suffixText: m.unit,
@@ -677,14 +677,14 @@ class _TodayRow extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r.name,
                   style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w500,
                       color: s.doneToday ? O.muted : O.ink,
                       decoration: s.doneToday ? TextDecoration.lineThrough : null,
                       decorationColor: O.muted)),
               const SizedBox(height: 2),
               Text.rich(TextSpan(children: [
-                TextSpan(text: '● ', style: TextStyle(color: kindColor(r.kind), fontSize: 9)),
+                TextSpan(text: '● ', style: TextStyle(color: kindColor(r.kind), fontSize: 11)),
                 TextSpan(text: sub),
               ]), style: const TextStyle(fontSize: 11, color: O.ink3), maxLines: 2),
             ]),
@@ -881,7 +881,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(color: on(o) ? O.sel : O.gray5, borderRadius: BorderRadius.circular(16)),
               child: Text.rich(TextSpan(children: [
-                if (dot?.call(o) case final c?) TextSpan(text: '● ', style: TextStyle(color: c, fontSize: 10)),
+                if (dot?.call(o) case final c?) TextSpan(text: '● ', style: TextStyle(color: c, fontSize: 11)),
                 TextSpan(text: o),
               ]), style: TextStyle(fontSize: 13, color: on(o) ? O.ink : O.ink2)),
             ),
@@ -1132,7 +1132,7 @@ class RoutinesPeriod extends StatelessWidget {
                       if (due > 0)
                         const TextSpan(text: ' % der fälligen', style: TextStyle(fontSize: 13, color: O.ink3)),
                     ]),
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
                   ),
                   const SizedBox(height: 10),
                   Row(children: [
@@ -1169,7 +1169,7 @@ class RoutinesPeriod extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(sc[r.lid]!.due == 0 ? '—' : '${(sc[r.lid]!.done / sc[r.lid]!.due * 100).round()} %',
-                          style: const TextStyle(fontSize: 14, color: O.ink, fontFeatures: O.tabular)),
+                          style: const TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular)),
                     ]),
                   ),
               ]),
@@ -1233,7 +1233,7 @@ Future<String?> pickVibrationTime(BuildContext context, String? now) {
                 data: const CupertinoThemeData(
                   brightness: Brightness.dark,
                   textTheme: CupertinoTextThemeData(
-                      dateTimePickerTextStyle: TextStyle(fontSize: 22, color: O.ink)),
+                      dateTimePickerTextStyle: TextStyle(fontSize: 22, letterSpacing: -0.4, color: O.ink)),
                 ),
                 child: CupertinoDatePicker(
                   mode: CupertinoDatePickerMode.time,

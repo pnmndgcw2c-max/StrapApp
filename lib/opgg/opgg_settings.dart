@@ -266,7 +266,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                             for (final l in _logLines!.reversed)
                               Text(l,
                                   style: const TextStyle(
-                                      fontSize: 10, height: 1.35, color: O.ink3, fontFamily: 'Menlo')),
+                                      fontSize: 11, height: 1.35, color: O.ink3, fontFamily: 'Menlo')),
                           ],
                         ),
                 ),
@@ -511,7 +511,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         child: ListView(children: [
           for (final id in ids)
             ListTile(
-              title: Text(id, style: const TextStyle(fontSize: 14, color: O.ink)),
+              title: Text(id, style: const TextStyle(fontSize: 15, color: O.ink)),
               trailing: id == _aiModel.text ? const Icon(Icons.check, size: 18, color: O.ink2) : null,
               onTap: () => Navigator.of(c).pop(id),
             ),
@@ -740,7 +740,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         context: context,
         builder: (d) => AlertDialog(
           backgroundColor: O.tile,
-          title: Text(title, style: const TextStyle(fontSize: 16, color: O.ink)),
+          title: Text(title, style: const TextStyle(fontSize: 17, color: O.ink)),
           content: Text(body, style: const TextStyle(color: O.ink2)),
           actions: [
             TextButton(
@@ -757,7 +757,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         obscureText: obscure,
         autocorrect: false,
         enableSuggestions: false,
-        style: const TextStyle(color: O.ink, fontSize: 14),
+        style: const TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         decoration: InputDecoration(
           isDense: true,

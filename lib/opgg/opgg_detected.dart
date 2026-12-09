@@ -207,7 +207,7 @@ class _DetectedCardState extends State<DetectedCard> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(_nap ? 'Mögliches Nickerchen' : 'Erkannte Belastung',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: O.ink)),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
         const SizedBox(height: 3),
         Text('${wdDm(a)} · ${hhmm(a)}–${hhmm(b)} · ${hMin(s.durationMin.toDouble())}',
             style: const TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular)),
@@ -310,7 +310,7 @@ class _DetectedCardState extends State<DetectedCard> {
           child: CupertinoTheme(
             data: const CupertinoThemeData(
               brightness: Brightness.dark,
-              textTheme: CupertinoTextThemeData(dateTimePickerTextStyle: TextStyle(fontSize: 22, color: O.ink)),
+              textTheme: CupertinoTextThemeData(dateTimePickerTextStyle: TextStyle(fontSize: 22, letterSpacing: -0.4, color: O.ink)),
             ),
             child: CupertinoDatePicker(
                 mode: CupertinoDatePickerMode.time, use24hFormat: true, initialDateTime: init, onDateTimeChanged: on),

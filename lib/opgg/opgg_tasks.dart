@@ -5,7 +5,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../state/prefs.dart';
@@ -183,7 +182,7 @@ class _TasksPageState extends State<TasksPage> {
                         width: 84,
                         child: Text(label,
                             style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 15,
                                 fontWeight: i <= 1 ? FontWeight.w600 : FontWeight.w400,
                                 color: hot ? ac : O.ink))),
                     Expanded(
@@ -262,7 +261,7 @@ class _TasksPageState extends State<TasksPage> {
                       const SizedBox(width: 10),
                       Expanded(
                           child: Text(a,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: O.ink))),
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink))),
                       Text(ts.isEmpty ? 'nichts offen' : '${ts.length} offen · ~${hMin(_mins(ts))}',
                           style: const TextStyle(fontSize: 13, color: O.ink2)),
                       const SizedBox(width: 6),
@@ -323,7 +322,7 @@ class _TasksPageState extends State<TasksPage> {
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(name,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink))),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
                   Text('${ts.length}', style: O.small),
                 ]),
                 const SizedBox(height: 8),
@@ -340,7 +339,7 @@ class _TasksPageState extends State<TasksPage> {
                           Text(t.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14, color: O.ink)),
+                              style: const TextStyle(fontSize: 15, color: O.ink)),
                           const SizedBox(height: 4),
                           Text(meta(t), style: O.small),
                           if (t.started && t.progress > 0) ...[
@@ -505,7 +504,7 @@ class _TasksPageState extends State<TasksPage> {
                 labels: const ['Woche', 'Bereich', 'Status', 'Alle'],
                 index: _view,
                 onPick: (i) {
-                  HapticFeedback.selectionClick();
+                  Buzz.pick();
                   Prefs.setInt(_kView, i);
                   setState(() => _view = i);
                 }),
@@ -531,7 +530,7 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   void _toggle(OTask t, bool isDone) {
-    HapticFeedback.selectionClick();
+    Buzz.done(); // Paket 29d: abhaken
     final n = NotionStore.instance;
     if (isDone) {
       // Paket 10: un-ticking is a write too – 10 s Rückgängig.
@@ -546,7 +545,6 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   Future<void> _actions(BuildContext context, OTask t) async {
-    HapticFeedback.selectionClick();
     final r = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: O.tile,
@@ -678,7 +676,7 @@ class TaskRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w500,
                           color: done ? O.muted : (dim ? O.ink3 : O.ink),
                           decoration: done ? TextDecoration.lineThrough : null)),
@@ -744,7 +742,7 @@ class _Tile extends StatelessWidget {
           const SizedBox(height: 4),
           Text(value,
               style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                  fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
           const SizedBox(height: 4),
           Text(sub, style: O.small),
         ]),
@@ -790,7 +788,7 @@ class _RunCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(clock,
             style: const TextStyle(
-                fontSize: 44, fontWeight: FontWeight.w300, height: 1, color: O.ink, fontFeatures: O.tabular)),
+                fontSize: 48, letterSpacing: -1.0, fontWeight: FontWeight.w300, height: 1, color: O.ink, fontFeatures: O.tabular)),
         const SizedBox(height: 8),
         Text(
             '${paused ? 'Pause' : 'Im Fokus'} · '
@@ -848,7 +846,7 @@ class _AddTaskState extends State<_AddTask> {
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(color: O.ink, fontSize: 16),
+            style: const TextStyle(color: O.ink, fontSize: 17),
             cursorColor: O.ink,
             decoration: InputDecoration(
               hintText: 'Was ist zu tun?',
@@ -1170,8 +1168,8 @@ Widget _bar(BuildContext context, String label, num v, num max, String text, Col
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: O.ink))),
-          Text(text, style: const TextStyle(fontSize: 14, color: O.ink2, fontFeatures: O.tabular)),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 15, color: O.ink))),
+          Text(text, style: const TextStyle(fontSize: 15, color: O.ink2, fontFeatures: O.tabular)),
         ]),
         const SizedBox(height: 5),
         ClipRRect(

@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'opgg_motion.dart';
 
 export 'opgg_glass.dart' show Glass, GlassFx;
-export 'opgg_motion.dart' show Press, Reveal, SlideIn, reducedMotion, fromTopTransition;
+export 'opgg_motion.dart' show Buzz, Press, Reveal, SlideIn, reducedMotion, fromTopTransition;
 
 class O {
   O._();
@@ -86,10 +86,33 @@ class O {
   static Color glow(Color accent) =>
       accent == ink ? gray5 : Color.lerp(black, accent, .55)!;
 
+  /// Paket 29a: the only font sizes Delta uses, after Apple's text styles —
+  /// Caption 2 11 · Caption 12 · Footnote 13 · Subheadline 15 · Body/Headline
+  /// 17 · Title 3 20 · Title 2 22 · Title 1 28 · Large Title 34 — plus the
+  /// big numbers 40/48/56/64 (timers, weight, sleep). Nothing below 11.
+  /// Sizes from 20 up are tracked tighter (about −1.5 to −2 %), see
+  /// [trackOf]; big numbers sit on a tight line (height 1–1.1).
+  /// `test/opgg_type_test.dart` keeps lib/opgg on these steps.
+  static const typeSteps = [11.0, 12.0, 13.0, 15.0, 17.0, 20.0, 22.0, 28.0, 34.0, 40.0, 48.0, 56.0, 64.0];
+
+  /// Paket 29a: letter spacing for a size (Apple: tighter as type grows,
+  /// none for small text).
+  static double trackOf(double size) => switch (size) {
+        < 20 => 0,
+        < 22 => -0.3,
+        < 28 => -0.4,
+        < 34 => -0.5,
+        < 40 => -0.7,
+        < 48 => -0.8,
+        < 56 => -1.0,
+        < 64 => -1.1,
+        _ => -1.3,
+      };
+
   static const label = TextStyle(
       fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: ink3);
   static const small = TextStyle(fontSize: 12, color: ink3);
-  static const body = TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: ink);
+  static const body = TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: ink);
   static const tabular = [FontFeature.tabularFigures()];
 }
 
@@ -121,6 +144,14 @@ BoxDecoration tileDeco({double r = 16}) => BoxDecoration(
       color: O.gray6,
       borderRadius: BorderRadius.circular(r),
     );
+
+/// Paket 29c: a fixed height that holds text, grown with the iPhone text
+/// size (capped at 1.3× in app.dart), so nothing is cut off.
+double textRoom(BuildContext c, double h) =>
+    h * MediaQuery.textScalerOf(c).scale(100).clamp(100, 130) / 100;
+
+/// Paket 29c: iPhone "Kontrast erhöhen" is on.
+bool moreContrast(BuildContext c) => MediaQuery.highContrastOf(c);
 
 /// Room the shell keeps free for the floating header (top) and the round
 /// buttons at the bottom. The shell removes the system padding for its pages
@@ -282,7 +313,7 @@ class Seg extends StatelessWidget {
                     child: Center(
                       child: Text(labels[i],
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 15,
                               fontWeight: FontWeight.w500,
                               color: i == index ? O.ink : O.ink3)),
                     ),
@@ -307,8 +338,10 @@ class OButton extends StatelessWidget {
   final bool primary;
   final double height;
   final Color? accent; // overrides the tab colour (e.g. a dialog outside the tab)
+  /// Paket 29c: what VoiceOver says for a symbol-only label like „+“.
+  final String? semanticLabel;
   const OButton(this.label,
-      {super.key, this.onTap, this.primary = true, this.height = 54, this.accent});
+      {super.key, this.onTap, this.primary = true, this.height = 54, this.accent, this.semanticLabel});
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
@@ -316,7 +349,7 @@ class OButton extends StatelessWidget {
     final neutral = a == O.ink;
     final fg = !primary || neutral ? O.ink : a;
     // Paket 20b: answers on touch (smaller, dimmer) instead of a ripple.
-    return Opacity(
+    final button = Opacity(
       opacity: enabled ? 1 : 0.35,
       child: Press(
         shrink: true,
@@ -339,13 +372,16 @@ class OButton extends StatelessWidget {
           child: Center(
             child: Text(label,
                 style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 17,
                     fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
                     color: fg)),
           ),
         ),
       ),
     );
+    if (semanticLabel == null) return button;
+    return Semantics(
+        button: true, enabled: enabled, label: semanticLabel, excludeSemantics: true, child: button);
   }
 }
 

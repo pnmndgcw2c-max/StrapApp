@@ -96,13 +96,13 @@ class MoveCard extends StatelessWidget {
                             Text(
                               steps == null ? '—' : fmtThousands(steps),
                               style: const TextStyle(
-                                fontSize: 21,
+                                fontSize: 22, letterSpacing: -0.4,
                                 fontWeight: FontWeight.w500,
                                 color: O.ink,
                                 fontFeatures: O.tabular,
                               ),
                             ),
-                            const Text('Schritte', style: TextStyle(fontSize: 10, color: O.ink3)),
+                            const Text('Schritte', style: TextStyle(fontSize: 11, color: O.ink3)),
                           ],
                         ),
                       ),
@@ -136,7 +136,7 @@ class MoveCard extends StatelessWidget {
 
   Widget _big(num? v, String unit) => Text(
     v == null ? '—' : '${fmtThousands(v)}$unit',
-    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+    style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
   );
 }
 
@@ -174,7 +174,7 @@ Future<void> openStepGoalSheet(BuildContext context, int now) async {
                         fmtThousands(v),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 34,
+                          fontSize: 34, letterSpacing: -0.7,
                           fontWeight: FontWeight.w300,
                           color: O.ink,
                           fontFeatures: O.tabular,

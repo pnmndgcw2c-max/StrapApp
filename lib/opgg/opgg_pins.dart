@@ -6,7 +6,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
@@ -164,7 +163,6 @@ class _OverviewTodayState extends State<OverviewToday> {
 
   void _open(PinDef p) {
     if (_edit) return;
-    HapticFeedback.selectionClick();
     p.before?.call();
     widget.onOpen(p.tab);
   }
@@ -318,7 +316,7 @@ class _Card extends StatelessWidget {
             TextSpan(
                 text: v.value,
                 style: TextStyle(
-                    fontSize: p.wide && v.unit.isEmpty ? 18 : 26,
+                    fontSize: p.wide && v.unit.isEmpty ? 20 : 28,
                     fontWeight: p.wide && v.unit.isEmpty ? FontWeight.w500 : FontWeight.w300,
                     color: O.ink,
                     fontFeatures: O.tabular)),
@@ -368,7 +366,7 @@ class _EditRow extends StatelessWidget {
             label: plus ? '${p.name} anpinnen' : '${p.name} entfernen',
             child: Press(
               onTap: () {
-                HapticFeedback.selectionClick();
+                Buzz.pick();
                 onTap();
               },
               child: Container(

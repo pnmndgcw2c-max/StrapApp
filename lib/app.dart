@@ -232,8 +232,16 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
         }
         return const Locale('en');
       },
-      builder: (context, child) => _ClockScope(
-          child: ThemeSwitchOverlay(key: themeSwitchKey, child: child!)),
+      builder: (context, child) {
+        final scoped = _ClockScope(
+            child: ThemeSwitchOverlay(key: themeSwitchKey, child: child!));
+        // OPGG Paket 29c: Delta follows the iPhone text size, but at most
+        // 1.3× so tiles with a fixed height don't cut their text. Covers the
+        // sheets and dialogs too (they sit above the shell).
+        return Prefs.getBool('opgg_ui', true)
+            ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: scoped)
+            : scoped;
+      },
       navigatorObservers: [TelemetryNavigatorObserver(), _guideRunner.routes],
       home: const _Gate(),
     )));

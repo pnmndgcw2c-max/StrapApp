@@ -314,9 +314,9 @@ class NutritionToday extends StatelessWidget {
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             Text(left == null ? '—' : _k(left.abs()),
                                 style: const TextStyle(
-                                    fontSize: 21, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
                             Text(left != null && left < 0 ? 'kcal drüber' : 'kcal übrig',
-                                style: const TextStyle(fontSize: 10, color: O.ink3)),
+                                style: const TextStyle(fontSize: 11, color: O.ink3)),
                           ]),
                         ),
                       ),
@@ -399,7 +399,7 @@ class NutritionToday extends StatelessWidget {
           TextSpan(text: v == null ? '—' : _k(v)),
           if (v != null) const TextSpan(text: ' kcal', style: TextStyle(fontSize: 12, color: O.ink3)),
         ]),
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+        style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
       );
 }
 
@@ -445,7 +445,7 @@ class _Macro extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text('${_g(v)} von ${_g(goal)} g', style: const TextStyle(fontSize: 10, color: O.ink3)),
+        Text('${_g(v)} von ${_g(goal)} g', style: const TextStyle(fontSize: 11, color: O.ink3)),
       ]),
     );
   }
@@ -506,6 +506,7 @@ class _MealRow extends StatelessWidget {
             style: const TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular)),
         IconButton(
           visualDensity: VisualDensity.compact,
+          tooltip: 'Mahlzeit entfernen', // Paket 29c
           icon: const Icon(Icons.close, size: 16, color: O.ink3),
           onPressed: () => _remove(m),
         ),
@@ -756,6 +757,7 @@ class _MealSheetState extends State<_MealSheet> {
                               child: SizedBox(
                                   width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: O.ink3)))
                           : IconButton(
+                              tooltip: 'Suchen', // Paket 29c
                               icon: const Icon(Icons.search, size: 18, color: O.ink3), onPressed: _search)),
                 ),
               ),
@@ -763,7 +765,7 @@ class _MealSheetState extends State<_MealSheet> {
               SizedBox(
                 width: 48,
                 height: 46,
-                child: OButton('▥', primary: false, height: 46, onTap: _searching ? null : _scan),
+                child: OButton('▥', primary: false, height: 46, onTap: _searching ? null : _scan, semanticLabel: 'Barcode scannen'),
               ),
             ]),
             for (final f in own) _FoodRow(f, tag: 'eigene', onTap: () => _pick(f)),
@@ -815,7 +817,7 @@ class _MealSheetState extends State<_MealSheet> {
             if (showOff) ...[
               const SizedBox(height: 8),
               const Text('Daten: Open Food Facts (Open Database License), ohne Gewähr.',
-                  style: TextStyle(fontSize: 10, color: O.ink3), textAlign: TextAlign.center),
+                  style: TextStyle(fontSize: 11, color: O.ink3), textAlign: TextAlign.center),
             ],
             const SizedBox(height: 14),
             OButton('Eintragen', height: 50, onTap: _save),
@@ -853,7 +855,7 @@ class _FoodRow extends StatelessWidget {
             ),
             Text(f.kcal == null ? '— kcal' : '${_k(f.kcal!)} kcal',
                 style: const TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular)),
-            const Text(' /100 g', style: TextStyle(fontSize: 10, color: O.ink3)),
+            const Text(' /100 g', style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
         ),
       );
@@ -905,7 +907,7 @@ class NutritionPeriod extends StatelessWidget {
                       if (aBal != null)
                         const TextSpan(text: ' kcal / Tag', style: TextStyle(fontSize: 13, color: O.ink3)),
                     ]),
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
                   ),
                   Text(aBal == null ? 'braucht Tage mit Mahlzeiten und Verbrauch' : 'gegessen − verbraucht, ohne heute',
                       style: O.small),

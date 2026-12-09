@@ -773,7 +773,7 @@ class _ReportPanelState extends State<ReportPanel> {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                     child: Text(r.title,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink))),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
                 _x(() => s.close(k)),
               ]),
               for (final sec in r.sections) ...[

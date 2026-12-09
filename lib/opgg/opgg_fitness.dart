@@ -16,7 +16,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:provider/provider.dart';
 
@@ -715,7 +714,7 @@ class FitStore extends ChangeNotifier {
     if (l != null && l <= 0 && !_restBuzzed) {
       _restBuzzed = true;
       unawaited(buzz?.call());
-      HapticFeedback.heavyImpact();
+      Buzz.alert();
       _pushLa();
       notifyListeners();
     }
@@ -1013,7 +1012,7 @@ class _FitnessTodayState extends State<FitnessToday> {
     for (final x in f.templates) {
       if (x.name.trim().toLowerCase() == want) {
         if (f.workoutId == null) f.pick(x.id);
-        HapticFeedback.selectionClick();
+        Buzz.pick();
         setState(() {});
         return;
       }
@@ -1134,7 +1133,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                     Expanded(
                       flex: 3,
                       child: OButton('Training starten', height: 54, onTap: () {
-                        HapticFeedback.mediumImpact();
+                        Buzz.done();
                         f.primary(app);
                       }),
                     ),
@@ -1152,6 +1151,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                   if (f.phase == WPhase.idle && f.sets.isEmpty) ...[
                     const SizedBox(width: 8),
                     Press(
+                      semanticLabel: 'Einklappen', // Paket 29c
                       onTap: () => setState(() => _open = false),
                       child: Container(
                         width: 52,
@@ -1204,7 +1204,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                     const SizedBox(height: 18),
                     Text(_clock(f.activeMs),
                         style: TextStyle(
-                            fontSize: 64,
+                            fontSize: 64, letterSpacing: -1.3,
                             fontWeight: FontWeight.w200,
                             height: 1,
                             fontFeatures: O.tabular,
@@ -1252,7 +1252,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                         WPhase.paused => 'Weiter',
                       },
                       onTap: () {
-                        HapticFeedback.mediumImpact();
+                        Buzz.done();
                         f.primary(app);
                       },
                       height: 54,
@@ -1347,7 +1347,7 @@ class _FitnessTodayState extends State<FitnessToday> {
           const SizedBox(width: 8),
           Expanded(
               child: OButton('Satz', height: 44, onTap: () {
-            HapticFeedback.mediumImpact();
+            Buzz.done();
             f.logSet(app, e.key, kg, reps);
             setState(() => f.draft.remove(e.key));
           })),
@@ -1407,7 +1407,7 @@ class _FitnessTodayState extends State<FitnessToday> {
               controller: _newEx,
               focusNode: _exFocus,
               maxLength: 30,
-              style: const TextStyle(color: O.ink, fontSize: 14),
+              style: const TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
               textInputAction: TextInputAction.done,
               onSubmitted: (v) => _add(v),
@@ -1415,7 +1415,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                 counterText: '',
                 isDense: true,
                 hintText: 'Übung hinzufügen',
-                hintStyle: const TextStyle(color: O.ink3, fontSize: 14),
+                hintStyle: const TextStyle(color: O.ink3, fontSize: 15),
                 filled: true,
                 fillColor: O.well,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -1424,7 +1424,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(width: 44, child: OButton('+', height: 44, onTap: () => _add(_newEx.text))),
+          SizedBox(width: 44, child: OButton('+', height: 44, onTap: () => _add(_newEx.text), semanticLabel: 'Übung hinzufügen')),
         ]),
       );
 
@@ -1494,7 +1494,7 @@ class _FitnessTodayState extends State<FitnessToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: Text('„${e.name}“ entfernen?', style: const TextStyle(fontSize: 16, color: O.ink)),
+        title: Text('„${e.name}“ entfernen?', style: const TextStyle(fontSize: 17, color: O.ink)),
         content: const Text('Nur aus dieser Einheit. Gespeicherte Sätze bleiben.',
             style: TextStyle(color: O.ink2)),
         actions: [
@@ -1511,13 +1511,13 @@ class _FitnessTodayState extends State<FitnessToday> {
   }
 
   Future<void> _finish(AppState app) async {
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     if (f.sets.isEmpty) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
           backgroundColor: O.tile,
-          title: const Text('Ohne Sätze beenden?', style: TextStyle(fontSize: 16, color: O.ink)),
+          title: const Text('Ohne Sätze beenden?', style: TextStyle(fontSize: 17, color: O.ink)),
           content: const Text('Das Training wird mit Zeit und Puls gespeichert.',
               style: TextStyle(color: O.ink2)),
           actions: [
@@ -1595,7 +1595,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                           controller: _newTpl,
                           autofocus: true,
                           maxLength: 30,
-                          style: const TextStyle(color: O.ink, fontSize: 14),
+                          style: const TextStyle(color: O.ink, fontSize: 15),
                           cursorColor: O.ink,
                           onSubmitted: (_) => _createTpl(),
                           decoration: InputDecoration(
@@ -1635,7 +1635,7 @@ class _FitnessTodayState extends State<FitnessToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: Text('Einheit „${x.name}“ löschen?', style: const TextStyle(fontSize: 16, color: O.ink)),
+        title: Text('Einheit „${x.name}“ löschen?', style: const TextStyle(fontSize: 17, color: O.ink)),
         content: const Text('Nur die Vorlage. Gespeicherte Trainings und Sätze bleiben.',
             style: TextStyle(color: O.ink2)),
         actions: [
@@ -1709,7 +1709,7 @@ class _Mini extends StatelessWidget {
             Text(label, style: O.small),
           ]),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontSize: 20, color: O.ink, fontFeatures: O.tabular)),
+          Text(value, style: const TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink, fontFeatures: O.tabular)),
           const SizedBox(height: 2),
           Text(sub, style: O.small, maxLines: 1, overflow: TextOverflow.ellipsis),
         ]),
@@ -2008,7 +2008,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                   softWrap: false,
                   overflow: TextOverflow.visible,
                   style: TextStyle(
-                      fontSize: 9,
+                      fontSize: 11,
                       color: recShown[i] ? O.fitness : O.ink3,
                       fontFeatures: O.tabular)),
             ),
@@ -2037,7 +2037,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
           for (final x in shown)
             Expanded(
                 child: Text('${x.$1.day}.${x.$1.month}.',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 9, color: O.ink3))),
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
         ]),
         const SizedBox(height: 10),
         for (final x in h.reversed.take(3))

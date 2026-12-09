@@ -12,7 +12,27 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
+
+/// Paket 29d: one rule for the phone's vibration (Apple: feedback only where
+/// it means something, never just for opening a window).
+/// - [pick]: a choice clicks into place (segment, wheel, slider step, chip).
+/// - [done]: something is done or saved (check off, set, start, save, undo).
+/// - [alert]: a timer ran out (rest between sets, focus block).
+/// - [error]: something did not work (missing input, not understood).
+/// Holding Band/Sync keeps its own pattern (Bleibt-bewusst-so).
+class Buzz {
+  Buzz._();
+  static void pick() => HapticFeedback.selectionClick();
+  static void done() => HapticFeedback.mediumImpact();
+  static void alert() => HapticFeedback.heavyImpact();
+  static Future<void> error() async {
+    await HapticFeedback.heavyImpact();
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    await HapticFeedback.heavyImpact();
+  }
+}
 
 /// True when the iPhone asks for less motion (Bedienungshilfen → Bewegung).
 bool reducedMotion(BuildContext c) => MediaQuery.maybeDisableAnimationsOf(c) ?? false;
@@ -37,8 +57,16 @@ class Press extends StatefulWidget {
   final VoidCallback? onTap, onLongPress;
   final BorderRadius? borderRadius;
   final bool? shrink;
+  /// Paket 29c: VoiceOver name, for buttons that only show a symbol.
+  final String? semanticLabel;
   const Press(
-      {super.key, required this.child, this.onTap, this.onLongPress, this.borderRadius, this.shrink});
+      {super.key,
+      required this.child,
+      this.onTap,
+      this.onLongPress,
+      this.borderRadius,
+      this.shrink,
+      this.semanticLabel});
   @override
   State<Press> createState() => _PressState();
 }
@@ -81,7 +109,7 @@ class _PressState extends State<Press> {
     final shrink = (widget.shrink ?? widget.borderRadius != null) && !reducedMotion(context);
     // In fast, out slower: the press lands at once, the release settles.
     final d = Duration(milliseconds: _down ? 90 : 240);
-    return GestureDetector(
+    final g = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: _enabled ? (_) => _press() : null,
       onTapUp: _enabled ? (_) => _release() : null,
@@ -105,6 +133,8 @@ class _PressState extends State<Press> {
         ),
       ),
     );
+    if (widget.semanticLabel == null) return g;
+    return Semantics(button: true, label: widget.semanticLabel, child: g);
   }
 }
 

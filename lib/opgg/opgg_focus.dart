@@ -10,7 +10,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -411,7 +410,7 @@ class FocusStore extends ChangeNotifier {
       _buzzedBlock = b;
       _saveRun();
       unawaited(buzz?.call());
-      HapticFeedback.heavyImpact();
+      Buzz.alert();
       notifyListeners();
     }
   }
@@ -568,7 +567,7 @@ class _FocusTodayState extends State<FocusToday> {
                   const SizedBox(height: 18),
                   Text(_clock(f.studied),
                       style: TextStyle(
-                          fontSize: 64,
+                          fontSize: 64, letterSpacing: -1.3,
                           fontWeight: FontWeight.w200,
                           height: 1,
                           fontFeatures: O.tabular,
@@ -602,7 +601,7 @@ class _FocusTodayState extends State<FocusToday> {
                       FPhase.paused => 'Weiter',
                     },
                     onTap: () {
-                      HapticFeedback.mediumImpact();
+                      Buzz.done();
                       f.primary();
                     },
                     height: 54,
@@ -708,7 +707,7 @@ class _FocusTodayState extends State<FocusToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: const Text('Woran arbeitest du?', style: TextStyle(fontSize: 16, color: O.ink)),
+        title: const Text('Woran arbeitest du?', style: TextStyle(fontSize: 17, color: O.ink)),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -740,7 +739,7 @@ class _FocusTodayState extends State<FocusToday> {
 Future<void> finishFocus(BuildContext context) async {
     final f = FocusStore.instance;
     if (f.phase == FPhase.idle) return;
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     final n = NotionStore.instance;
     final task = f.taskId == null ? null : n.tasks.where((t) => t.id == f.taskId).firstOrNull;
     // A linked task asks for its progress first.
@@ -827,7 +826,7 @@ class _FinishSheetState extends State<_FinishSheet> {
             const Text('SESSION BEENDEN', style: O.label),
             const SizedBox(height: 4),
             const Text('Wie weit bist du?',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: O.ink)),
+                style: TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w600, color: O.ink)),
             const SizedBox(height: 2),
             Text(widget.title, style: O.small),
             const SizedBox(height: 16),
@@ -836,12 +835,12 @@ class _FinishSheetState extends State<_FinishSheet> {
                 TextSpan(
                     text: '$_p',
                     style: const TextStyle(
-                        fontSize: 56,
+                        fontSize: 56, letterSpacing: -1.1,
                         fontWeight: FontWeight.w300,
                         height: 1,
                         color: O.ink,
                         fontFeatures: O.tabular)),
-                const TextSpan(text: ' %', style: TextStyle(fontSize: 20, color: O.ink3)),
+                const TextSpan(text: ' %', style: TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink3)),
               ])),
               const Spacer(),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -868,7 +867,7 @@ class _FinishSheetState extends State<_FinishSheet> {
                 max: 100,
                 divisions: 20,
                 onChanged: (v) {
-                  if (v.round() != _p) HapticFeedback.selectionClick();
+                  if (v.round() != _p) Buzz.pick();
                   setState(() => _p = v.round());
                 },
               ),
@@ -930,7 +929,7 @@ class PauseNudge extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Zeit für eine Pause',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
               Text('$text · das Band hat vibriert',
                   style: const TextStyle(fontSize: 12, color: O.ink3)),
             ]),
@@ -944,6 +943,7 @@ class PauseNudge extends StatelessWidget {
             child: const Text('Pause'),
           ),
           IconButton(
+              tooltip: 'Erinnerung ausblenden', // Paket 29c
               onPressed: onDismiss,
               icon: const Icon(Icons.close, size: 16, color: O.ink3)),
         ]),
@@ -965,7 +965,7 @@ class _Mini extends StatelessWidget {
           const Spacer(),
           Text(value,
               style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
         ]),
       );
 }
@@ -1009,7 +1009,7 @@ class _SessionRow extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(_dur(s.studiedMs),
                 style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                    fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
             const SizedBox(height: 2),
             if (NotionStore.instance.sessionPending(s.id))
               const Text('wartet auf Sync', style: O.small)

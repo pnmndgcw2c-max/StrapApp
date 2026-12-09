@@ -12,7 +12,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -898,7 +897,12 @@ class DictStore extends ChangeNotifier {
                   u();
                 }
               });
-    HapticFeedback.mediumImpact();
+    // Paket 29d: nothing saved but errors → the error pattern.
+    if (got.isEmpty && errs.isNotEmpty) {
+      unawaited(Buzz.error());
+    } else {
+      Buzz.done();
+    }
   }
 
   /// One command; an error text when it could not run.
@@ -1177,7 +1181,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
         const SizedBox(width: 6),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.label(d.ctx), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
+            Text(c.label(d.ctx), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
             if (miss.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -1187,13 +1191,17 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
           ]),
         ),
         if (d.cmds.length > 1 && !busy)
-          GestureDetector(
+          Semantics(
+            button: true,
+            label: 'Befehl entfernen', // Paket 29c
+            child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => d.remove(c),
             child: const Padding(
               padding: EdgeInsets.only(left: 8),
               child: Icon(Icons.close, size: 16, color: O.ink3),
             ),
+          ),
           ),
       ]),
     );
@@ -1240,7 +1248,7 @@ class _FillSheetState extends State<_FillSheet> {
                       if (_asked[c]!.isNotEmpty || c.missing(ctx).isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(c.label(ctx),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
                         for (final f in c.fields(ctx))
                           if (_asked[c]!.contains(f.key) || (f.required && DictCmd._empty(c.v[f.key])))
                             _field(c, f),

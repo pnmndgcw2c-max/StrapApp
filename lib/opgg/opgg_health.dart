@@ -3,8 +3,9 @@
 // for six values. Everything Jonas enters lives in Notion (Krankheiten,
 // Ziele, Hinweise); the measured values come from OpenStrap as they are.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
@@ -213,9 +214,10 @@ class _HealthTodayState extends State<HealthToday> {
     final kind = _kind == 'eigene' ? _own.text.trim() : _kind;
     if (kind.isEmpty) {
       OToast.instance.show('Art fehlt');
+      unawaited(Buzz.error()); // Paket 29d
       return;
     }
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     final undo = NotionStore.instance.putRec('ill', {
       'Name': '$kind · ${_dm(_from)}',
       'Art': kind,
@@ -318,7 +320,7 @@ class _HealthTodayState extends State<HealthToday> {
                         fresh != null
                             ? 'Hinweis vom ${_dm(fresh.$1)}: ${freshRec?.s('Ergebnis') ?? '—'}.'
                             : 'Nichts Auffälliges in den letzten Nächten.',
-                        style: const TextStyle(fontSize: 14, color: O.ink2)),
+                        style: const TextStyle(fontSize: 15, color: O.ink2)),
                 ]),
               ),
               const SizedBox(height: 24),
@@ -386,7 +388,7 @@ class _HealthTodayState extends State<HealthToday> {
                     if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                     GestureDetector(
                       onLongPress: () {
-                        HapticFeedback.mediumImpact();
+                        Buzz.done();
                         final undo = NotionStore.instance.delRec('ill', r);
                         OToast.instance.show('Gelöscht', undo: undo);
                       },
@@ -498,7 +500,10 @@ class _HealthTodayState extends State<HealthToday> {
               ]),
             ),
             if (onClear != null)
-              GestureDetector(onTap: onClear, child: const Icon(Icons.close, size: 18, color: O.ink3)),
+              Semantics(
+                button: true,
+                label: '$label leeren', // Paket 29c
+                child: GestureDetector(onTap: onClear, child: const Icon(Icons.close, size: 18, color: O.ink3))),
           ]),
         ),
       );
@@ -507,7 +512,7 @@ class _HealthTodayState extends State<HealthToday> {
         controller: c,
         minLines: 1,
         maxLines: lines,
-        style: const TextStyle(color: O.ink, fontSize: 14),
+        style: const TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         decoration: InputDecoration(
           isDense: true,
@@ -626,7 +631,7 @@ void _editGoal(BuildContext context, HMetric m, HGoal? g) {
               child: TextField(
                 controller: t,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: O.ink, fontSize: 16),
+                style: const TextStyle(color: O.ink, fontSize: 17),
                 cursorColor: O.ink,
                 decoration: InputDecoration(
                   hintText: hint,

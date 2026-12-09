@@ -92,6 +92,10 @@ class _OpggShellState extends State<OpggShell> {
   // gradient at the top (it moves up with the page).
   final _glowY = ValueNotifier<double>(0);
   final _scrolled = <int, double>{};
+  // Paket 29b: how much of the open page is still below the screen edge,
+  // for the soft edge behind the bottom buttons.
+  final _after = ValueNotifier<double>(0);
+  final _below = <int, double>{};
   bool _menu = false; // tab list open
   bool _prof = false; // profile page open (7b)
   OpggDay? _day; // last loaded day, for the profile page
@@ -252,6 +256,7 @@ class _OpggShellState extends State<OpggShell> {
     _pager.dispose();
     _page.dispose();
     _glowY.dispose();
+    _after.dispose();
     super.dispose();
   }
 
@@ -266,6 +271,8 @@ class _OpggShellState extends State<OpggShell> {
       _page.value = 0;
       _scrolled.clear();
       _glowY.value = 0;
+      _below.clear();
+      _after.value = 0;
       _gen++;
       _pager = PageController();
     });
@@ -312,7 +319,7 @@ class _OpggShellState extends State<OpggShell> {
     });
     d.cfg = Provider.of<CoachConfig>(context, listen: false);
     d.app = Provider.of<AppState>(context, listen: false);
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     unawaited(d.start(hold: true));
   }
 
@@ -321,7 +328,7 @@ class _OpggShellState extends State<OpggShell> {
       _closingPress = false;
       return;
     }
-    HapticFeedback.selectionClick();
+    Buzz.pick();
     unawaited(DictStore.instance.release());
   }
 
@@ -360,7 +367,7 @@ class _OpggShellState extends State<OpggShell> {
       });
 
   void _startTask(OTask t) {
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     _focus.startTask(t.id, t.name); // no-op while a session runs
     _go(OTab.focus);
   }
@@ -546,6 +553,9 @@ class _OpggShellState extends State<OpggShell> {
             ),
           ),
         ),
+        // Paket 29b: soft edges where the page runs under the header and the
+        // bottom buttons (iOS scroll edge), only while something is there.
+        Positioned.fill(child: ScrollEdges(top: head, scrolled: _glowY, after: _after)),
         _TopBar(
           settings: false,
           title: _tab.label,
@@ -787,11 +797,23 @@ class _OpggShellState extends State<OpggShell> {
           Positioned.fill(
             child: _TopGlow(color: O.glow(O.accentOf(_tab.name)), offset: _glowY),
           ),
-          NotificationListener<ScrollNotification>(
+          // Paket 29b: page length changes (data arriving, cards folding
+          // open) update the bottom edge without a scroll.
+          NotificationListener<ScrollMetricsNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis == Axis.vertical && n.depth <= 2) {
+              _below[_page.value] = n.metrics.extentAfter;
+              _after.value = n.metrics.extentAfter;
+            }
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
           onNotification: (n) {
             if (n.metrics.axis == Axis.vertical && n.depth <= 2) {
               _scrolled[_page.value] = n.metrics.pixels;
               _glowY.value = n.metrics.pixels;
+              _below[_page.value] = n.metrics.extentAfter;
+              _after.value = n.metrics.extentAfter;
             }
             return false;
           },
@@ -800,6 +822,7 @@ class _OpggShellState extends State<OpggShell> {
           onPageChanged: (i) {
             _page.value = i;
             _glowY.value = _scrolled[i] ?? 0;
+            _after.value = _below[i] ?? 0;
           },
           // The next page is built ahead, so a swipe does not wait for it.
           allowImplicitScrolling: true,
@@ -825,11 +848,67 @@ class _OpggShellState extends State<OpggShell> {
           ],
           ),
           ),
+          ),
           ]),
           ),
         );
     }
   }
+}
+
+/// Paket 29b: iOS-style scroll edges. Under the floating header a short fade
+/// from black, shown once the page is scrolled; above the bottom buttons the
+/// same fade upwards, shown while more of the page lies below. Both ease in
+/// over the first 24 px, so a page at rest at the top shows the tab gradient
+/// untouched. A gradient only, no blur (a full-width blur costs too much).
+class ScrollEdges extends StatelessWidget {
+  final double top;
+  final ValueListenable<double> scrolled, after;
+  final double bottom;
+  const ScrollEdges(
+      {super.key, required this.top, required this.scrolled, required this.after, this.bottom = 112});
+  static double _o(double v) => (v / 24).clamp(0.0, 1.0);
+  static Widget _fade(bool down) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: down ? Alignment.topCenter : Alignment.bottomCenter,
+            end: down ? Alignment.bottomCenter : Alignment.topCenter,
+            colors: [
+              O.black.withValues(alpha: .92),
+              O.black.withValues(alpha: .7),
+              O.black.withValues(alpha: 0),
+            ],
+            stops: const [0, .55, 1],
+          ),
+        ),
+      );
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Stack(children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: top + 18,
+            child: ValueListenableBuilder<double>(
+              valueListenable: scrolled,
+              builder: (_, y, child) => Opacity(opacity: _o(y), child: child),
+              child: _fade(true),
+            ),
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: bottom,
+            child: ValueListenableBuilder<double>(
+              valueListenable: after,
+              builder: (_, y, child) => Opacity(opacity: _o(y), child: child),
+              child: _fade(false),
+            ),
+          ),
+        ]),
+      );
 }
 
 /// Paket 14: gradient at the top of a tab like Apple Health — the darkened tab
@@ -1410,7 +1489,7 @@ class _BandPopover extends StatelessWidget {
 
   Widget _stat(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(fontSize: 10, color: O.ink3)),
+          Text(l, style: const TextStyle(fontSize: 11, color: O.ink3)),
           Text(v,
               style: const TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),

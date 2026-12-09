@@ -7,7 +7,6 @@
 
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/db.dart' show LocalDb;
@@ -163,7 +162,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: name.isEmpty
                 ? const Icon(Icons.person_outline_rounded, size: 24, color: O.ink)
                 : Text(name.characters.first.toUpperCase(),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: O.ink)),
+                    style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w600, color: O.ink)),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -171,7 +170,7 @@ class _ProfilePageState extends State<ProfilePage> {
               Text(name.isEmpty ? '—' : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: O.ink)),
+                  style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w600, color: O.ink)),
               const SizedBox(height: 3),
               Text(band, style: const TextStyle(fontSize: 13, color: O.ink3)),
             ]),
@@ -239,7 +238,7 @@ class _ProfilePageState extends State<ProfilePage> {
           child: TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            style: const TextStyle(fontSize: 16, color: O.ink),
+            style: const TextStyle(fontSize: 17, color: O.ink),
             cursorColor: O.ink,
             decoration: const InputDecoration(
                 border: InputBorder.none,
@@ -276,7 +275,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       ),
                   child: Text(label,
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w500,
                           color: _sex == key ? O.ink : O.ink)),
                 ),
@@ -298,7 +297,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ValueChanged<double> on) {
     final dec = step < 1 ? 1 : 0;
     void bump(int dir) {
-      HapticFeedback.selectionClick();
+      Buzz.pick();
       final base = v ?? start;
       on((v == null ? base : base + dir * step).clamp(min, max).toDouble());
     }
@@ -306,7 +305,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return _card(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: O.ink2))),
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 15, color: O.ink2))),
         _round(Icons.remove_rounded, () => bump(-1)),
         SizedBox(
           width: 96,
@@ -317,7 +316,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ]),
               textAlign: TextAlign.center,
               style: const TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                  fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
         ),
         _round(Icons.add_rounded, () => bump(1)),
       ]),
@@ -348,7 +347,7 @@ class _ProfilePageState extends State<ProfilePage> {
           decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(20)),
           child: Center(
             widthFactor: 1,
-            child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: O.ink)),
+            child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
           ),
         ),
       );
@@ -382,7 +381,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 TextSpan(text: v ?? '—'),
                 if (unit != null) TextSpan(text: ' $unit', style: const TextStyle(fontSize: 11, color: O.ink3)),
               ]),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: O.ink)),
+              style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink)),
         ]),
       );
 
@@ -392,11 +391,11 @@ class _ProfilePageState extends State<ProfilePage> {
             ? null
             : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
         child: Row(children: [
-          Text(l, style: const TextStyle(fontSize: 14, color: O.ink2)),
+          Text(l, style: const TextStyle(fontSize: 15, color: O.ink2)),
           const SizedBox(width: 12),
           Expanded(
               child: Text(v,
-                  textAlign: TextAlign.right, style: const TextStyle(fontSize: 14, color: O.ink))),
+                  textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: O.ink))),
         ]),
       );
 }

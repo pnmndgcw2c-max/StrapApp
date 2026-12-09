@@ -281,7 +281,7 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
 
   Widget _body(SleepInsights s) {
     final night = s.day == null ? null : DateTime.tryParse(s.day!);
-    final txt = TextStyle(fontSize: 14, color: O.ink, height: 1.45);
+    final txt = TextStyle(fontSize: 15, color: O.ink, height: 1.45);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Divider(height: 1, thickness: 1, color: O.line),
       const SizedBox(height: 12),
@@ -334,10 +334,10 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
   Widget _bullet(String t) => Padding(
         padding: const EdgeInsets.only(top: 4, left: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('·  ', style: TextStyle(fontSize: 14, color: O.ink3)),
+          const Text('·  ', style: TextStyle(fontSize: 15, color: O.ink3)),
           Expanded(
               child: Text(t.isEmpty ? t : t[0].toUpperCase() + t.substring(1),
-                  style: const TextStyle(fontSize: 14, color: O.ink, height: 1.45))),
+                  style: const TextStyle(fontSize: 15, color: O.ink, height: 1.45))),
         ]),
       );
 }

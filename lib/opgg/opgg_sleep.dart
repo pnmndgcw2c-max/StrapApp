@@ -5,7 +5,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/activity_suggestion.dart' show ActivityKind;
@@ -183,7 +182,7 @@ class _Night extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(dur == null ? '--' : hMin(dur),
                 style: const TextStyle(
-                    fontSize: 40, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
+                    fontSize: 40, letterSpacing: -0.8, height: 1.05, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
             const SizedBox(width: 10),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -250,7 +249,7 @@ class _Night extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(v.$2 ?? '—',
                     style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
                 Text(v.$3, style: const TextStyle(fontSize: 11, color: O.ink3)),
               ]),
             ),
@@ -274,7 +273,7 @@ class _Night extends StatelessWidget {
           const SizedBox(height: 2),
           Text(v,
               style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
         ]),
       );
 }
@@ -384,6 +383,7 @@ class _AlarmState extends State<_Alarm> {
             if (_open) ...[
               const SizedBox(width: 4),
               Press(
+                semanticLabel: 'Einklappen', // Paket 29c
                 onTap: () => setState(() => _open = false),
                 child: const Padding(
                   padding: EdgeInsets.all(4),
@@ -410,7 +410,7 @@ class _AlarmState extends State<_Alarm> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(on.isEmpty ? '--:--' : '${pad2(h)}:${pad2(m)}',
                             style: TextStyle(
-                                fontSize: 30,
+                                fontSize: 28, letterSpacing: -0.5,
                                 fontWeight: FontWeight.w300,
                                 height: 1.1,
                                 color: on.isEmpty ? O.dim : O.ink,
@@ -458,7 +458,7 @@ class _AlarmState extends State<_Alarm> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 6),
                 child: Text(':',
-                    style: TextStyle(fontSize: 56, fontWeight: FontWeight.w200, color: O.ink3)),
+                    style: TextStyle(fontSize: 56, letterSpacing: -1.1, height: 1.05, fontWeight: FontWeight.w200, color: O.ink3)),
               ),
               _TimeUnit(
                   value: m,
@@ -581,7 +581,7 @@ class _AlarmState extends State<_Alarm> {
                       ? '--:--'
                       : hhmm(next.subtract(Duration(minutes: bedNeed(widget.day).round()))),
                   style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                      fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
               if (bedNeedWhy(widget.day) case final why?) Text(why, style: O.small),
             ]),
           ),
@@ -697,7 +697,7 @@ class _TimeUnitState extends State<_TimeUnit> {
 
   void _by(int d) {
     _v = ((_v + d) % widget.max + widget.max) % widget.max;
-    HapticFeedback.selectionClick();
+    Buzz.pick();
     widget.onChanged(_v);
   }
 
@@ -738,7 +738,7 @@ class _TimeUnitState extends State<_TimeUnit> {
             child: Text(pad2(_v),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                    fontSize: 60,
+                    fontSize: 56, letterSpacing: -1.1,
                     fontWeight: FontWeight.w200,
                     height: 1.1,
                     color: O.ink,
@@ -780,7 +780,7 @@ class _WindDownState extends State<_WindDown> {
     final d = _done;
     d.contains(id) ? d.remove(id) : d.add(id);
     Prefs.setString(_dayKey(), d.join(','));
-    HapticFeedback.selectionClick();
+    Buzz.done(); // Paket 29d: abhaken
     setState(() {});
   }
 
@@ -868,7 +868,7 @@ class _WindDownState extends State<_WindDown> {
         Text(sub, style: O.small),
         const SizedBox(height: 12),
         OButton('Wind-down starten', height: 50, onTap: () {
-          HapticFeedback.mediumImpact();
+          Buzz.done();
           openWindDown();
           setState(() {});
         }),
@@ -897,7 +897,7 @@ class _WindDownState extends State<_WindDown> {
           if (_breath == null) ...[
             Text(clock,
                 style: TextStyle(
-                    fontSize: 54,
+                    fontSize: 56, letterSpacing: -1.1,
                     fontWeight: FontWeight.w200,
                     height: 1,
                     fontFeatures: O.tabular,
@@ -989,7 +989,7 @@ class _WindDownState extends State<_WindDown> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(routine[i].$2,
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 15,
                               fontWeight: FontWeight.w500,
                               color: done.contains(routine[i].$1) ? O.muted : O.ink,
                               decoration: done.contains(routine[i].$1) ? TextDecoration.lineThrough : null)),

@@ -154,12 +154,12 @@ class _VitalsTodayState extends State<VitalsToday> {
                       TextSpan(
                           text: _pct(e.total),
                           style: const TextStyle(
-                              fontSize: 34,
+                              fontSize: 34, letterSpacing: -0.7,
                               fontWeight: FontWeight.w300,
                               height: 1.05,
                               color: O.ink,
                               fontFeatures: O.tabular)),
-                      const TextSpan(text: ' /100', style: TextStyle(fontSize: 14, color: O.ink3)),
+                      const TextSpan(text: ' /100', style: TextStyle(fontSize: 15, color: O.ink3)),
                     ])),
                     const SizedBox(height: 8),
                     for (final r in [('Schlaf', e.sleep), ('Recovery', e.recovery), ('Ruhe', e.calm)])
@@ -236,11 +236,11 @@ class _VitalsTodayState extends State<VitalsToday> {
             ),
             const SizedBox(height: 6),
             const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('0', style: TextStyle(fontSize: 10, color: O.ink3)),
-              Text('6', style: TextStyle(fontSize: 10, color: O.ink3)),
-              Text('12', style: TextStyle(fontSize: 10, color: O.ink3)),
-              Text('18', style: TextStyle(fontSize: 10, color: O.ink3)),
-              Text('24 Uhr', style: TextStyle(fontSize: 10, color: O.ink3)),
+              Text('0', style: TextStyle(fontSize: 11, color: O.ink3)),
+              Text('6', style: TextStyle(fontSize: 11, color: O.ink3)),
+              Text('12', style: TextStyle(fontSize: 11, color: O.ink3)),
+              Text('18', style: TextStyle(fontSize: 11, color: O.ink3)),
+              Text('24 Uhr', style: TextStyle(fontSize: 11, color: O.ink3)),
             ]),
             const SizedBox(height: 4),
             for (var i = 0; i < acts.length; i++)
@@ -478,7 +478,7 @@ class _Reasons extends StatelessWidget {
                 width: 34,
                 child: Text(_pct(rows[i].$2),
                     style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -525,7 +525,7 @@ class _Bio extends StatelessWidget {
             ]),
             Text(value ?? '—',
                 style: const TextStyle(
-                    fontSize: 22, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
             Text(unit, style: const TextStyle(fontSize: 11, color: O.ink3)),
           ],
         ),
@@ -576,7 +576,7 @@ class _TrianglePainter extends CustomPainter {
         text: TextSpan(
             text: t,
             style: const TextStyle(
-                fontSize: 9, fontWeight: FontWeight.w600, letterSpacing: .8, color: O.ink2)),
+                fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .8, color: O.ink2)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(x - tp.width / 2, y - tp.height + 2));

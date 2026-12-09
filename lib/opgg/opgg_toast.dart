@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'opgg_style.dart';
 import 'opgg_sync.dart' show NotionStore;
@@ -69,7 +68,7 @@ class OToast extends ChangeNotifier {
     _undo = null;
     notifyListeners();
     if (u != null) {
-      HapticFeedback.mediumImpact();
+      Buzz.done();
       u();
     }
   }

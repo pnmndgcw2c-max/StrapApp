@@ -9,7 +9,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/day_label.dart';
@@ -208,7 +207,7 @@ class _DiaryTodayState extends State<DiaryToday> {
   }
 
   void _save(Infl f, num v, Rec? had) {
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     final n = NotionStore.instance;
     final now = DateTime.now();
     final undo = had == null
@@ -226,7 +225,7 @@ class _DiaryTodayState extends State<DiaryToday> {
   }
 
   void _saveDay(Rec? had) {
-    HapticFeedback.mediumImpact();
+    Buzz.done();
     final now = DateTime.now();
     final f = <String, Object?>{
       'Stimmung': _mood == null ? null : kMoods[_mood!],
@@ -345,9 +344,9 @@ class _DiaryTodayState extends State<DiaryToday> {
                             TextSpan(
                                 text: fmtInfl(f, v),
                                 style: const TextStyle(
-                                    fontSize: 48, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
+                                    fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
                             if (!f.yes && f.unit.isNotEmpty)
-                              TextSpan(text: ' ${f.unit}', style: const TextStyle(fontSize: 16, color: O.ink3)),
+                              TextSpan(text: ' ${f.unit}', style: const TextStyle(fontSize: 17, color: O.ink3)),
                           ]),
                           textAlign: TextAlign.center,
                         ),
@@ -386,7 +385,7 @@ class _DiaryTodayState extends State<DiaryToday> {
                       const SizedBox(width: 6),
                       SizedBox(width: 70, child: _field(_unit, 'Einheit', 8)),
                       const SizedBox(width: 6),
-                      SizedBox(width: 44, child: OButton('+', height: 44, onTap: _addInfl)),
+                      SizedBox(width: 44, child: OButton('+', height: 44, onTap: _addInfl, semanticLabel: 'Einfluss hinzufügen')),
                     ]),
                   ),
                 ]),
@@ -427,7 +426,7 @@ class _DiaryTodayState extends State<DiaryToday> {
                     controller: _note,
                     minLines: 3,
                     maxLines: 8,
-                    style: const TextStyle(color: O.ink, fontSize: 14, height: 1.45),
+                    style: const TextStyle(color: O.ink, fontSize: 15, height: 1.45),
                     cursorColor: O.ink,
                     decoration: InputDecoration(
                       hintText: 'Wie hast du dich gefühlt? Was war heute anders?',
@@ -471,7 +470,7 @@ class _DiaryTodayState extends State<DiaryToday> {
   Widget _field(TextEditingController c, String hint, int max) => TextField(
         controller: c,
         maxLength: max,
-        style: const TextStyle(color: O.ink, fontSize: 14),
+        style: const TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         onSubmitted: (_) => _addInfl(),
         decoration: InputDecoration(
@@ -502,7 +501,7 @@ class _Round extends StatelessWidget {
             onTap: onTap == null
                 ? null
                 : () {
-                    HapticFeedback.selectionClick();
+                    Buzz.pick();
                     onTap!();
                   },
             child: Container(

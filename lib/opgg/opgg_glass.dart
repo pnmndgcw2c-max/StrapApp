@@ -17,6 +17,7 @@ import 'package:flutter/rendering.dart';
 
 import '../state/prefs.dart';
 import 'opgg_motion.dart';
+import 'opgg_style.dart' show O;
 
 /// Loads the refraction shader once and holds the Debug switch.
 class GlassFx {
@@ -104,6 +105,29 @@ class _GlassState extends State<Glass> {
   @override
   Widget build(BuildContext context) {
     final br = BorderRadius.circular(widget.radius);
+    // Paket 29c: with "Kontrast erhöhen" on the iPhone the glass turns into
+    // a solid grey button with a clear light border (Flutter cannot ask for
+    // "Transparenz reduzieren", so this switch stands in for it).
+    if (MediaQuery.highContrastOf(context)) {
+      final solid = Container(
+        width: widget.width,
+        height: widget.height,
+        padding: widget.padding,
+        decoration: BoxDecoration(
+          color: _down ? O.gray4 : O.gray5,
+          borderRadius: br,
+          border: Border.all(color: const Color(0x99FFFFFF), width: 1),
+        ),
+        child: widget.child,
+      );
+      if (!widget.press) return solid;
+      return Listener(
+        onPointerDown: (_) => _set(true),
+        onPointerUp: (_) => _set(false),
+        onPointerCancel: (_) => _set(false),
+        child: solid,
+      );
+    }
     final body = Container(
       width: widget.width,
       height: widget.height,

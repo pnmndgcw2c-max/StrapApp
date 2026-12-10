@@ -35,6 +35,7 @@ import 'opgg_move.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
+import 'opgg_training.dart';
 
 /// OpenStrap activity key for these sessions ("Weight training").
 const kFitType = 'weight_training';
@@ -76,8 +77,10 @@ class FitSession {
   final int? avgHr;
   final bool pending; // finished, not in Notion yet ("wartet auf Sync")
   final int? restMin; // Paket 28: rest between sets, null when not counted
+  final double? kcal; // Paket 31: OpenStrap's estimate, null when none
+  final String? zones; // Paket 31: "Z1 12 · Z2 20 …"
   const FitSession(this.id, this.start, this.durMin, this.strain, this.maxHr, this.sets,
-      this.template, this.breakMs, {this.hasPause = false, this.avgHr, this.pending = false, this.restMin});
+      this.template, this.breakMs, {this.hasPause = false, this.avgHr, this.pending = false, this.restMin, this.kcal, this.zones});
 
   double? get volumeKg {
     var t = 0.0;
@@ -498,6 +501,8 @@ class FitStore extends ChangeNotifier {
           hasPause: pause != null,
           avgHr: r.n('Ø Puls')?.round(),
           restMin: r.n('Satzpausen (min)')?.round(),
+          kcal: r.n('kcal')?.toDouble(),
+          zones: r.s('Zonen (min)'),
         ));
       }
       // Finished but not in Notion yet: "wartet auf Sync".
@@ -523,6 +528,8 @@ class FitStore extends ChangeNotifier {
           avgHr: (o['avg'] as num?)?.toInt(),
           pending: true,
           restMin: (o['rest'] as num?)?.toInt(),
+          kcal: (o['kcal'] as num?)?.toDouble(),
+          zones: o['zones'] as String?,
         ));
       }
       out.sort((x, y) => y.start.compareTo(x.start));
@@ -911,6 +918,9 @@ class FitStore extends ChangeNotifier {
       final avgHr = hrs.isEmpty ? null : hrs.reduce((a, b) => a + b) / hrs.length;
       final maxHr = w != null && w.workoutId == id && w.maxHrSeen > 0 ? w.maxHrSeen : null;
       final strain = w != null && w.workoutId == id ? w.strain : null;
+      // Paket 31 (30c): kcal and minutes per zone go to Notion as well.
+      final kcal = w != null && w.workoutId == id ? w.caloriesOrNull : null;
+      final zones = w != null && w.workoutId == id ? zonesText(w.zoneMinutes()) : null;
       final done = keep.sets;
       try {
         if (w != null && w.workoutId == id) await app.stopWorkout();
@@ -943,7 +953,10 @@ class FitStore extends ChangeNotifier {
         avgHr: avgHr?.round(),
         maxHr: maxHr,
         strain: strain,
+        kcal: kcal?.toDouble(),
+        zones: zones,
       );
+      if (keep.rc && keep.rl > 0) saveRestLen(id, keep.rl);
       if (workoutId == null) _saveRun(); // the saved run goes only now
       notifyListeners();
       unawaited(reload());
@@ -1291,6 +1304,8 @@ class _FitnessTodayState extends State<FitnessToday> {
                         style: O.small),
                   ),
                 ],
+                const SizedBox(height: 24),
+                const LastTrainings(),
               ],
             ),
           ),

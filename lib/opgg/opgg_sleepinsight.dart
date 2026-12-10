@@ -500,3 +500,6 @@ class _AlertHintState extends State<AlertHint> {
         },
       );
 }
+
+/// Paket 31 (30d): the same curve for the "Wachheit heute" card on the Übersicht.
+CustomPainter alertCurvePainter(ana.AlertnessForecast a, Color color, double? peak) => _AlertPainter(a, color, peak);

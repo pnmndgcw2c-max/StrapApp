@@ -10,17 +10,20 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../state/prefs.dart';
-import 'opgg_body.dart' show bodyEntryOpen;
+import 'opgg_body.dart' show BodyStore, bodyEntryOpen;
 import 'opgg_data.dart';
 import 'opgg_diary.dart' show diaryOn;
+import 'opgg_fitness.dart' show FitStore;
 import 'opgg_focus.dart' show FocusStore;
 import 'opgg_health.dart' show healthFlags, hintRecOf, illFormOpen, loadFlags;
 import 'opgg_food.dart' show allMeals, fmtThousands, kcalTarget, mealsOn, sumOf;
 import 'opgg_move.dart' show stepGoalOf;
 import 'opgg_overview.dart' show Energy, pick;
+import 'opgg_pins_more.dart';
 import 'opgg_routines.dart' show allRoutines, stateOf;
 import 'opgg_shell.dart' show OTab;
 import 'opgg_sleep.dart' show nextAlarm, openWindDown;
+import 'opgg_sleepinsight.dart' show SleepInsights;
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_tasks.dart' show suggest;
@@ -39,8 +42,10 @@ class PinDef {
   final bool wide;
   final PinVal Function(AppState app, OpggDay d) val;
   final VoidCallback? before; // runs before the tab opens
+  // Paket 31 (30d): a small graphic under the value (curve, bars, ring …).
+  final Widget Function(BuildContext c, AppState app, OpggDay d)? graphic;
   const PinDef(this.id, this.tab, this.name, this.val,
-      {this.action = false, this.wide = false, this.before});
+      {this.action = false, this.wide = false, this.before, this.graphic});
 }
 
 String _n(double? v) => v == null ? '—' : '${v.round()}';
@@ -125,6 +130,7 @@ final List<PinDef> kPins = [
   }),
   PinDef('krank', 'health', 'Krankheit eintragen', (app, d) => const PinVal('+', sub: 'Art, seit wann, Stärke'),
       action: true, before: () => illFormOpen.value = true),
+  ...kMorePins, // Paket 31 (30d)
 ];
 
 /// Pinned until Jonas chooses himself (Paket 26).
@@ -172,7 +178,14 @@ class _OverviewTodayState extends State<OverviewToday> {
     final app = context.watch<AppState>();
     final pins = [for (final id in _ids) kPins.firstWhere((p) => p.id == id)];
     return ListenableBuilder(
-      listenable: Listenable.merge([NotionStore.instance, FocusStore.instance, healthFlags]),
+      listenable: Listenable.merge([
+        NotionStore.instance,
+        FocusStore.instance,
+        healthFlags,
+        BodyStore.instance, // Paket 31
+        FitStore.instance,
+        SleepInsights.instance,
+      ]),
       builder: (context, _) => ListView(
         padding: pagePad(context),
         children: [
@@ -200,6 +213,8 @@ class _OverviewTodayState extends State<OverviewToday> {
           ),
           // Paket 25: Sonntags-Rückblick (Sunday until Monday noon).
           if (!_edit) const WeekReviewCard(),
+          // Paket 31 (30d): on its own while a training runs.
+          if (!_edit) RunningTrainingCard(onOpen: () => widget.onOpen('fitness')),
           const SizedBox(height: 12),
           if (!_edit) ...[
             if (pins.isEmpty)
@@ -216,7 +231,7 @@ class _OverviewTodayState extends State<OverviewToday> {
                   for (final p in pins)
                     SizedBox(
                       width: p.wide ? c.maxWidth : half,
-                      child: Press(onTap: () => _open(p), child: _Card(p, p.val(app, widget.day))),
+                      child: Press(onTap: () => _open(p), child: _Card(p, p.val(app, widget.day), app, widget.day)),
                     ),
                 ]);
               }),
@@ -291,12 +306,17 @@ class _OverviewTodayState extends State<OverviewToday> {
 class _Card extends StatelessWidget {
   final PinDef p;
   final PinVal v;
-  const _Card(this.p, this.v);
+  final AppState app;
+  final OpggDay d;
+  const _Card(this.p, this.v, this.app, this.d);
   @override
   Widget build(BuildContext context) {
     final c = O.accentOf(p.tab);
+    final g = p.graphic?.call(context, app, d);
     return Container(
-      constraints: const BoxConstraints(minHeight: 118),
+      // Paket 31 (30d, Jonas: "feste Größe"): every card the same height,
+      // growing only with the iPhone text size (Paket 29c).
+      height: textRoom(context, 156),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: tileDeco(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -311,6 +331,7 @@ class _Card extends StatelessWidget {
         const SizedBox(height: 6),
         Text(p.name, style: const TextStyle(fontSize: 13, color: O.ink2)),
         const SizedBox(height: 2),
+        if (v.value.isNotEmpty)
         Text.rich(
           TextSpan(children: [
             TextSpan(
@@ -322,9 +343,14 @@ class _Card extends StatelessWidget {
                     fontFeatures: O.tabular)),
             if (v.unit.isNotEmpty) TextSpan(text: ' ${v.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
           ]),
-          maxLines: 2,
+          maxLines: g == null ? 2 : 1,
           overflow: TextOverflow.ellipsis,
         ),
+        if (g != null) ...[
+          const SizedBox(height: 6),
+          Expanded(child: g),
+        ] else
+          const Spacer(),
         if (v.bar != null) ...[
           const SizedBox(height: 6),
           ClipRRect(

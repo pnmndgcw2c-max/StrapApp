@@ -113,6 +113,8 @@ Map<String, Object?> trainSchema() => {
       'Ø Puls': _num(),
       'Max Puls': _num(),
       'Strain': _num(),
+      'kcal': _num(),
+      'Zonen (min)': {'rich_text': {}},
     };
 
 /// Paket 5b. One row per entry (Jonas, 30.11.), so own values need no column.
@@ -338,6 +340,8 @@ class NotionStore extends ChangeNotifier {
     int? avgHr,
     int? maxHr,
     double? strain,
+    double? kcal,
+    String? zones,
   }) {
     if (!configured) return;
     queue = [
@@ -347,7 +351,7 @@ class NotionStore extends ChangeNotifier {
         'id': id, 'tpl': template, 'a': start.millisecondsSinceEpoch, 'b': end.millisecondsSinceEpoch,
         'dur': activeMin, 'pause': breakMin, 'vol': volumeKg, 'n': setCount, 'sets': setsText,
         'avg': avgHr, 'max': maxHr, 'strain': strain, 'sl': setList, 'np': breakCount,
-        'rest': restMin,
+        'rest': restMin, 'kcal': kcal, 'zones': zones,
       }
     ];
     _persistQueue();

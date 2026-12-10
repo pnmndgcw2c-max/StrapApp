@@ -22,6 +22,7 @@ const _k9NightsSig = 'opgg_p9_nights_sig', _k9DaysSig = 'opgg_p9_days_sig';
 const _k9Backfilled = 'opgg_p9_backfilled';
 const _k21SleepArt = 'opgg_p21_sleep_art'; // Paket 21a: column "Art" in "Schlaf"
 const _k28TrainRest = 'opgg_p28_train_rest'; // Paket 28: column "Satzpausen (min)" in "Trainings"
+const _k31TrainKcal = 'opgg_p31_train_kcal'; // Paket 31: columns "kcal" and "Zonen (min)" in "Trainings"
 
 /// Paket 21a: "Art" in "Schlaf" tells a night from a nap (empty = night).
 const kArtNight = 'Nacht', kArtNap = 'Nickerchen';
@@ -233,6 +234,11 @@ extension NotionMirrors on NotionStore {
     if (!Prefs.getBool(_k28TrainRest, false)) {
       await api.updateDataSource(trainDs!, {'Satzpausen (min)': _num()});
       Prefs.setBool(_k28TrainRest, true);
+    }
+    // Paket 31 (30c, bestätigt Jonas 10.12.): kcal and minutes per zone.
+    if (!Prefs.getBool(_k31TrainKcal, false)) {
+      await api.updateDataSource(trainDs!, {'kcal': _num(), 'Zonen (min)': {'rich_text': {}}});
+      Prefs.setBool(_k31TrainKcal, true);
     }
     // Paket 21a: "Art" tells a nap from a night (rows without it are nights).
     if (!Prefs.getBool(_k21SleepArt, false)) {
@@ -700,6 +706,8 @@ extension NotionMirrors on NotionStore {
         'Ø Puls': NotionApi.number(op['avg'] as num?),
         'Max Puls': NotionApi.number(op['max'] as num?),
         'Strain': NotionApi.number(op['strain'] == null ? null : ((op['strain'] as num) * 10).round() / 10),
+        'kcal': NotionApi.number((op['kcal'] as num?)?.round()),
+        if (op['zones'] != null) 'Zonen (min)': NotionApi.text('${op['zones']}'),
       });
       tid = '${row['id']}';
       op['tid'] = tid;

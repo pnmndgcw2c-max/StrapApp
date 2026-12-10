@@ -327,6 +327,22 @@ Map<String, Widget> componentCases() => {
       // The way into Profile from every tab's header. No AppState here, so
       // it draws the plain glyph rather than an initial.
       'profile_avatar': const ProfileAvatar(),
+      // The same circle at Edit profile's size, and the picker around it.
+      // No AppState: the glyph and "Add photo", never a stored photo.
+      'avatar_circle': const AvatarCircle(size: 88),
+      'profile_photo_picker': const ProfilePhotoPicker(),
+      // A relative drag with slider semantics (the photo's position in its
+      // circle). Inert without onDelta, so shown live here.
+      'panner': Panner(
+        label: 'Photo position',
+        value: '50%',
+        increasedValue: '60%',
+        decreasedValue: '40%',
+        onMove: (_, _) {},
+        onIncrease: () {},
+        onDecrease: () {},
+        child: const AvatarCircle(size: 88),
+      ),
       // The stepper every single-day screen wears. Shot mid-history, where
       // both arrows are live and the middle opens the calendar — the state a
       // user spends all their time in once there is more than a week on disk.
@@ -862,6 +878,8 @@ Map<String, Widget> extraCases() => {
       // an actual first run starts from, since an unset dismissed/last-shown
       // key reads as "eligible, never shown yet".
       'community_nudge': const CommunityNudge(),
+      // IgnorePointer: its buttons write real consent and the real dismissal key.
+      'telemetry_notice': const IgnorePointer(child: TelemetryNotice(always: true)),
       'surface': Builder(
         builder: (c) => Surface(
           child: Text(
@@ -1651,8 +1669,14 @@ Map<String, Widget> _listCases() => {
               value: '2026-08-16 04:12', chevron: false),
           SetRow(LucideIcons.trash2, C.red, 'Delete everything on this device',
               danger: true, onTap: () {}),
+          SetRow(LucideIcons.map, C.green, 'Map on workouts',
+              sub: 'Off shows only where the workout started',
+              toggle: true, chevron: false, onTap: () {}),
         ]),
       ),
+      'on_off_switch': const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [OnOffSwitch(on: true), OnOffSwitch(on: false)]),
       'source_row': Column(children: [
         SourceRow(
           HealthSource(
@@ -2166,7 +2190,7 @@ class _PosterPreviewState extends State<_PosterPreview> {
         child: Column(children: [
           SetRow(LucideIcons.map, C.green,
               _mosaic == null ? 'Load the map' : 'Reload the map',
-              sub: 'A real lap of Cubbon Park — fetches OpenStreetMap tiles',
+              sub: 'A real lap of Cubbon Park — fetches CARTO map tiles',
               value: _loading ? 'Loading' : '',
               onTap: _loading ? null : _load),
           Divider(color: p.line, height: 1),
@@ -2380,7 +2404,7 @@ const _poses = [
 ///
 /// A GPS activity is then given REAL coordinates. This is not decoration: the
 /// share sheet offers the Poster style only when `geo.length >= 2`, and the
-/// Poster is what carries the OpenStreetMap basemap and the photo picker. A
+/// Poster is what carries the CARTO basemap and the photo picker. A
 /// flow built on the normalised 0…1 path alone silently hid both — the map,
 /// the tile fetch, the attribution, the offline `StatusCard` and the whole
 /// photo slot were unreachable from every one of these screens.

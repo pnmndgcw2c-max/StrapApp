@@ -19,9 +19,11 @@ import 'package:openstrap_edge/ble/adapters/_registry.dart';
 import 'package:openstrap_edge/ble/ble_state.dart'
     show acquireSecondaryLinkSlot, releaseSecondaryLinkSlot;
 import 'package:openstrap_edge/ble/hrs_link.dart';
+import 'package:openstrap_edge/ble/polar_pmd_link.dart';
 import 'package:openstrap_edge/compute/inputs/canonical.dart'
     show wearableEnabledCursor;
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/sync/paired_device.dart' show kBandSourceTier;
 
 /// Frames as the three common flag shapes put them on the wire.
 ///
@@ -581,8 +583,22 @@ void main() {
       expect(HrsLink.deriveTier(null, kBleHrs.id), 'beatToBeat');
     });
 
+    test('a plain-paired watch or ring is optical, not beat-to-beat', () {
+      for (final e in [kGarmin, kColmi, kUltrahuman, kHelioStrap, kPebble, kCoros]) {
+        expect(HrsLink.deriveTier(null, e.id), kBandSourceTier, reason: e.id);
+      }
+      expect(HrsLink.deriveTier(null, kPolarPmd.id), 'beatToBeat');
+    });
+
     test('a band that declares no signals stays null, not inherited', () {
       expect(HrsLink.deriveTier(null, kThermometer.id), isNull);
+    });
+
+    test('a band with signals but no rr intervals is not beat-to-beat', () {
+      for (final id in ['pebble', 'colmi']) {
+        expect(declaredSignals(id), isNotEmpty);
+        expect(HrsLink.deriveTier(null, id), kBandSourceTier, reason: id);
+      }
     });
 
     test('an explicit tier always wins over the derivation', () {
@@ -665,6 +681,51 @@ void main() {
           isNull);
       // No feature reply: the session's START check is left to decide.
       expect(HrsLink.identityRefusal(kPolarPmd, services: const []), isNull);
+    });
+  });
+
+  group('polar arm vs forget', () {
+    setUpAll(() {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    });
+
+    test('a forget while the arm reads its row cancels the arm', () async {
+      await LocalDb.close();
+      LocalDb.dbName = 'polar_forget_test.db';
+      final dir = await databaseFactory.getDatabasesPath();
+      await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
+      const id = 'polar_pmd-11:22:33:44:55:66';
+      await LocalDb.upsertDevice(
+        id: id,
+        adapterId: kPolarPmd.id,
+        remoteId: '11:22:33:44:55:66',
+      );
+      await LocalDb.setCursor(wearableEnabledCursor(kPolarPmd.id), '1');
+      // Both slots taken: an unguarded arm parks on the slot with its id
+      // published, which the assertion below catches.
+      await acquireSecondaryLinkSlot();
+      await acquireSecondaryLinkSlot();
+      final gate = Completer<void>();
+      final reached = Completer<void>();
+      PolarPmdLink.instance.afterRowReadForTest = () {
+        reached.complete();
+        return gate.future;
+      };
+      addTearDown(() async {
+        releaseSecondaryLinkSlot();
+        releaseSecondaryLinkSlot();
+        PolarPmdLink.instance.afterRowReadForTest = null;
+        await PolarPmdLink.instance.disarm();
+        await LocalDb.close();
+      });
+      final a = PolarPmdLink.instance.arm();
+      await reached.future;
+      await HrsLink.forgetDevice(id);
+      gate.complete();
+      await pumpEventQueue();
+      expect(PolarPmdLink.instance.armingDeviceIdForTest, isNull);
+      expect(await a, isFalse);
     });
   });
 }

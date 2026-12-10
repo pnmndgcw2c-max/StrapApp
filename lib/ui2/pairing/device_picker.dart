@@ -49,6 +49,7 @@ import '../../ble/ble_state.dart'
 import '../../ble/hrs_link.dart';
 import '../../ble/helio_strap_link.dart' show pairHelioStrapWithTypedKey;
 import '../../ble/oura_link.dart' show pairOuraRingWithTypedKey;
+import '../../compute/inputs/canonical.dart' show heldByMainDevice;
 import '../../data/db.dart' show LocalDb;
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
@@ -327,6 +328,13 @@ class _DevicePickerScreenState extends State<DevicePickerScreen>
     // The minted id is the row only `pairNotifySensor` writes; a `pick`
     // callback mints its own, so it is checked by adapter alone. The reason
     // shows as this pair's failure, like any other.
+    final held = heldByMainDevice(context.read<AppState>().sensors,
+        sensor.entry,
+        bandPaired: hasMainBand, bandName: mainBandName);
+    if (held != null) {
+      return PairOutcome.failed(l?.pairOneMainDevice(held) ??
+          '$held is your device now. Forget it before pairing another one.');
+    }
     if (sensorCapReached(await LocalDb.deviceRows(),
         repairingId: sensor.pick == null
             ? HrsLink.mintDeviceId(sensor.entry, cand.device.remoteId.str)
@@ -379,6 +387,16 @@ class _DevicePickerScreenState extends State<DevicePickerScreen>
     // A handoff from AddDeviceFlow awaits the scan shutdown first; the user may
     // have left meanwhile, and neither branch below may touch a disposed context.
     if (!mounted) return BandFlowResult.closed;
+    // The app's cached device rows: no database wait before the pairing
+    // screen opens, and a wearable whose flag is off still counts.
+    final blocker = heldByMainDevice(context.read<AppState>().sensors, entry,
+        bandPaired: hasMainBand, bandName: mainBandName);
+    if (blocker != null) {
+      setState(() => _problem = AppLocalizations.of(context)
+              ?.pairOneMainDevice(blocker) ??
+          '$blocker is your device now. Forget it before pairing another one.');
+      return BandFlowResult.closed;
+    }
     if (entry.isFramed) {
       // The pushed screen covers this one without disposing it, so this
       // screen's 15 s scan would keep the scan lock — and "Find my band"
@@ -942,6 +960,10 @@ String deviceCategoryBlurb(AppLocalizations? l, BandEntry e) {
       'pebble' => l?.devicePickerBlurbPebble ??
           'Pebble 2 or Pebble 2 SE only. Syncs steps and sleep, and heart '
               'rate on a Pebble 2 (the SE has no heart-rate sensor).',
+      'polar_loop' => l?.devicePickerBlurbPolarLoop ??
+          'A Polar Loop or Polar 360. Syncs heart rate, steps and sleep. It '
+              'pairs with one phone only: pairing it here takes it out of the '
+              'Polar app until you factory reset it. Experimental.',
       'thermometer' => l?.devicePickerBlurbThermometer ??
           'Saves each reading as a body temperature.',
       'miscale_bc' => l?.devicePickerBlurbMiscaleBc ??

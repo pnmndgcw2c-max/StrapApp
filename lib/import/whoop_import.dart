@@ -22,7 +22,10 @@ import '../compute/derivation_engine.dart' show kAlgoVersion, DerivationEngine;
 import '../compute/profile.dart';
 import '../compute/substrate.dart' show localDateLabel;
 import '../data/db.dart';
+import '../data/series_codec.dart';
+import '../data/storage_operation.dart';
 import '../health/health_export.dart';
+import '../sync/reset_gate.dart';
 import 'import_container.dart';
 import 'journal_csv_import.dart' show parseCsv;
 
@@ -113,9 +116,60 @@ class WhoopImporter {
     'energy burned',
   ];
 
+  // French export headers for fields this importer already reads. Keep the
+  // unit on the canonical energy header for _kcal.
+  static const _frenchHeaders = {
+    'heure de début du cycle': 'cycle start time',
+    'heure de fin du cycle': 'cycle end time',
+    'fuseau horaire du cycle': 'cycle timezone',
+    'score de récupération %': 'recovery score %',
+    'fréquence cardiaque au repos (bpm)': 'resting heart rate (bpm)',
+    'variabilité de la fréquence cardiaque (ms)': 'heart rate variability (ms)',
+    "niveau d'oxygène %": 'blood oxygen %',
+    'effort du jour': 'day strain',
+    'dépense énergétique (cal.)': 'energy burned (cal)',
+    'fc max. (bpm)': 'max hr (bpm)',
+    'premiers signes de sommeil': 'sleep onset',
+    'premiers signes de réveil': 'wake onset',
+    'fréquence respiratoire (tr/min)': 'respiratory rate (rpm)',
+    'durée du sommeil (min)': 'asleep duration (min)',
+    'temps passé au lit (min)': 'in bed duration (min)',
+    'durée du sommeil léger (min)': 'light sleep duration (min)',
+    'durée du sommeil profond (min)': 'deep (sws) duration (min)',
+    'durée du sommeil paradoxal (min)': 'rem duration (min)',
+    "temps d'éveil (min)": 'awake duration (min)',
+    'efficacité du sommeil %': 'sleep efficiency %',
+    'sieste': 'nap',
+    "heure de début de l'entraînement": 'workout start time',
+    "heure de fin de l'entraînement": 'workout end time',
+    "nom de l'activité": 'activity name',
+    'effort activité': 'activity strain',
+  };
+
   /// Import one or more WHOOP export CSVs. Derived snapshots only. Pass [engine]
   /// + [profile] to run the cross-day rollup / baseline refresh once at the end.
   static Future<WhoopImportResult> importFiles(
+    List<String> paths, {
+    DerivationEngine? engine,
+    Profile? profile,
+    void Function(int done)? onProgress,
+  }) {
+    final resetGeneration = ResetGate.generation;
+    final acceptedBeforeReset = !ResetGate.active;
+    return withStorageOperation(() {
+      if (!acceptedBeforeReset || ResetGate.changedSince(resetGeneration)) {
+        throw StateError('The import was cancelled because app data was reset.');
+      }
+      return _importFiles(
+        paths,
+        engine: engine,
+        profile: profile,
+        onProgress: onProgress,
+      );
+    });
+  }
+
+  static Future<WhoopImportResult> _importFiles(
     List<String> paths, {
     DerivationEngine? engine,
     Profile? profile,
@@ -126,12 +180,9 @@ class WhoopImporter {
     // snapshot for one of these must NEVER be finalized — finalizing locks the
     // day out of DerivationEngine forever, so the real signal could never
     // replace WHOOP's numbers.
-    Set<String> rawDays;
-    try {
-      rawDays = (await LocalDb.decodedRecTsMaxByDay()).keys.toSet();
-    } catch (_) {
-      rawDays = const {};
-    }
+    // A failed lookup must abort the import: an empty set would finalize every
+    // day, including ones with raw still on device.
+    final rawDays = (await LocalDb.decodedRecTsMaxByDay()).keys.toSet();
     // WHOOP's own "My Data" export arrives as a ZIP of CSVs, and users pick the
     // ZIP — its bytes hit `utf8.decoder` and threw "Unexpected extension byte
     // (at offset 10)" (issue #199). Unwrap it first; anything we can't parse
@@ -189,6 +240,14 @@ class WhoopImporter {
       final col = <String, int>{
         for (var i = 0; i < header.length; i++) header[i].trim().toLowerCase(): i
       };
+      for (final entry in col.entries.toList()) {
+        // French typography: a no-break space before '%' and a curly
+        // apostrophe would otherwise drop the column without a word.
+        final canonical = _frenchHeaders[entry.key
+            .replaceAll(RegExp('[  ]'), ' ')
+            .replaceAll('’', "'")];
+        if (canonical != null) col.putIfAbsent(canonical, () => entry.value);
+      }
       final kind = _classify(col);
       if (kind == _Kind.unknown) {
         headersSeen.add(header.take(6).join(', '));
@@ -231,19 +290,17 @@ class WhoopImporter {
           break;
       }
     }
-    // Nothing recognised is a failure, not a "0 days" success. The columns are
-    // matched against exact ENGLISH header names, so a WHOOP export downloaded
-    // in another language classifies as unknown for every file and used to end
-    // silently at "WHOOP: imported 0 days" — reported as the app being broken.
+    // Unknown files (including WHOOP's journal) are skipped. Report a format
+    // error only when no file contains supported WHOOP columns.
     if (recognisedFiles == 0) {
       throw ImportFormatException(
         csvPaths.isEmpty
             ? 'No CSV files were found to import.'
             : 'None of those files look like a WHOOP export. We match the '
-                  'English column names WHOOP writes (e.g. "Recovery score %", '
-                  '"Activity name", "Sleep onset"), so an export downloaded in '
-                  'another language will not be recognised — re-download it '
-                  'with WHOOP set to English.'
+                  'English and French column names for recovery, sleep and '
+                  'workouts (e.g. "Recovery score %", "Activity name", '
+                  '"Sleep onset"). If your export uses another language, '
+                  're-download it with WHOOP set to English.'
                   '${headersSeen.isEmpty ? '' : ' Columns found: ${headersSeen.first}.'}',
       );
     }
@@ -268,7 +325,11 @@ class WhoopImporter {
     String get(List<String> names) => row.get(names);
     // sleeps.csv lists naps as their own rows, filed under the same date as
     // the night that ended that morning. A nap is not the day's sleep.
-    if (get(['nap']).toLowerCase() == 'true') return null;
+    if (const {'true', 'vrai', 'oui', 'yes'}.contains(
+      get(['nap']).toLowerCase(),
+    )) {
+      return null;
+    }
     final zone = get(_zoneCols);
     final wakeTs = parseExportTs(get(['wake onset']), zone: zone);
     // No wake onset (a cycle with no scored sleep): the cycle starts at the
@@ -320,9 +381,59 @@ class WhoopImporter {
     });
   }
 
+  static const _sleepKeys = [
+    'asleepMin', 'inBedMin', 'lightMin', 'deepMin', 'remMin', 'awakeMin',
+    'effPct',
+  ];
+
+  /// [f] with its nulls filled from a prior WHOOP import's day_result row.
+  /// Sleep fields carry over only as a group, and only when [f] has no sleep
+  /// of its own, so two files' stage numbers never mix into one night.
+  @visibleForTesting
+  static Map<String, dynamic> mergeWithPriorWhoopImport(
+      Map<String, dynamic> f, Map<String, dynamic>? existing) {
+    final p = SeriesCodec.decodePayloadJson(existing?['payload_json']);
+    if (p == null || p['source'] != 'whoop_export') return f;
+    Map m(Object? v) => v is Map ? v : const {};
+    final s = m(p['scalars']);
+    final acct = m(m(m(p['sleep'])['accounting'])['value']);
+    final win = m(m(m(p['sleep'])['window'])['value']);
+    num? div(Object? v, int by) => v is num ? v / by : null;
+    int? sec(Object? ms) => ms is num ? ms.toInt() ~/ 1000 : null;
+    final onset = sec(win['onset_ms']), wake = sec(win['offset_ms']);
+    // a row with only a matching onset/wake (cycles csv) still gets the group
+    final sameWindow = (f['sleepOnset'] == null || f['sleepOnset'] == onset) &&
+        (f['sleepWake'] == null || f['sleepWake'] == wake);
+    final prior = <String, Object?>{
+      'recovery': s['readiness'],
+      'rhr': s['rhr'],
+      'rmssd': s['rmssd'],
+      'strain': s['strain'],
+      'caloriesTotal': s['calories_total'],
+      'resp': s['resp_rate'],
+      'spo2': s['spo2'],
+      if (sameWindow && !_sleepKeys.any((k) => f[k] != null)) ...{
+        'asleepMin': s['tst_min'],
+        'inBedMin': div(acct['in_bed_sec'], 60),
+        'lightMin': s['light_min'],
+        'deepMin': s['deep_min'],
+        'remMin': s['rem_min'],
+        'awakeMin': div(acct['wake_sec'], 60),
+        'effPct': s['efficiency'],
+        'sleepOnset': onset,
+        'sleepWake': wake,
+      },
+    };
+    return {
+      ...f,
+      for (final e in prior.entries)
+        if (f[e.key] == null && e.value is num) e.key: e.value,
+    };
+  }
+
   static Future<_DayWrite> _buildAndWriteDay(
     String date,
-    Map<String, dynamic> f,
+    Map<String, dynamic> fields,
     Set<String> rawDays,
   ) async {
     // NEVER clobber a real derived day: a returning user with months of band
@@ -331,7 +442,13 @@ class WhoopImporter {
     // `finalized: true` then locked the day so DerivationEngine could never
     // rebuild it from raw. The guard now lives in LocalDb so the other three
     // import paths share it rather than each forgetting it.
-    if (await LocalDb.isMeasuredDay(date)) return _DayWrite.keptExisting;
+    final existing = await LocalDb.dayResult(date);
+    if (LocalDb.isMeasuredDayRow(existing)) return _DayWrite.keptExisting;
+    // Importing sleeps.csv on its own after physiological_cycles.csv (or the
+    // reverse) brings none of the other file's columns, and the write below
+    // REPLACEs the day, so the earlier import's numbers went null. Fill the
+    // gaps from that earlier import; a new non-null value still wins.
+    final f = mergeWithPriorWhoopImport(fields, existing);
 
     final recovery = f['recovery'] as num?;
     final rhr = f['rhr'] as num?;

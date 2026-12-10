@@ -33,6 +33,12 @@ const String kGarminFamily = 'garmin';
 /// served by the declaration-built [sparseColumn].
 const String kHelioFamily = 'helio_strap';
 
+/// The Polar Loop / 360 (`polar_loop.dart`). Like the Helio Strap it has no
+/// column of its own: the declaration-built [sparseColumn] serves it. Its 24/7
+/// heart rate is a run every few minutes, so it is held to the 5-minute
+/// method every ring is.
+const String kPolarLoopFamily = 'polar_loop';
+
 /// The widest gap, in seconds, between two readings still taken as one 1 Hz
 /// run (a strap's seconds laid over a wearable's day): a dropped second or
 /// two. A reading further off is a wearable's own and stands for its minutes.
@@ -48,6 +54,7 @@ const int kOneHzRunGapSec = 3;
 const Map<String, int> kHrCadenceSec = {
   kGarminFamily: 60,
   kHelioFamily: 60,
+  kPolarLoopFamily: 300,
   kPebbleFamily: 60,
   kMiBandFamily: 60,
   kUltrahumanFamily: 300,
@@ -65,6 +72,7 @@ const Map<String, String> kMethodFamily = {
   'gen5': 'hr_1hz',
   kGarminFamily: 'hr_1min',
   kHelioFamily: 'hr_1min',
+  kPolarLoopFamily: 'hr_5min',
   kPebbleFamily: 'hr_1min',
   kMiBandFamily: 'hr_1min',
   kUltrahumanFamily: 'hr_5min',
@@ -207,6 +215,15 @@ num? at(Map m, List<String> path) {
   return v is num ? v : null;
 }
 
+/// Minutes summed across the stored HR zones, or null when no zone set was
+/// computed (an empty map means abstained, not a measured zero).
+num? zoneMinutes(Map d) {
+  final z = d['zones'];
+  if (z is! Map) return null;
+  final mins = z.values.whereType<num>();
+  return mins.isEmpty ? null : mins.fold<num>(0, (a, b) => a + b);
+}
+
 /// Garmin's column of the metric x device table (PLAN §3b), as served.
 final Map<String, Cell> kGarminColumn = {
   // Ours is the HR-led window off its one-a-minute HR (in bed); the watch's
@@ -286,9 +303,7 @@ final Map<String, Cell> kGarminColumn = {
   // ponytail: off HR zones, not the watch's activity records; move to those
   // once its FIT activity fields are decoded and checked against a real watch.
   'movement': Cell(
-    estimated: (d, _) => d['zones'] is Map
-        ? (d['zones'] as Map).values.whereType<num>().fold<num>(0, (a, b) => a + b)
-        : null,
+    estimated: (d, _) => zoneMinutes(d),
     estimatedMethod: 'hr_1min_zone_minutes',
     reason: Why.noWakeHr,
   ),

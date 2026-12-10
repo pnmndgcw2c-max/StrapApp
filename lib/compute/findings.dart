@@ -190,14 +190,14 @@ List<Finding> findingsHistory(
       rhrDates.add(r['date'] as String);
     }
   }
-  // ponytail: called exactly as the notification path calls it — no `dates`,
-  // so a calendar gap does not break the regime. Passing them is the honest
-  // reading by the detector's own documentation, but it would make this log
-  // report a different set of shifts than the buzz the user actually got.
-  // Change both together or neither.
+  // dates go in so a calendar gap resets the regime instead of carrying
+  // evidence from before the gap into the first nights back. Strict on
+  // purpose: analytics resets on ANY jump over 1 day, so one night with no
+  // rhr also restarts the 10-point baseline. Less evidence, never a false
+  // shift; a series with rhr every other day stays silent.
   final shifts = <String, bool>{};
   if (rhr.length >= 10) {
-    for (final d in ana.cusumChangePoints(rhr, h: 5.0)) {
+    for (final d in ana.cusumChangePoints(rhr, h: 5.0, dates: rhrDates)) {
       if (d.index >= 0 && d.index < rhrDates.length) {
         shifts[rhrDates[d.index]] = d.direction > 0;
       }
@@ -329,8 +329,10 @@ List<ExceptionNotice> planExceptionNotices(
   Map<String, dynamic> cd, {
   required String today,
   double? irregularFlag,
+  double? irregularFlagPrev,
   ({String day, int value})? pin,
   double? storedReadiness,
+  bool scores = true,
 }) {
   final findings = <Finding>[...crossDayAlertFindings(cd)];
   final anchor = exceptionAnchor(cd);
@@ -339,7 +341,10 @@ List<ExceptionNotice> planExceptionNotices(
     // 24/7 irregular-rhythm SCREEN (not a diagnosis). Not a night's verdict,
     // so it does not wait for the night to settle: a day with no detected
     // sleep never settles, and waiting would lose the screen entirely.
-    if (irregularFlag == 1.0) {
+    // It also needs the day before to have flagged: one noisy day of wrist
+    // pulse (motion, ectopy) must not send anyone to a clinician, only a
+    // repeat does.
+    if (irregularFlag == 1.0 && irregularFlagPrev == 1.0) {
       findings.add(Finding(FindingKind.irregularRhythm, date));
     }
     // LOW READINESS — the ring's number, judged the way the log judges it.
@@ -350,7 +355,9 @@ List<ExceptionNotice> planExceptionNotices(
     // finding, and never a fallback to the glass-box (`readiness_glassbox`,
     // still in [cd] for its breakdown), a deprecated model with a different
     // spread.
-    if (!anchor.unsettled) {
+    // [scores] false is Settings › Vitals only: readiness is a score, and
+    // the user asked not to be told it.
+    if (scores && !anchor.unsettled) {
       final low = lowReadinessFinding(
         date,
         servedReadiness(date, pin: pin, stored: storedReadiness),
@@ -376,17 +383,17 @@ List<ExceptionNotice> planExceptionNotices(
     // stands down until the day settles.
     final recent = cd['recent'];
     final rhrSeries = <double>[];
-    final rhrDates = <String?>[];
+    final rhrDates = <String>[];
     if (recent is List) {
       for (final r in recent) {
-        if (r is Map && r['rhr'] is num) {
+        if (r is Map && r['rhr'] is num && r['date'] is String) {
           rhrSeries.add((r['rhr'] as num).toDouble());
-          rhrDates.add(r['date'] as String?);
+          rhrDates.add(r['date'] as String);
         }
       }
     }
     if (!anchor.unsettled && rhrSeries.length >= 10) {
-      final dets = ana.cusumChangePoints(rhrSeries, h: 5.0);
+      final dets = ana.cusumChangePoints(rhrSeries, h: 5.0, dates: rhrDates);
       if (dets.isNotEmpty && rhrDates[dets.last.index] == date) {
         findings.add(
             Finding(FindingKind.rhrShift, date, risen: dets.last.direction > 0));

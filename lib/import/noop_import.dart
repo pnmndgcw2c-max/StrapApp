@@ -45,6 +45,8 @@ import 'dart:io';
 
 import '../compute/derivation_engine.dart';
 import '../compute/profile.dart';
+import '../data/storage_operation.dart';
+import '../sync/reset_gate.dart';
 import 'import_container.dart';
 import 'noop_backup_import.dart';
 import 'noop_ingest.dart';
@@ -83,11 +85,20 @@ class NoopImportResult {
   /// imported; only the empty set here means the backup read cleanly.
   final Set<String> corruptTables;
 
+  /// Dates this device already held. Their existing results were kept, not
+  /// replaced; a re-import of a backup the app already has is all kept dates.
+  final Set<String> keptDates;
+
+  /// Dates whose derivation failed, with the first error for each.
+  final Map<String, String> failedDates;
+
   NoopImportResult(this.days, this.rows,
       [this.lateRows = 0,
       this.steps = 0,
       this.strandedDates = const {},
-      this.corruptTables = const {}]);
+      this.corruptTables = const {},
+      this.keptDates = const {},
+      this.failedDates = const {}]);
 }
 
 class NoopImporter {
@@ -95,6 +106,22 @@ class NoopImporter {
   /// backup — and derive each day at full 1 Hz fidelity via [engine].
   /// [onProgress] reports days written so far. Never loads the whole source.
   static Future<NoopImportResult> importFile(
+    String path,
+    Profile profile,
+    DerivationEngine engine, {
+    void Function(int days)? onProgress,
+  }) {
+    final resetGeneration = ResetGate.generation;
+    final acceptedBeforeReset = !ResetGate.active;
+    return withStorageOperation(() {
+      if (!acceptedBeforeReset || ResetGate.changedSince(resetGeneration)) {
+        throw StateError('The import was cancelled because app data was reset.');
+      }
+      return _importFile(path, profile, engine, onProgress: onProgress);
+    });
+  }
+
+  static Future<NoopImportResult> _importFile(
     String path,
     Profile profile,
     DerivationEngine engine, {
@@ -265,7 +292,8 @@ class NoopImporter {
 
     await ingest.finish();
     return NoopImportResult(ingest.days, ingest.rows, ingest.lateRows,
-        ingest.steps, ingest.strandedDates);
+        ingest.steps, ingest.strandedDates, const {},
+        Set.unmodifiable(ingest.keptDates), Map.unmodifiable(ingest.failedDates));
   }
 
   /// Documented default column order (used only if the export omits its header).

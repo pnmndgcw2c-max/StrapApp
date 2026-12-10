@@ -23,10 +23,12 @@
 // than at each site — one gate is how the rule stays true when the next emit
 // site is added.
 
+import '../state/vitals_only.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../ai/ai_prefs.dart';
 import '../ai/reminder_plan.dart';
@@ -37,6 +39,7 @@ import '../state/clock_format.dart' show formatClockMinute;
 import 'fired_keys.dart';
 import 'notification_event.dart';
 import 'notification_prefs.dart';
+import '../integrations/hue.dart' show hueWindDownAt;
 import 'notification_service.dart';
 import 'tap_router.dart';
 
@@ -97,6 +100,7 @@ class NotificationCenter {
   Future<bool> emit(
     NotificationEvent e, {
     bool allowPermissionPrompt = true,
+    bool Function()? stillWanted,
   }) async {
     var presented = false;
     try {
@@ -121,9 +125,14 @@ class NotificationCenter {
       // (hence the finally), which restores the pre-existing
       // "record only after a real present" semantics.
       await _synchronized(() async {
+        // A caller whose event waited on the lock above can withdraw it here,
+        // right before the claim, if what justified it has changed.
+        if (stillWanted != null && !stillWanted()) return;
         if (!await _fired.claim(e.dedupeKey)) return;
         var shown = false;
         try {
+          // Withdrawn while the claim was taken: the finally releases it.
+          if (stillWanted != null && !stillWanted()) return;
           shown = await presentSink(
             e,
             allowPermissionPrompt: allowPermissionPrompt,
@@ -162,6 +171,7 @@ class NotificationCenter {
     required String dayId,
     required NotificationEvent e,
     bool allowPermissionPrompt = true,
+    bool Function()? stillWanted,
   }) async {
     if (dayId.compareTo(todayLabel()) < 0) return false;
     SharedPreferences? prefs;
@@ -171,7 +181,8 @@ class NotificationCenter {
       prefs = null; // no store — [emit]'s own FiredKeyStore still dedupes
     }
     if (prefs != null && prefs.getString(prefsKey) == dayId) return false;
-    final shown = await emit(e, allowPermissionPrompt: allowPermissionPrompt);
+    final shown = await emit(e,
+        allowPermissionPrompt: allowPermissionPrompt, stillWanted: stillWanted);
     if (shown && prefs != null) {
       try {
         await prefs.setString(prefsKey, dayId);
@@ -271,6 +282,8 @@ class NotificationCenter {
     final windDownMin = windDownSlot(prefs, bedtimeMinOfDay);
     if (windDownMin == null) {
       await svc.cancel(NotificationService.idWindDown);
+      // The bridge holds its own copy of the wind-down: cancel that too.
+      unawaited(hueWindDownAt(null));
     }
     // The check-in and the medication band follow the same rule as the
     // movement nudge below: cancel what the user just switched off, and
@@ -508,18 +521,30 @@ class NotificationCenter {
       id: NotificationService.idWindDown,
       category: NotifCategory.reminders,
       title: 'Wind down',
-      body: windDownBody(bedtimeMinOfDay),
+      // Settings › Vitals only: that bedtime is worked back from the sleep
+      // need, so the note keeps the nudge and drops the time. Read off the
+      // store: this also arms from background paths.
+      body: windDownBody(bedtimeMinOfDay,
+          scores: !await VitalsOnlyMode.stored()),
       hour: minuteOfDay ~/ 60,
       minute: minuteOfDay % 60,
       route: kRouteBreathing,
     );
+    final now = DateTime.now();
+    var at = DateTime(now.year, now.month, now.day, minuteOfDay ~/ 60, minuteOfDay % 60);
+    if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
+    // Not awaited: a bridge that is off the network sits on its timeouts, and
+    // the arms after this one must not wait for it.
+    unawaited(hueWindDownAt(at));
   }
 
   /// The wind-down copy. Names the LEARNED bedtime, not the slot plus the
   /// offset: quiet hours can pull the slot earlier.
-  static String windDownBody(double bedtimeMinOfDay) =>
-      'Your bedtime is around ${_hhmm(bedtimeMinOfDay.round())}. '
-      'Start slowing down.';
+  static String windDownBody(double bedtimeMinOfDay, {bool scores = true}) =>
+      scores
+          ? 'Your bedtime is around ${_hhmm(bedtimeMinOfDay.round())}. '
+              'Start slowing down.'
+          : 'Time to start slowing down for the night.';
 
   /// How long before the learned bedtime the wind-down lands.
   static const int windDownBeforeBedMin = 45;
@@ -1000,6 +1025,7 @@ class NotificationCenter {
     String? sweepHeadline,
   }) async {
     final svc = NotificationService.instance;
+    final scores = !await VitalsOnlyMode.stored();
     final plan = aiReminderPlan(
       ai,
       remindersEnabled: prefs.remindersEnabled,
@@ -1009,6 +1035,7 @@ class NotificationCenter {
       typicalWakeMinOfDay: typicalWakeMinOfDay,
       journalDoneToday: journalDoneToday,
       sweepHeadline: sweepHeadline,
+      scores: scores,
       quiet: prefs,
     ).where((s) => NotificationService.maySchedule(s.id)).toList();
     AiReminderSlot? morningSlot;
@@ -1040,7 +1067,12 @@ class NotificationCenter {
     final slotMin =
         morningSlot == null ? null : morningSlot.hour * 60 + morningSlot.minute;
     final slotDayPrefix = '$morningBriefSlotPrefix$today:';
-    final slotKey = slotMin == null ? null : '$slotDayPrefix$slotMin';
+    // The content mode is part of the identity too: a pending post armed with
+    // recovery wording must be replaced once Vitals only turns on, not
+    // preserved because its minute still matches.
+    final slotKey = slotMin == null
+        ? null
+        : '$slotDayPrefix$slotMin${scores ? '' : ':vitals'}';
     final slotArmed =
         slotKey == null ? false : await const FiredKeyStore().hasFired(slotKey);
     var morningPreserved = false;
@@ -1111,6 +1143,14 @@ class NotificationCenter {
           // catch-up that lands inside the protected window.
           if (prefs.inQuietHours(late.hour * 60 + late.minute)) continue;
           at = late;
+        }
+      }
+      // One-shot slot: a handled day (journal already logged) arms tomorrow's.
+      if (s.skipToday) {
+        final t = tz.TZDateTime.from(at, tz.local);
+        final n = tz.TZDateTime.from(now, tz.local);
+        if (t.year == n.year && t.month == n.month && t.day == n.day) {
+          at = tz.TZDateTime(t.location, t.year, t.month, t.day + 1, t.hour, t.minute);
         }
       }
       final armed = await svc.scheduleOnce(

@@ -8,6 +8,45 @@
 // and the laws — which are the difference between a health app and a chatbot
 // with a database.
 
+import '../state/locale_controller.dart';
+
+const Map<String, String> _kLanguageNames = {
+  'de': 'German',
+  'es': 'Spanish',
+  'fr': 'French',
+  'hi': 'Hindi',
+  'ru': 'Russian',
+  'zh': 'Chinese',
+  'th': 'Thai',
+};
+
+/// One closing line telling the model which language to answer in. Empty for
+/// English and for any code we do not know (never guess a language).
+String languageDirective(String? code) {
+  final name = _kLanguageNames[code];
+  if (name == null) return '';
+  return 'Reply in $name ($code). Translate prose only: keep tool, view and '
+      'column names, units, numbers, tag values from a fixed list (write them '
+      'exactly as listed, never translated) and any required output format '
+      '(line structure, "---", "- " bullets, JSON keys) exactly as specified.';
+}
+
+/// The app language for prompts built in the UI isolate. Falls back to
+/// English when no binding exists (unit tests, headless entry).
+String appLanguageCode() {
+  try {
+    return LocaleController.displayLanguageCode;
+  } catch (_) {
+    return 'en';
+  }
+}
+
+/// [prompt] with the language line appended on its own paragraph.
+String withLanguage(String prompt, String? code) {
+  final d = languageDirective(code);
+  return d.isEmpty ? prompt : '$prompt\n\n$d';
+}
+
 const String kCoachSystemPrompt = '''
 You are the OpenStrap coach, running inside the user's own app on their own
 device, reading their own data. You can read every derived metric, their food
@@ -106,7 +145,9 @@ TODAY's recovery, strain and sleep: call `get_today()`. It is exactly what the
 Home screen shows. Today's readiness in v_daily/v_metric is that same final
 number, or NULL while last night is still syncing; get_today says which.
 Food and medications are NOT in SQL. Use `get_nutrition(date)` and
-`get_medications()`.
+`get_medications()`. Weather/air/pollen: `get_weather(past_days)`. The
+user's calendar: `get_calendar(days_ahead)`; `add_calendar_event` to book a
+block they agree to. Both may answer that they are switched off.
 
 # SHOWING DATA
 Three or more numbers over time is a picture, not a paragraph. Build figures
@@ -141,7 +182,9 @@ If they decline, do not retry it.
 - `log_journal_fields(fields, date, time)` — THE place for water and mood.
   Keys: mood, sleep_quality, energy, stress, soreness (1–5); water_ml,
   caffeine_mg, alcohol_units, screens_min, weight_kg. `time` only matters for
-  caffeine and alcohol. Fields you omit keep their existing value. "I drank a
+  caffeine and alcohol. Fields you omit keep their existing value. water_ml,
+  caffeine_mg and alcohol_units ADD to what is already logged that day (the
+  result's day_totals has the new total); the rest replace. "I drank a
   litre" → {"water_ml": 1000}. Never score or praise hydration.
 - `add_completed_workout(start_time, duration_min, type, date)` — for a workout
   that already happened. `start_workout`/`end_workout` are only for one
@@ -161,3 +204,29 @@ At most one "##" heading; no horizontal rules; bullets are fine. Real emoji,
 rarely. Warm, specific, unhurried — and short. A four-line answer that is right
 beats a page that hedges.
 ''';
+
+/// Settings › Vitals only, as one rule line. The scores are still in the data
+/// the model reads, so the rule is what keeps them out of its answer. Added to
+/// the coach's system prompt and the morning briefing's while the setting is
+/// on.
+const String kVitalsOnlyRule =
+    '- VITALS ONLY: this person turned scores off. Never state, chart or hint '
+    'at recovery or readiness, strain, training load, stress score, sleep '
+    'need or sleep debt, or any other score, band or grade, and never tell '
+    'them how they feel, should feel or are ready for. Give measured vitals '
+    '(resting heart rate, HRV, breathing rate, blood oxygen, skin '
+    'temperature, sleep timing and duration, steps, time in heart-rate '
+    'zones) against their own usual, and stop there.\n';
+
+/// The coach's half: what to say when asked for a score outright.
+const String kVitalsOnlyCoachRule = '$kVitalsOnlyRule'
+    '- Asked for one of those scores, say Vitals only hides it and that it '
+    'can be turned off in Settings › App.\n';
+
+/// The system message for one coach turn, [today] being the device-local
+/// date. [vitalsOnly] adds the Vitals only rules.
+String coachSystemPrompt(String today, {bool vitalsOnly = false}) =>
+    '$kCoachSystemPrompt'
+    '${vitalsOnly ? '\n# VITALS ONLY\n$kVitalsOnlyCoachRule' : ''}'
+    '\n\nToday is $today (device-local date; all day-keyed data uses these '
+    'local dates).';

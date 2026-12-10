@@ -40,12 +40,26 @@ import 'adapters/gatt_link.dart';
 import 'adapters/host.dart';
 import '../sync/reset_gate.dart';
 import 'ble_state.dart' show withSecondaryLinkSlot;
+import 'sensor_firmware.dart';
 
 String _hex(List<int> b) =>
     b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 /// `sync_cursor` name for the health FIT files already read.
 String _cursorItem(String deviceId) => 'garmin_fit_files:$deviceId';
+
+/// One-time, per watch: rows stored before the FIT range checks (a 200 byte
+/// in spo2_avg, a 0 resting_hr) are deleted and the read-file list cleared,
+/// so the files are read again and rebuilt through the checks.
+Future<String> _readFilesAfterReconcile(String deviceId) async {
+  final done = 'garmin_range_reconciled:$deviceId';
+  if (await LocalDb.getCursor(done) == null) {
+    await LocalDb.deleteOutOfRangeGarminObservations(deviceId);
+    await LocalDb.deleteCursor(_cursorItem(deviceId));
+    await LocalDb.setCursor(done, '1');
+  }
+  return await LocalDb.getCursor(_cursorItem(deviceId)) ?? '';
+}
 
 /// Every characteristic under the multi-link service, as lowercase 128-bit
 /// UUIDs — what `garminMlPair` chooses from. Empty when the service is
@@ -78,6 +92,7 @@ class GarminLink {
     instance._forgets++;
     if (instance._deviceId == id) await instance.stop();
     await LocalDb.deleteDevice(id);
+    SensorFirmware.forget(id);
     return true;
   }
 
@@ -89,9 +104,8 @@ class GarminLink {
   int? _batteryPct;
 
   String? get model => _model;
-  String? get firmware => _firmware;
+  String? get firmware => SensorFirmware.latestForAdapter(kGarmin.id);
   String? _model;
-  String? _firmware;
 
   BluetoothDevice? _device;
 
@@ -186,7 +200,7 @@ class GarminLink {
               deviceId,
               resetGeneration: resetGen,
               GarminAdapter(
-                readFiles: await LocalDb.getCursor(_cursorItem(deviceId)) ?? '',
+                readFiles: await _readFilesAfterReconcile(deviceId),
                 priorSteps: await _priorSteps(deviceId),
                 mlChars: ml,
                 maxWrite: device.mtuNow - 3,
@@ -276,8 +290,6 @@ class GarminLink {
         if (value is int) _batteryPct = value;
       case 'model':
         if (value is String) _model = value;
-      case 'firmware':
-        if (value is String) _firmware = value;
       default:
         debugPrint('[garmin] $key = $value');
     }
@@ -304,7 +316,7 @@ class GarminLink {
           sessionWindow: const Duration(seconds: 10),
           registerTimeout: const Duration(milliseconds: 200),
           notReadyDelay: const Duration(milliseconds: 10),
-          readFiles: await LocalDb.getCursor(_cursorItem(deviceId)) ?? '',
+          readFiles: await _readFilesAfterReconcile(deviceId),
           priorSteps: await _priorSteps(deviceId),
         ));
     _host = host;

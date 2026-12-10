@@ -407,7 +407,7 @@ Future<ImportOutcome> runImport(
       if (askPassphrase == null) {
         cryptoError = l?.welcomeEncryptedBackupUseSettings ??
             'That file is an encrypted backup. Open it from '
-                'Settings → Your data, where the passphrase can be asked for.';
+                'Settings → Data & storage → Import, where the passphrase can be asked for.';
         continue;
       }
       final pass = await askPassphrase();
@@ -456,15 +456,19 @@ Future<ImportOutcome> runImport(
     // Inside the cleanup boundary: a throw while sniffing must not leave a
     // decrypted backup in the temp directory.
     for (final p in plain) {
-      final own = await isEdgeBackup(p);
-      if (own == true) {
-        ownDb.add(p);
-      } else if (own == null) {
-        // Inspection failed: not claimable as ours, and not a NOOP export
-        // either, so the vendor path's generic message is the honest one.
-        csv.add(p);
-      } else {
-        (await isNoopExport(p) ? raw : csv).add(p);
+      try {
+        final own = await isEdgeBackup(p);
+        if (own == true) {
+          ownDb.add(p);
+        } else if (own == null) {
+          // Inspection failed: not claimable as ours, and not a NOOP export
+          // either, so the vendor path's generic message is the honest one.
+          csv.add(p);
+        } else {
+          (await isNoopExport(p) ? raw : csv).add(p);
+        }
+      } on ImportStorageException catch (e) {
+        fileErrors.add('${nameOf(p)}: $e');
       }
     }
     db.addAll([...plain.where(ownDb.contains), ...decrypted]);
@@ -475,6 +479,8 @@ Future<ImportOutcome> runImport(
         fileErrors.add('${nameOf(p)}: $e');
         continue;
       }
+      final partial = app.lastImportPartial;
+      if (partial != null) fileErrors.add('${nameOf(p)}: $partial');
       if (ownDb.contains(p)) {
         final s = l?.importSourceOpenStrapBackup ?? 'OpenStrap backup';
         if (!sources.contains(s)) sources.add(s);
@@ -517,6 +523,20 @@ Future<ImportOutcome> runImport(
         late += r.lateRows;
         stranded += r.strandedDates.length;
         corruptTables.addAll(r.corruptTables);
+        // A NOOP day is derived by this app's own engine, so a re-import of a
+        // backup already imported keeps every date. That used to reach the
+        // report as 0 days and read "nothing in it this app could use"; it is
+        // the same "already measured here and left alone" the vendor path says.
+        skipped += r.keptDates.length;
+        // A day whose derivation threw (or timed out) was only logged, so a
+        // backup whose every day failed also read as "nothing usable".
+        if (r.failedDates.isNotEmpty) {
+          final first = (r.failedDates.keys.toList()..sort()).first;
+          final n = r.failedDates.length;
+          final detail = '${r.failedDates[first]}';
+          fileErrors.add('${nameOf(p)}: '
+              '${l?.importNoopDaysFailed(n, first, detail) ?? '$n day${n == 1 ? '' : 's'} could not be calculated (first: $first, $detail)'}');
+        }
       }
     }
   }
@@ -1003,7 +1023,7 @@ class ImportReport extends StatelessWidget {
           l?.welcomeSummariesDidNotTitle ??
               'The days landed, the summaries did not',
           l?.welcomeSummariesDidNotBody('${o.rollupError}') ??
-              'Every imported row is saved, but updating your trends failed (${o.rollupError}). To fix it, open Your data and tap Re-analyze everything.',
+              'Every imported row is saved, but updating your trends failed (${o.rollupError}). To fix it, open Data & storage and tap Re-analyze everything.',
           icon: LucideIcons.triangleAlert,
         ),
       ],

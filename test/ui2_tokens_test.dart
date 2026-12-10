@@ -83,7 +83,10 @@ final _rules = <_Rule>[
     'Pressable is the only gesture primitive and Scrubber the only drag — they '
         'are what apply the 44 pt minimum and the slider semantics, so a call '
         'site that bypasses them is a call site that opts out of them.',
-    allow: {_gestureFile, 'lib/ui2/guides/live_guide_overlay.dart', 'lib/ui2/skeleton/skeleton.dart'},
+    // stopwatch.dart: Pressable has no double-tap, and the Start/Stop/Lap/Reset
+    // buttons (Pressable via BigButton) carry the same actions for screen
+    // readers, so the double-tap is a shortcut, not the only way in.
+    allow: {_gestureFile, 'lib/ui2/guides/live_guide_overlay.dart', 'lib/ui2/skeleton/skeleton.dart', 'lib/ui2/activity/stopwatch.dart'},
   ),
 ];
 
@@ -192,6 +195,14 @@ void main() {
 /// this list fails the test above, so the choice has to be made rather than
 /// drifted into.
 const _notComponents = {
+  // Ghost run: live panel and summary cards read old routes through a loader
+  // and own a race (GhostPanel is pumped by test/ghost_live_test.dart).
+  'GhostLive', 'GhostPanel', 'GhostSummary', 'GhostSummaryCard',
+  // Live basemap: fetches tiles over the network, so a gallery case would
+  // make the sweeps depend on a server (pumped by ui2_activity_test.dart).
+  'LiveRouteMap',
+  // settings dialog, pumped by test/hr_alert_dialog_test.dart
+  'HrAlertDialog',
   // shell and routing
   'AppShell', 'Domain', 'GalleryScreen',
   // WHOOP MG ECG routes: the Heart Screener entry reads the database and
@@ -202,14 +213,31 @@ const _notComponents = {
   // phase by phase.
   'EcgEntryCard', 'EcgHomeScreen', 'EcgCaptureScreen', 'EcgDetailScreen',
   'EcgWristSheet',
+  // stopwatch screen: a full screen, pumped by test/stopwatch_format_test.dart
+  'StopwatchScreen',
   // onboarding routes
   'BootSplash', 'WelcomeScreen', 'WelcomeView', 'PairingScreen', 'PairingView',
   'ProfileSetupScreen', 'ProfileSetupView',
+  // Connected apps: a settings screen that signs in to and reads each service.
+  'ConnectedApps',
+  // The summary's heat and altitude line: it reads the stored route and, with
+  // the weather integration on, asks the network. conditions_test.dart pumps
+  // it against a fake repository.
+  'ConditionsNote',
+  // The Sleep tab's bedtime/wake taps: they write the pending start and the
+  // sleep window through AppState and the database.
+  // sleep_live_tap_widget_test.dart pumps it against a test store.
+  'SleepLiveTap',
   // profile routes
   'ProfileHome', 'ProfileHomeView', 'MoreSettings', 'MoreSettingsView',
   'NotificationSettings', 'NotificationSettingsView', 'EditProfile',
   'EditProfileView', 'DataScreen', 'AlarmScreen', 'AlarmScreenView',
   'ReportIssueScreen',
+  // The Apple Health / Health Connect sub-screen: a Scaffold route over
+  // AppState whose manage rows open the OS health-store grant sheet and the
+  // system settings on tap — a gallery case would fire a real HealthKit
+  // prompt from a screenshot sweep.
+  'HealthStoreScreen',
   // Developer-only route: drives a live image transfer to the strap, so a
   // gallery case would start one.
   'FirmwareFlashScreen',

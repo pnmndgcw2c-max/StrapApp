@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // The coach's write tools, at the seam where a model's arguments meet a store.
 //
 // Two failure modes are worth pinning here and nowhere else:
@@ -30,6 +32,38 @@ class _FakeRepo extends LocalRepository {
   ) async {
     wroteDay = date;
     stored = Map.of(fields);
+  }
+}
+
+class _FailLastRepo extends _SplitRepo {
+  _FailLastRepo(super.days);
+  int writes = 0;
+  int failOn = 2;
+
+  @override
+  Future<void> postJournalMetrics(
+    String date,
+    Map<String, JournalMetricValue> fields,
+  ) async {
+    if (++writes == failOn) throw StateError('locked');
+    await super.postJournalMetrics(date, fields);
+  }
+}
+
+class _SplitRepo extends _FakeRepo {
+  _SplitRepo(this.days);
+  final Map<String, Map<String, JournalMetricValue>> days;
+
+  @override
+  Future<Map<String, JournalMetricValue>> getJournalMetrics(String date) async =>
+      Map.of(days[date] ?? {});
+
+  @override
+  Future<void> postJournalMetrics(
+    String date,
+    Map<String, JournalMetricValue> fields,
+  ) async {
+    days[date] = Map.of(fields);
   }
 }
 
@@ -72,6 +106,13 @@ void main() {
           throwsA(isA<CoachActionError>()));
     });
 
+    test('a non-finite number string is not a number', () {
+      expect(CoachActions.num_('NaN'), isNull);
+      expect(CoachActions.num_('Infinity'), isNull);
+      expect(CoachActions.num_('-Infinity'), isNull);
+      expect(CoachActions.num_(' 2.5 '), 2.5);
+    });
+
     test('local wall clock is what epochOf converts, not UTC', () {
       final sec = CoachActions.epochOf('2026-08-14', 7 * 60 + 15);
       final back = DateTime.fromMillisecondsSinceEpoch(sec * 1000);
@@ -93,6 +134,50 @@ void main() {
       expect(repo.stored['water_ml']?.value, 1000);
       // The morning's mood survives the afternoon's water.
       expect(repo.stored['mood']?.value, 4);
+    });
+
+    test('a mixed call writes intake to its day and the rest to the log day',
+        () async {
+      final days = <String, Map<String, JournalMetricValue>>{};
+      final r = _SplitRepo(days);
+      await CoachActions.logJournalFields(r, {
+        'date': '2026-08-13',
+        'intake_date': '2026-08-14',
+        'fields': {'water_ml': 250, 'mood': 4},
+      });
+      expect(days['2026-08-14']!.keys, ['water_ml']);
+      expect(days['2026-08-13']!.keys, ['mood']);
+    });
+
+    test('same day: a mixed call over the water cap writes nothing', () async {
+      final days = {
+        '2026-08-14': {'water_ml': const JournalMetricValue(6000)},
+      };
+      await expectLater(
+        CoachActions.logJournalFields(_SplitRepo(days), {
+          'date': '2026-08-14',
+          'fields': {'mood': 4, 'water_ml': 1},
+        }),
+        throwsA(isA<CoachActionError>()),
+      );
+      expect(days['2026-08-14']!.keys, ['water_ml']);
+    });
+
+    test('a failed intake write does not double the dose on retry', () async {
+      final days = <String, Map<String, JournalMetricValue>>{};
+      final r = _FailLastRepo(days);
+      final args = {
+        'date': '2026-08-13',
+        'intake_date': '2026-08-14',
+        'fields': {'water_ml': 250, 'mood': 4},
+      };
+      await expectLater(
+        CoachActions.logJournalFields(r, args),
+        throwsA(isA<StateError>()),
+      );
+      expect(days['2026-08-13']!['mood']!.value, 4);
+      await CoachActions.logJournalFields(r, args);
+      expect(days['2026-08-14']!['water_ml']!.value, 250);
     });
 
     test('an unknown field is refused, not invented', () async {
@@ -132,6 +217,48 @@ void main() {
       });
       expect(repo.stored['caffeine_mg']?.atMinuteOfDay, 21 * 60);
       expect(repo.stored['water_ml']?.atMinuteOfDay, isNull);
+    });
+
+    test('water adds to what was already logged', () async {
+      final repo = _FakeRepo()
+        ..stored = {
+          'water_ml': const JournalMetricValue(1500),
+          'caffeine_mg': const JournalMetricValue(100, atMinuteOfDay: 15 * 60),
+          'mood': const JournalMetricValue(4),
+        };
+      await CoachActions.logJournalFields(repo, {
+        'date': '2026-08-14',
+        'time': '08:00',
+        'fields': {'water_ml': 1000, 'caffeine_mg': 80, 'mood': 2},
+      });
+      expect(repo.stored['water_ml']?.value, 2500);
+      expect(repo.stored['caffeine_mg']?.value, 180);
+      // An earlier cup never moves the latest-dose time.
+      expect(repo.stored['caffeine_mg']?.atMinuteOfDay, 15 * 60);
+      // A rating is still a replace.
+      expect(repo.stored['mood']?.value, 2);
+    });
+
+    test('the first intake of the day still reports its total', () async {
+      final repo = _FakeRepo();
+      final out = jsonDecode(await CoachActions.logJournalFields(repo, {
+        'date': '2026-08-14',
+        'fields': {'water_ml': 250, 'mood': 3},
+      })) as Map<String, dynamic>;
+      expect(out['day_totals'], {'water_ml': 250});
+    });
+
+    test('a running total past the range is refused, nothing written', () async {
+      final repo = _FakeRepo()
+        ..stored = {'water_ml': const JournalMetricValue(5500)};
+      await expectLater(
+        CoachActions.logJournalFields(repo, {
+          'fields': {'water_ml': 1000},
+        }),
+        throwsA(isA<CoachActionError>()),
+      );
+      expect(repo.wroteDay, isNull);
+      expect(repo.stored['water_ml']?.value, 5500);
     });
   });
 

@@ -93,10 +93,15 @@ void main() {
     expect(await substrateDays(), containsAll(_dayIds));
     // Twice: the first pass derives the days concurrently, so the baselines
     // and the cross-day rollup only see each other on the second.
+    // A ring-only install has no band edge; the ring's own edge must still
+    // let its finished nights fold into the sleep profile.
+    final folds = <bool>[];
     for (var i = 0; i < 2; i++) {
-      expect(
-          await DerivationEngine().runDays(_profile, _dayIds, force: true), i == 0 ? 5 : 4);
+      final e = DerivationEngine()
+        ..debugOnStagingWalk = (fold, _, _) => folds.add(fold);
+      expect(await e.runDays(_profile, _dayIds, force: true), i == 0 ? 5 : 4);
     }
+    expect(folds, contains(true));
     final cells = (await dayCells(_dayId))!;
     // ignore: avoid_print
     print(const JsonEncoder.withIndent('  ').convert(cells));
@@ -277,8 +282,9 @@ void main() {
     expect(ring, isNot(contains(805.0)));
     expect(ring.length, greaterThanOrEqualTo(5));
     expect(await tempBase('colmi'), {3000.0});
-    // A band still reads an unstamped day as its own, as it always has.
-    expect(await tempBase('gen5'), {805.0, 30395.0});
+    // A band's temperature baseline leaves an unstamped day out: it cannot be
+    // told from a night written before the channel moved to u16@72.
+    expect(await tempBase('gen5'), {30395.0});
 
     for (var i = 0; i < 2; i++) {
       await DerivationEngine().runDays(_profile, _dayIds, force: true);
@@ -400,6 +406,32 @@ void main() {
     expect(await LocalDb.getCursor('baseline_sig'), 'stale');
     expect(await DerivationEngine().rescanRecent(_profile), 5);
     expect(await LocalDb.getCursor('baseline_sig'), isNot('stale'));
+    // A refresh that throws after the days re-derived is capped like a failed
+    // day: a few retries, then the signature is stored.
+    await LocalDb.setCursor('baseline_sig', 'stale');
+    DerivationEngine.debugFailRescanRefresh = true;
+    try {
+      for (var i = 0; i < 3; i++) {
+        await DerivationEngine().rescanRecent(_profile);
+        expect(await LocalDb.getCursor('baseline_sig'), 'stale');
+      }
+      await DerivationEngine().rescanRecent(_profile);
+    } finally {
+      DerivationEngine.debugFailRescanRefresh = false;
+    }
+    expect(await LocalDb.getCursor('baseline_sig'), isNot('stale'));
+    // A second half that fails on a finished day carries its old row forward
+    // filed non-partial, but that row is still priced on the old baseline:
+    // it is retried, not settled.
+    await LocalDb.setCursor('baseline_sig', 'stale');
+    DerivationEngine.debugFailSecondHalfDays = {'2026-10-01'};
+    try {
+      await DerivationEngine().rescanRecent(_profile);
+    } finally {
+      DerivationEngine.debugFailSecondHalfDays = {};
+    }
+    expect((await LocalDb.dayResult('2026-10-01'))!['partial'], 0);
+    expect(await LocalDb.getCursor('baseline_sig'), 'stale');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('the 5-minute stager reads a record against the night\'s levels', () {

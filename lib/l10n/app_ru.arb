@@ -31,6 +31,23 @@
   "actionSave": "Сохранить",
   "actionContinue": "Продолжить",
   "actionDone": "Готово",
+  "stopwatchTitle": "Секундомер",
+  "stopwatchSub": "Засекайте круги, планку и отдых",
+  "stopwatchStart": "Старт",
+  "stopwatchStop": "Стоп",
+  "stopwatchLap": "Круг",
+  "stopwatchReset": "Сброс",
+  "stopwatchDoubleTapStart": "Коснитесь дважды, чтобы начать",
+  "stopwatchDoubleTapStop": "Коснитесь дважды, чтобы остановить",
+  "stopwatchLapN": "Круг {n}",
+  "@stopwatchLapN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "whatsNewTitle": "Что нового",
   "actionSettings": "Настройки",
   "actionTryAnotherFile": "Выбрать другой файл",
   "stateOn": "Вкл.",
@@ -98,6 +115,8 @@
   "alarmNotConnectedBody": "Чтобы изменить, проверить или отменить будильник, нужно подключение. Уже установленный будильник сработает: он хранится на браслете.",
   "alarmSetAnAlarm": "Установить будильник",
   "alarmChangeTheTime": "Изменить время",
+  "alarmBackToSleepTitle": "Вибрировать снова, если пульс вернётся к уровню сна",
+  "alarmBackToSleepSub": "Нужно, чтобы приложение работало, а браслет был подключён.",
   "alarmTestTheBuzz": "Проверить вибрацию",
   "alarmCancelTheAlarm": "Отменить будильник",
   "alarmBuzzingTheBand": "Вибрация отправлена на браслет",
@@ -636,7 +655,6 @@
     }
   },
   "profileDefaultName": "Вы",
-  "profileQuickAccessGroup": "Быстрый доступ",
   "profileSourcesCount": "{n, plural, one{{n} источник} few{{n} источника} many{{n} источников} other{{n} источника}}",
   "@profileSourcesCount": {
     "placeholders": {
@@ -649,8 +667,6 @@
   "profileEditProfileSub": "Пол, возраст, рост, вес",
   "profileAiCoach": "ИИ-тренер",
   "profileNotSetUp": "Не настроено",
-  "profileYourDataGroup": "Ваши данные",
-  "profileStorage": "Хранилище",
   "profileMoreSettings": "Другие настройки",
   "profileMoreSettingsSub": "Импорт из {store}, экспорт, резервные копии, единицы, конфиденциальность, сброс",
   "@profileMoreSettingsSub": {
@@ -775,7 +791,7 @@
     }
   },
   "welcomeSummariesDidNotTitle": "Дни импортированы, сводные данные — нет",
-  "welcomeSummariesDidNotBody": "Все импортированные строки сохранены, но обновить тренды не удалось ({error}). Чтобы исправить, откройте «Ваши данные» и запустите повторный анализ.",
+  "welcomeSummariesDidNotBody": "Все импортированные строки сохранены, но обновить тренды не удалось ({error}). Чтобы исправить, откройте «Данные и хранилище» и запустите повторный анализ.",
   "@welcomeSummariesDidNotBody": {
     "placeholders": {
       "error": {
@@ -909,7 +925,7 @@
       }
     }
   },
-  "aiBriefingCloudBody": "Только эти показатели отправлены в {host} для модели {model}. Исходные записи, имя и идентификатор не передавались.",
+  "aiBriefingCloudBody": "Только строки ниже отправлены в {host} для модели {model}. Исходные записи, имя и идентификатор не передавались.",
   "@aiBriefingCloudBody": {
     "placeholders": {
       "host": {
@@ -1158,6 +1174,17 @@
   "roughNightAddHowMuch": "Указать количество",
   "roughNightDoNotAskAgain": "Больше не спрашивать",
   "roughNightSeveralMoved": "Несколько ночных показателей изменились одновременно",
+  "roughNightJoinLast": "{rest} и {last}",
+  "@roughNightJoinLast": {
+    "placeholders": {
+      "rest": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
   "driverBreakdownHigherThanUsual": "Выше обычного для вас",
   "driverBreakdownLowerThanUsual": "Ниже обычного для вас",
   "driverBreakdownRightOnUsual": "{now} · на вашем обычном уровне",
@@ -1813,7 +1840,7 @@
       }
     }
   },
-  "nutritionDayCountsRule": "День учитывается, если у каждого приёма пищи указана энергетическая ценность.",
+  "nutritionDayCountsRule": "День учитывается, если у каждого приёма пищи указана энергетическая ценность и журнал доведён до вечера.",
   "nutritionDaysLoggedLabel": "Дни с записями",
   "nutritionPartialExcluded": "{partial, plural, one{{partial} день с неполными записями исключён} few{{partial} дня с неполными записями исключены} many{{partial} дней с неполными записями исключены} other{{partial} дня с неполными записями исключены}} из всех средних ниже",
   "@nutritionPartialExcluded": {
@@ -2063,8 +2090,8 @@
   "coachKeyStillSavedBody": "Сейчас ключ не удалось прочитать из защищённого хранилища. Это бывает, когда приложение запускается при заблокированном телефоне.",
   "coachKeyStillSavedTitle": "Ваш ключ сохранён",
   "coachListModels": "Список моделей",
-  "coachLocalDataNote": "Ваши вопросы и строки данных, которые читает помощник, остаются на вашем компьютере.",
-  "coachLocalSub": "В этой сети. Данные не покидают ваш компьютер.",
+  "coachLocalDataNote": "Ваши вопросы и строки данных, которые читает помощник, остаются на вашем компьютере, если только Ollama или LM Studio не запускает на нём облачную модель.",
+  "coachLocalSub": "В этой сети.",
   "coachMenuSemantic": "Чаты и настройки ИИ",
   "coachModelHint": "найдите или введите идентификатор",
   "coachModelSelected": "Будет сохранена модель: {model}",
@@ -3176,7 +3203,7 @@
   "healthBlurbNapMin": "Сон вне основного ночного периода",
   "healthBlurbRespRate": "Дыханий в минуту, рассчитано по межударным интервалам",
   "healthBlurbBrv": "Изменчивость частоты за ночь",
-  "healthBlurbSpo2": "Значение самого WHOOP, полученное при импорте",
+  "healthBlurbSpo2": "Собственное измерение вашего устройства, не рассчитано здесь",
   "healthBlurbSteps": "Подсчитано шагомером, без моделирования",
   "healthBlurbActiveMin": "Минуты движения, не обязательно ходьбы",
   "healthBlurbCalories": "Активная энергия по пульсу и вашему профилю",
@@ -3568,6 +3595,10 @@
     }
   },
   "homeStrainOf21": "из 21",
+  "homeRecoveryStallTitle": "После тренировки пульс не успокоился",
+  "homeRecoveryStallBody": "Посидите несколько минут. При боли в груди или головокружении вызовите помощь.",
+  "homeRecoveryStallCall": "Вызвать экстренные службы",
+  "homeRecoveryStallCallFailed": "Не удалось открыть набор номера. Позвоните в экстренные службы с другого телефона.",
   "homeLoadFailedTitle": "Не удалось прочитать сегодняшний день",
   "homeLoadFailedBody": "Сохранённый день не загрузился. Ничего не удалено: это ошибка чтения, а не отсутствие данных.",
   "homeDayLoadFailedTitle": "Не удалось прочитать {day}",
@@ -3696,6 +3727,19 @@
   },
   "homeStepGoalMet": "Цель по шагам достигнута",
   "homeStrainTargetMet": "Цель по нагрузке достигнута",
+  "homeStrainTargetMetRange": "Цель по нагрузке достигнута ({low}–{high})",
+  "@homeStrainTargetMetRange": {
+    "placeholders": {
+      "low": {
+        "type": "String",
+        "example": "10.2"
+      },
+      "high": {
+        "type": "String",
+        "example": "12.6"
+      }
+    }
+  },
   "homeAimForStrain": "Целевая нагрузка: {aim}",
   "@homeAimForStrain": {
     "placeholders": {
@@ -3750,6 +3794,11 @@
       }
     }
   },
+  "wellnessStayAwakeTitle": "Не засыпать",
+  "wellnessStayAwakeMeta": "Браслет вибрирует, если пульс 90 секунд держится минимум на 8 уд/мин ниже вашего уровня за первые 10 минут измерений и (если известен) близок к пульсу покоя. Только пульс: он не знает, правда ли вы хотите спать. Не полагайтесь на него за рулём. Включайте, пока не спите.",
+  "wellnessStayAwakeOnMeta": "Включено. 10 минут изучает ваш уровень бодрствования, затем браслет вибрирует, если пульс 90 секунд держится на 8 уд/мин и более ниже.",
+  "wellnessStayAwakeStart": "Запустить",
+  "wellnessStayAwakeStop": "Остановить",
   "wellnessWriteTheDayDown": "Запишите, как прошёл день",
   "wellnessOpen": "Открыть",
   "wellnessStressLastNight": "Стресс прошлой ночью",
@@ -4095,6 +4144,17 @@
       }
     }
   },
+  "sleepDetailOtherSleep": "Плюс {other} другого сна, всего {total}",
+  "@sleepDetailOtherSleep": {
+    "placeholders": {
+      "other": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "sleepDetailWindowMine": "Вы задали этот период",
   "sleepDetailWindowFallback": "Период определён по пульсу",
   "sleepDetailStagedByRing": "Стадии определены вашим устройством",
@@ -4122,7 +4182,7 @@
   "sleepDetailCorrectionFailedTitle": "Исправление не применено",
   "sleepDetailBedTimeHelp": "КОГДА ВЫ ЛЕГЛИ В ПОСТЕЛЬ",
   "sleepDetailWakeTimeHelp": "КОГДА ВЫ ВСТАЛИ",
-  "sleepDetailReanalyseFailed": "Ночь не пересчитана: шёл другой пересчёт или произошла ошибка. Время сохранено: откройте «Ваши данные» и запустите повторный анализ.",
+  "sleepDetailReanalyseFailed": "Ночь не пересчитана: шёл другой пересчёт или произошла ошибка. Время сохранено: откройте «Данные и хранилище» и запустите повторный анализ.",
   "sleepDetailWindowUnrecorded": "Время сохранено, но браслет почти всё это время ничего не записывал (был снят или заряжался), поэтому оценивать нечего.",
   "sleepDetailWindowNoSleep": "Время сохранено, но в записях браслета за эти часы нет сна, который можно оценить.",
   "sleepDetailNightUnrecorded": "Пульс указывает на ночной сон, но большую часть ночи браслет записал слишком мало данных о движении, поэтому оценивать нечего.",
@@ -4644,6 +4704,9 @@
   "activitySetupSessionRunningBody": "Одновременно может идти только одна.",
   "activitySetupOpenRunningSession": "Открыть текущую тренировку",
   "activitySetupStart": "Начать",
+  "activityRoutineSave": "Сохранить как программу",
+  "activityRoutineSaved": "Сохранено как программа",
+  "activityRoutineStart": "Начать эту программу",
   "activityPickerTitle": "Выбрать активность",
   "activityPickerSearchLabel": "Поиск активностей",
   "activityPickerSearchHint": "Поиск среди {count} активностей",
@@ -4850,7 +4913,7 @@
   "activityShareRemovePhoto": "Удалить фото",
   "activityShareBasemapHeader": "КАРТА",
   "activityShareDrawMap": "Показать настоящую карту",
-  "activityShareMapHint": "Запрашивает участки карты маршрута у openstreetmap.org. При отключении показан только маршрут",
+  "activityShareMapHint": "Запрашивает участки карты маршрута у CARTO. При отключении показан только маршрут",
   "activityShareFetchingMapTitle": "Загрузка карты",
   "activityShareFetchingMapBody": "Карточка появится после загрузки всех участков карты.",
   "activityShareNoMapTitle": "Нет карты для этой карточки",
@@ -4948,6 +5011,10 @@
   "activitySummaryRouteTitle": "Маршрут",
   "activitySummarySlower": "Медленнее",
   "activitySummaryFaster": "Быстрее",
+  "activitySummaryRoutePace": "Темп",
+  "activitySummaryRouteEffort": "Нагрузка",
+  "activitySummaryEasier": "Легче",
+  "activitySummaryHarder": "Тяжелее",
   "activitySummaryStartFinishPinned": "Старт и финиш отмечены.",
   "activitySummaryRouteFootnote": "{distance} {unit}, старт и финиш отмечены.",
   "@activitySummaryRouteFootnote": {
@@ -5078,7 +5145,7 @@
     }
   },
   "activitySummaryHeartRateTitle": "Пульс",
-  "activitySummaryHardMinutesNote": "{min} мин выше 80% вашего максимума.",
+  "activitySummaryHardMinutesNote": "{min} мин в зонах 4 и 5.",
   "@activitySummaryHardMinutesNote": {
     "placeholders": {
       "min": {
@@ -5320,6 +5387,8 @@
   "activityLiveNoHrBody": "Браслет не подключён. Данные тренировки не поступают.",
   "activityLiveNoHrTitle": "Нет пульса",
   "activityLiveNoHrYetBody": "Браслет подключён, но пульс ещё не передал. Наденьте его плотно, на ширину пальца выше косточки запястья.",
+  "activityLiveWarmupTitle": "Пульс резко вырос",
+  "activityLiveWarmupBody": "За несколько минут вы перешли от покоя в тяжёлую зону. Сбавьте темп и дайте пульсу успокоиться.",
   "activityLiveNoHrYetTitle": "Пульс пока не получен",
   "activityLiveNoneYet": "Пока нет",
   "activityLiveNoRouteFailedBody": "Телефон вернул ошибку при запросе координат.",
@@ -5565,13 +5634,15 @@
   "settingsNo": "Нет",
   "settingsContribute": "Передавать",
   "settingsResetTitle": "Удалить всё?",
-  "settingsResetBody": "Будут навсегда удалены данные этого приложения на этом устройстве:\n\n· все измеренные дни, сон, тренировки и маршруты\n· все результаты анализов, питание, дозы лекарств, привычки, дыхательные сессии и записанные подходы\n· дневник, записи цикла и то, что приложение узнало о вашей норме\n· профиль, все настройки и сохранённые ключи ИИ\n· виджет главного экрана и все запланированные напоминания\n\nЭкспортированные копии и резервные копии в прежних или недоступных папках могут остаться. Удалите их отдельно.\n\nСопряжение с браслетом будет удалено. Он не сможет повторно передать уже отданную историю. Чтобы сохранить копию, сначала выполните экспорт в разделе «Ваши данные».",
+  "settingsResetBody": "Будут навсегда удалены данные этого приложения на этом устройстве:\n\n· все измеренные дни, сон, тренировки и маршруты\n· все результаты анализов, питание, дозы лекарств, привычки, дыхательные сессии и записанные подходы\n· дневник, записи цикла и то, что приложение узнало о вашей норме\n· профиль, все настройки и сохранённые ключи ИИ\n· виджет главного экрана и все запланированные напоминания\n\nЭкспортированные копии и резервные копии в прежних или недоступных папках могут остаться. Удалите их отдельно.\n\nСопряжение с браслетом будет удалено. Он не сможет повторно передать уже отданную историю. Чтобы сохранить копию, сначала выполните экспорт в разделе «Данные и хранилище».",
   "settingsResetKeepData": "Оставить данные",
   "settingsResetDeleteEverything": "Удалить всё",
   "settingsNavTitle": "Настройки",
   "settingsGroupTheBand": "Браслет",
   "settingsAlarmRowTitle": "Будильник",
   "settingsAlarmRowSub": "Вибрация на запястье по часам самого браслета",
+  "settingsBedtimeGuardRowTitle": "Страж отхода ко сну",
+  "settingsBedtimeGuardRowSub": "Вибрирует, если пульс 10 минут держится на 15–44 уд/мин выше пульса покоя в течение 3 часов после обычного времени сна. Не во время тренировок. Только пульс. Нужно, чтобы приложение работало, а браслет был подключён. Не более двух сигналов за ночь.",
   "settingsZoneAlertRowTitle": "Сигнал зоны пульса",
   "settingsZoneAlertRowSub": "Вибрация при входе в целевую зону пульса или выходе из неё во время тренировки",
   "settingsZoneAlertTargetRowTitle": "Целевая зона",
@@ -5620,7 +5691,7 @@
   "settingsTaskerShortcutsRowSub": "Передача событий — только на Android. В iOS команда может вызвать вибрацию, но браслет не может её запустить",
   "settingsGroupPrivacy": "Конфиденциальность",
   "settingsCrashReportsRowTitle": "Отчёты о сбоях",
-  "settingsCrashReportsRowSub": "Ничего не отправляется без вашего согласия",
+  "settingsCrashReportsRowSub": "Отчёты о сбоях и статистика использования, привязанные к случайному ID установки. Без данных о здоровье",
   "settingsBarcodeLookupRowTitle": "Поиск штрихкодов в интернете",
   "settingsBarcodeLookupRowSub": "Отправляет штрихкод в openfoodfacts.org без сведений о вас",
   "settingsContributeHealthDataRowTitle": "Передавать мои данные о здоровье",
@@ -5878,6 +5949,14 @@
   "missingSignalSkinTempRaw": "нет датчика температуры",
   "missingSignalVendorScalars": "не сообщает собственных показателей",
   "missingSignalUnknown": "не может предоставить эти данные",
+  "pairOneMainDevice": "{name} теперь ваше устройство. Удалите его, прежде чем подключать другое.",
+  "@pairOneMainDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "devicesSensorLimit": "{count, plural, one{Этот телефон может подключить до {count} датчика вместе с браслетом. Удалите один, чтобы добавить другой.} few{Этот телефон может подключить до {count} датчиков вместе с браслетом. Удалите один, чтобы добавить другой.} many{Этот телефон может подключить до {count} датчиков вместе с браслетом. Удалите один, чтобы добавить другой.} other{Этот телефон может подключить до {count} датчика вместе с браслетом. Удалите один, чтобы добавить другой.}}",
   "@devicesSensorLimit": {
     "placeholders": {
@@ -6048,7 +6127,7 @@
   "tabNutrition": "Питание",
   "tabWorkout": "Тренировка",
   "tabWellness": "Самочувствие",
-  "activityCatalogueName": "{key, select, kcardio{Кардио} kstrength{Силовые} ksports{Спорт} kathletics{Лёгкая атлетика} koutdoor{На природе} kmindbody{Тело и внимание} keveryday{Повседневные дела} kother{Другое} krunning{Бег} ktrailrunning{Трейлраннинг} kwalking{Ходьба} khiking{Пеший поход} kcycling{Велоспорт} kindoorbike{Велотренажёр} krowing{Гребля} kswimming{Плавание} kelliptical{Эллиптический тренажёр} kstairclimber{Степпер} ktreadmill{Беговая дорожка} kjumprope{Прыжки со скакалкой} kweighttraining{Силовая тренировка} kpowerlifting{Пауэрлифтинг} kbodyweight{С собственным весом} kcalisthenics{Калистеника} kkettlebell{Гиря} kcrossfit{CrossFit} khiit{ВИИТ} kcircuittraining{Круговая тренировка} kfunctional{Функциональная тренировка} kfootball{Футбол} kbasketball{Баскетбол} kcricket{Крикет} ktennis{Теннис} kbadminton{Бадминтон} ktabletennis{Настольный теннис} ksquash{Сквош} kpadel{Падел} kpickleball{Пиклбол} kvolleyball{Волейбол} khockey{Хоккей} kbaseball{Бейсбол} krugby{Регби} kgolf{Гольф} kbowling{Боулинг} kboxing{Бокс} kmartialarts{Боевые искусства} kwrestling{Борьба} kclimbing{Скалолазание} ksprinting{Спринт} ktrackintervals{Интервалы на стадионе} kcrosscountry{Кросс} khurdles{Бег с барьерами} klongjump{Прыжки в длину} kshotput{Толкание ядра} kjavelin{Метание копья} kpolevault{Прыжки с шестом} kmountainbiking{Горный велосипед} kkayaking{Каякинг} ksurfing{Сёрфинг} kpaddleboard{Сапбординг} kskiing{Лыжи} ksnowboarding{Сноуборд} kskating{Катание на коньках} kskateboarding{Скейтбординг} khorseriding{Верховая езда} kyoga{Йога} kpilates{Пилатес} kstretching{Растяжка} kmobility{Подвижность суставов} ktaichi{Тайцзи} kbreathwork{Дыхательная практика} kmeditation{Медитация} khousework{Домашние дела} kgardening{Садовые работы} kdogwalking{Прогулка с собакой} kchildcare{Уход за ребёнком} kdiy{Ремонт своими руками} kshopping{Покупки} kstairs{Подъём по лестнице} kgeneralworkout{Общая тренировка} kdancing{Танцы} kintimacy{Интимная близость} kphysiotherapy{Физиотерапия} ksauna{Сауна} kcoldplunge{Погружение в холодную воду} other{{name}}}",
+  "activityCatalogueName": "{key, select, kcardio{Кардио} kstrength{Силовые} ksports{Спорт} kathletics{Лёгкая атлетика} koutdoor{На природе} kmindbody{Тело и внимание} keveryday{Повседневные дела} kother{Другое} krunning{Бег} ktrailrunning{Трейлраннинг} kwalking{Ходьба} khiking{Пеший поход} krucking{Ракинг} kcycling{Велоспорт} kindoorbike{Велотренажёр} krowing{Гребля} kswimming{Плавание} kelliptical{Эллиптический тренажёр} kstairclimber{Степпер} ktreadmill{Беговая дорожка} ktreadmillruck{Ракинг на дорожке} kjumprope{Прыжки со скакалкой} kweighttraining{Силовая тренировка} kpowerlifting{Пауэрлифтинг} kbodyweight{С собственным весом} kcalisthenics{Калистеника} kkettlebell{Гиря} kcrossfit{CrossFit} khiit{ВИИТ} kcircuittraining{Круговая тренировка} kfunctional{Функциональная тренировка} kfootball{Футбол} ksoccer{Соккер} kbasketball{Баскетбол} kcricket{Крикет} ktennis{Теннис} kbadminton{Бадминтон} ktabletennis{Настольный теннис} ksquash{Сквош} kpadel{Падел} kpickleball{Пиклбол} kvolleyball{Волейбол} khockey{Хоккей} kbaseball{Бейсбол} krugby{Регби} kgolf{Гольф} kbowling{Боулинг} kboxing{Бокс} kmartialarts{Боевые искусства} kwrestling{Борьба} kclimbing{Скалолазание} ksprinting{Спринт} ktrackintervals{Интервалы на стадионе} kcrosscountry{Кросс} khurdles{Бег с барьерами} klongjump{Прыжки в длину} kshotput{Толкание ядра} kjavelin{Метание копья} kpolevault{Прыжки с шестом} kmountainbiking{Горный велосипед} kkayaking{Каякинг} ksurfing{Сёрфинг} kpaddleboard{Сапбординг} kskiing{Лыжи} ksnowboarding{Сноуборд} kskating{Катание на коньках} kskateboarding{Скейтбординг} khorseriding{Верховая езда} kyoga{Йога} kpilates{Пилатес} kstretching{Растяжка} kmobility{Подвижность суставов} ktaichi{Тайцзи} kbreathwork{Дыхательная практика} kmeditation{Медитация} khousework{Домашние дела} kgardening{Садовые работы} kdogwalking{Прогулка с собакой} knordicwalking{Скандинавская ходьба} kchildcare{Уход за ребёнком} kdiy{Ремонт своими руками} kshopping{Покупки} kstairs{Подъём по лестнице} kgeneralworkout{Общая тренировка} kdancing{Танцы} kintimacy{Интимная близость} kphysiotherapy{Физиотерапия} ksauna{Сауна} kcoldplunge{Погружение в холодную воду} other{{name}}}",
   "@activityCatalogueName": {
     "placeholders": {
       "key": {
@@ -6461,6 +6540,15 @@
       "kcal": {
         "type": "String"
       }
+    }
+  },
+  "supplementCoachFieldsSplit": "Записать за {date}: {fields}; за {intake}: {intakeFields}.",
+  "@supplementCoachFieldsSplit": {
+    "placeholders": {
+      "fields": {"type": "String"},
+      "date": {"type": "String"},
+      "intakeFields": {"type": "String"},
+      "intake": {"type": "String"}
     }
   },
   "supplementCoachFields": "Записать за {date}: {fields}.",
@@ -7055,6 +7143,7 @@
   "investigateRmssdStored": "RMSSD, ночной (прежняя оценка)",
   "devicesOuraWriteRefused": "Не удалось отправить команду кольцу. Попробуйте синхронизировать ещё раз.",
   "devicePickerBlurbPebble": "Только Pebble 2 или Pebble 2 SE. Синхронизирует шаги и сон, а на Pebble 2 и пульс (у SE нет датчика пульса).",
+  "devicePickerBlurbPolarLoop": "Polar Loop или Polar 360. Синхронизирует пульс, шаги и сон. Работает только с одним телефоном: после подключения здесь он пропадает из приложения Polar, пока не сбросите его до заводских настроек. Экспериментально.",
   "devicePickerBlurbUltrahuman": "Читает данные напрямую с кольца — без аккаунта и обмена ключами.",
   "devicesWhatItDoesBeats": "Интервалы между ударами сохраняются под его именем во время тренировки и несколько минут после. Оценка тренировок по нему экспериментальна и пока выключена.",
   "devicesWhatItDoesStored": "Всё, что он передаёт, сохраняется под его именем. Оценки по нему экспериментальны и выключены, пока он не проверен на устройстве.",
@@ -7618,10 +7707,7 @@
       }
     }
   },
-  "profileExportRow": "Экспорт и резервная копия",
-  "profileExportRowSub": "Таблицы, полная копия и перенос истории",
   "profileSettingsRow": "Настройки",
-  "profileSettingsRowSub": "Браслет, приложение, данные, конфиденциальность и дополнительно",
   "settingsGroupApp": "Приложение",
   "settingsGroupData": "Данные",
   "settingsGroupAdvanced": "Дополнительно",
@@ -7701,6 +7787,7 @@
     }
   },
   "deviceUseScoresTitle": "Использовать это устройство для оценок",
+  "deviceUseMainTitle": "Ваше устройство для оценок",
   "deviceUseWorkoutsTitle": "Использовать во время тренировок",
   "deviceUseReadingsTitle": "Учитывать показания (вес) в ваших данных",
   "deviceUseBeta": "Бета",
@@ -7781,6 +7868,7 @@
   "reportTooLarge": "Тикет слишком большой для загрузки. Нажмите «Поделиться локально» и отправьте файл нам либо отключите данные о здоровье или уберите снимок экрана.",
   "reportRateLimited": "Сегодня вы уже создали 3 тикета. Попробуйте завтра или поделитесь этим локально.",
   "reportStorageFull": "Сейчас на сервере нет места для базы данных. Можно создать тикет без неё.",
+  "reportStorageFullNoDb": "Сейчас сервер переполнен. Попробуйте позже или поделитесь сообщением локально.",
   "reportSendWithoutDb": "Создать тикет без базы данных",
   "reportSendFailed": "Не удалось создать тикет. Проверьте соединение или поделитесь им локально.",
   "reportMyReportsGroup": "Мои сообщения",
@@ -8179,6 +8267,9 @@
   "strengthBodyweight": "Свой вес",
   "strengthDelete": "Удалить",
   "strengthSaveFailed": "Не удалось сохранить изменения",
+  "deviceFirmwareLabel": "Версия прошивки",
+  "bandFirmwareLabel": "Прошивка браслета",
+  "bandFirmwareUnavailable": "Недоступно",
   "whoopFirmwareWarningTitle": "Пользователям WHOOP: не подключайтесь снова к приложению WHOOP",
   "whoopFirmwareWarningAction": "Если вы пользуетесь OpenStrap или другим приложением с открытым кодом либо планируете перейти на него позже, не подключайте браслет к официальному приложению WHOOP снова. Оно может автоматически установить обновления прошивки. Удалите или отключите приложение WHOOP, чтобы оно не обновляло ваш браслет.",
   "whoopFirmwareWarningDetails": "В сообщениях о прошивках WHOOP 5.0 / MG 50.43.1.0 и 50.43.2.0 описывается заблокированный доступ к данным. Bluetooth при этом может подключаться. OpenStrap не может выпустить подписанный WHOOP токен членства, необходимый для разблокировки затронутых браслетов. Мы работаем над решением, но исправления пока нет.",
@@ -9076,7 +9167,7 @@
   "importSourceFilePicker": "Выбор файлов",
   "importSourceImport": "Импорт",
   "importSourceNothingSelected": "Ничего не выбрано",
-  "welcomeEncryptedBackupUseSettings": "Этот файл — зашифрованная резервная копия. Откройте его в разделе Настройки → Ваши данные, там можно ввести пароль.",
+  "welcomeEncryptedBackupUseSettings": "Этот файл — зашифрованная резервная копия. Откройте его в разделе Настройки → Данные и хранилище → Импорт, там можно ввести пароль.",
   "welcomeNotUtf8": "{file}: сохранён не в UTF-8. Сохраните как «CSV UTF-8» и импортируйте снова",
   "@welcomeNotUtf8": {
     "placeholders": {
@@ -9186,5 +9277,747 @@
   "coachAppleNoEcg": "Модель Apple на устройстве не может читать кривую ЭКГ. Чтобы проанализировать эту запись, выключите Apple Intelligence в настройках ИИ коуча и используйте другую модель.",
   "aiBriefingUnknownBody": "Эта заметка сохранена до того, как приложение стало записывать, куда уходят сводки, поэтому оно не может сказать, куда были отправлены эти данные.",
   "alarmAllDays": "Все дни",
-  "alarmCopiedToAllDays": "Время подъёма скопировано на все дни"
+  "alarmCopiedToAllDays": "Время подъёма скопировано на все дни",
+  "coachSignInOpenRouter": "Войти через OpenRouter",
+  "healthShareDoctorReport": "Поделиться отчётом для врача",
+  "profileConnectedApps": "Подключённые приложения",
+  "profileConnectedAppsSub": "ИИ-тренер, intervals.icu, погода, календарь, Hue",
+  "connectedAppsSendLast7": "Отправить последние 7 дней сейчас",
+  "connectedAppsDisconnect": "Отключить",
+  "connectedAppsConnectIntervals": "Подключить intervals.icu",
+  "connectedAppsIntervalsKeyHelp": "На intervals.icu откройте «Настройки», затем «Настройки разработчика» и скопируйте ID спортсмена и ключ API.",
+  "connectedAppsAthleteId": "ID спортсмена",
+  "connectedAppsApiKey": "Ключ API",
+  "connectedAppsConnect": "Подключить",
+  "connectedAppsHuePress": "Нажмите кнопку на мосте Hue",
+  "connectedAppsHuePressBody": "Круглая кнопка сверху. Ждём до 30 секунд.",
+  "connectedAppsHueWhichLights": "Какой свет должен следовать за вашим сном?",
+  "connectedAppsHueForget": "Забыть этот мост",
+  "connectedAppsNoBridge": "Мост не найден",
+  "connectedAppsBridgeIp": "IP-адрес моста",
+  "ghostRaceRowTitle": "Гонка с призраком",
+  "ghostRaceRowDetail": "Соревнуйтесь с прошлой тренировкой на том же маршруте",
+  "ghostRaceRowChosen": "Призрак: {label}",
+  "@ghostRaceRowChosen": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostPickerTitle": "Выберите призрака",
+  "ghostPickerEmpty": "У прошлых тренировок этого вида пока нет записанного маршрута. Завершите одну с включённой геолокацией и вернитесь.",
+  "ghostReadFailed": "Не удалось прочитать сохранённые маршруты. Нажмите, чтобы повторить.",
+  "ghostPickerNone": "Без призрака",
+  "ghostRefusedFewPoints": "Слишком мало точек GPS",
+  "ghostRefusedShort": "Слишком короткая для гонки",
+  "ghostRefusedBrief": "Слишком короткая для гонки",
+  "ghostRefusedClock": "Время в этом маршруте нечитаемо",
+  "ghostRefusedGappy": "Слишком большая часть не записана",
+  "ghostBuzzLabel": "Вибрация при смене лидера",
+  "ghostBuzzDetail": "Ваш браслет, только когда вы заметно вырываетесь вперёд или отстаёте",
+  "ghostAhead": "впереди на {gap}",
+  "@ghostAhead": {
+    "placeholders": {
+      "gap": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostBehind": "позади на {gap}",
+  "@ghostBehind": {
+    "placeholders": {
+      "gap": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLevel": "Вровень с призраком",
+  "ghostWaiting": "Ожидание GPS",
+  "ghostOffRoute": "Вы не на маршруте призрака, поэтому разрыва не показать",
+  "ghostUnavailable": "Гонка невозможна: в первые 2 минуты вы были не на старте маршрута",
+  "ghostSecAhead": "на {t} впереди призрака",
+  "@ghostSecAhead": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostSecBehind": "на {t} позади призрака",
+  "@ghostSecBehind": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLoading": "Загрузка призрака",
+  "ghostLoadFailed": "Не удалось загрузить маршрут призрака",
+  "ghostYou": "Вы",
+  "ghostGhostLegend": "Призрак",
+  "ghostSummaryTitle": "Гонка с призраком",
+  "ghostWon": "Вы обогнали призрака на {t}",
+  "@ghostWon": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLost": "Призрак выиграл {t}",
+  "@ghostLost": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostTied": "Почти вничью с призраком",
+  "ghostNoCompare": "Сравнение невозможно: это был не тот маршрут, что у призрака, вы присоединились слишком поздно, или пройдено слишком мало.",
+  "ghostBestStretch": "Больше всего выиграно: км {km}, {t}",
+  "@ghostBestStretch": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostWorstStretch": "Больше всего потеряно: км {km}, {t}",
+  "@ghostWorstStretch": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostSplitLabel": "км {km}",
+  "@ghostSplitLabel": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostEstimateNote": "Разрыв считается по точкам GPS и является оценкой. Несколько метров укладываются в погрешность GPS, поэтому показано «вровень».",
+  "activitySetupBandBuzzLabel": "Вибрация на браслете",
+  "activitySetupBandBuzzDetail": "При каждой смене работы и отдыха",
+  "activityConditionsHot": "На улице жарко: ощущалось как {temp}. В жару пульс при той же нагрузке может быть выше, поэтому эта тренировка может выглядеть тяжелее, чем в прохладный день.",
+  "@activityConditionsHot": {
+    "placeholders": {
+      "temp": {
+        "type": "String"
+      }
+    }
+  },
+  "activityConditionsAltitude": "На высоте {altitude}: разреженный воздух может повышать пульс при той же нагрузке.",
+  "@activityConditionsAltitude": {
+    "placeholders": {
+      "altitude": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsGroupWrite": "Запись",
+  "settingsGroupPermissions": "Разрешения",
+  "settingsGroupManage": "Управление",
+  "settingsHealthSyncPermsOk": "Все {count} разрешений предоставлены в {store}",
+  "@settingsHealthSyncPermsOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthSyncPermsDenied": "Отклонено {denied} из {total} разрешений в {store} — нажмите, чтобы проверить",
+  "@settingsHealthSyncPermsDenied": {
+    "placeholders": {
+      "denied": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthRequestPermsTitle": "Запросить разрешения",
+  "settingsHealthRequestPermsSub": "Запрашивает в {store} ещё не решённые типы — лист показывается только для них; изменить существующий выбор: «Настройки» → «Здоровье» → «Доступ к данным и устройствам»",
+  "@settingsHealthRequestPermsSub": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthOpenSystemTitle": "Открыть приложение «Здоровье»",
+  "settingsHealthOpenSystemSub": "Существующие выборы для {store} меняются в Настройки iOS → Здоровье → Доступ к данным и устройствам → это приложение",
+  "@settingsHealthOpenSystemSub": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthFootnote": "{store} сообщает статус записи каждого типа данных. Статус перечитывается при каждом открытии приложения; изменения в системных настройках видны там.",
+  "@settingsHealthFootnote": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthManageStoreRowTitle": "Управление в {store}",
+  "@settingsHealthManageStoreRowTitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthManageStoreRowSub": "Разрешения выдаются каждому приложению в приложении {store}",
+  "@settingsHealthManageStoreRowSub": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "healthPermAuthorized": "Разрешено",
+  "healthPermDenied": "Отклонено",
+  "healthPermNotDetermined": "Не запрошено",
+  "healthPermUnknown": "Неизвестно",
+  "healthTypeSleep": "Сон",
+  "healthTypeRestingHr": "Пульс в покое",
+  "healthTypeHrv": "ВСР",
+  "healthTypeRespRate": "Частота дыхания",
+  "healthTypeHeartRate": "Пульс",
+  "healthTypeActiveEnergy": "Активная энергия",
+  "healthTypeBasalEnergy": "Базальный обмен",
+  "healthTypeSteps": "Шаги",
+  "healthTypeWorkout": "Тренировки",
+  "healthTypeWeight": "Вес",
+  "settingsHealthSyncPermsPartial": "{granted} из {total} разрешений предоставлено в {store} — некоторые ещё не решены",
+  "@settingsHealthSyncPermsPartial": {
+    "placeholders": {
+      "granted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthSyncPermsUnknown": "Не удалось прочитать статус разрешений из {store} — {unknown} из {total} типов неизвестны",
+  "@settingsHealthSyncPermsUnknown": {
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHrBroadcastRowTitle": "Трансляция пульса",
+  "settingsHrBroadcastRowSub": "Передавать пульс в реальном времени по стандартному Bluetooth на тренажёры и фитнес-приложения",
+  "settingsHrBroadcastNeedConnection": "Сначала подключите браслет",
+  "settingsHrBroadcastFailed": "Не удалось обновить браслет. Повторите, когда он подключится",
+  "settingsHrBroadcastNotSaved": "Браслет обновлён, но настройку не удалось сохранить",
+  "activitySummaryUploadStrava": "Загрузить в Strava",
+  "activitySummaryExportGpx": "Экспорт GPX",
+  "settingsWorkoutMapRowTitle": "Карта в тренировках",
+  "settingsWorkoutMapRowSub": "Если выключено, видно только место старта",
+  "profilePhotoFailed": "Не удалось использовать это фото. Попробуйте другое.",
+  "profilePhotoPickFailed": "Не удалось открыть выбор фото. Попробуйте ещё раз.",
+  "profilePhotoSaveFailed": "Не удалось сохранить фото. Попробуйте ещё раз.",
+  "profilePhotoEdit": "Изменить фото",
+  "profilePhotoDragHint": "Перетащите, чтобы сдвинуть, сведите или разведите пальцы для масштаба",
+  "profilePhotoZoomIn": "Увеличить",
+  "profilePhotoZoomOut": "Уменьшить",
+  "profilePhotoPanLeft": "Сдвинуть влево",
+  "profilePhotoPanRight": "Сдвинуть вправо",
+  "profilePhotoPanUp": "Сдвинуть вверх",
+  "profilePhotoPanDown": "Сдвинуть вниз",
+  "profileSettingsDevice": "Настройки устройства",
+  "profileSettingsApp": "Настройки приложения",
+  "profileSettingsData": "Данные и хранилище",
+  "profileSettingsDeviceSub": "Будильник, оповещения, двойное касание, фоновая синхронизация",
+  "profileSettingsAppSub": "Язык, уведомления, единицы, оформление",
+  "profileSettingsDataSub": "Экспорт, резервная копия, импорт, приложения здоровья, шаги",
+  "profileSettingsPrivacySub": "Отчёты о сбоях, поиск штрихкодов, обновления",
+  "profileDevModeOn": "Режим разработчика включён. Он в разделе {settings} › {advanced}",
+  "@profileDevModeOn": {
+    "placeholders": {
+      "settings": {"type": "String"},
+      "advanced": {"type": "String"}
+    }
+  },
+  "dataBackupTitle": "Резервная копия",
+  "dataImportTitle": "Импорт",
+  "dataExportRowSub": "Таблицы, пульс, база данных",
+  "dataBackupRowSub": "Автоматические копии и резервное копирование сейчас",
+  "dataImportRowSub": "Файл или показания с телефона",
+  "dataStorageRowSub": "Исходные данные и сжатие",
+  "storageBreakdownGroup": "Что занимает место",
+  "storageOnDisk": "База данных на устройстве",
+  "storageCatReadings": "Посекундные показания",
+  "storageCatArchive": "Архив исходных данных",
+  "storageCatRecordings": "ЭКГ и маршруты тренировок",
+  "storageCatScores": "Оценки и сводки",
+  "storageCatOther": "Всё остальное",
+  "storageCatFree": "Неиспользуемое место",
+  "storageCatFreeSub": "«Сжать базу данных» вернёт его телефону",
+  "storageBreakdownApproxNote": "Оценка по данным каждой части. Индексы не учтены, а размеры приблизительные, поэтому сумма не совпадает с размером файла точно",
+  "storageBreakdownFailed": "Не удалось измерить. Откройте страницу снова, чтобы повторить",
+  "storageBreakdownIncomplete": "Некоторые части не удалось измерить, они не показаны. Откройте страницу снова, чтобы повторить",
+  "rowOpensOutsideApp": "Открывается вне приложения",
+  "settingsLogDayRowTitle": "День переключается в",
+  "settingsLogDayRowSub": "До этого времени привычки, записи дневника и ежедневный чек-ин засчитываются за предыдущий день. Нагрузка, сон и восстановление по-прежнему считаются по календарному дню. Вода, кофеин и алкоголь считаются по календарному дню",
+  "settingsLogDayMidnight": "Полночь",
+  "wellnessDayChanged": "Пока экран был открыт, день сменился. Данные обновлены; примените правку ещё раз.",
+  "aiBriefingJournalReasonsTitle": "Учитывать дневник в объяснении",
+  "aiBriefingJournalReasonsBody": "Сводка сможет упомянуть то, что вы записали вчера, например алкоголь, объясняя восстановление. Эта запись отправляется на настроенный хост модели. Выключено: в новые сводки она не добавляется.",
+  "aiBriefingJournalReasonsSaveFailed": "Не удалось сохранить настройку. Попробуйте ещё раз.",
+  "settingsHrAlertRowTitle": "Оповещение о пульсе",
+  "settingsHrAlertRowSub": "Уведомляет, когда пульс вне тренировки достигает заданного значения или превышает его. Работает только пока подключён датчик пульса и приложение запущено. Это напоминание, которое задаёте вы, а не медицинское оповещение.",
+  "settingsHrAlertRowValue": "{bpm} уд/мин",
+  "@settingsHrAlertRowValue": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHrAlertDialogHint": "Порог (уд/мин)",
+  "settingsHrAlertNotifBlocked": "Уведомления заблокированы, поэтому оповещение не появится. Разрешите их в системных настройках.",
+  "settingsHrAlertTurnOff": "Выключить",
+  "notifHrAlertBody": "Ваш пульс достиг заданного порога {bpm} уд/мин или превысил его.",
+  "@notifHrAlertBody": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHrAlertRange": "Введите значение от 60 до 220 уд/мин",
+  "settingsAutoPauseRowTitle": "Автопауза",
+  "settingsAutoPauseRowSub": "Ставит бег, ходьбу или поездку с GPS на паузу, когда вы останавливаетесь, и возобновляет, когда скорость снова достаточная",
+  "activityLiveAutoPaused": "Автопауза",
+  "activityLiveAvgHrLabel": "средний пульс с начала",
+  "activityLiveSplitPaceLabel": "/{unit} этот отрезок",
+  "activityLiveSplitsTitle": "ОТРЕЗКИ",
+  "activityLiveCurrentSplit": "Текущий отрезок: {distance} за {time}",
+  "@activityLiveSplitPaceLabel": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "@activityLiveCurrentSplit": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLiveMapRowTitle": "Карта в реальном времени",
+  "settingsLiveMapRowSub": "Карта улиц под маршрутом во время тренировки с GPS. Запрашивает у CARTO участки карты, покрывающие видимую область. При отключении показан только маршрут",
+  "activityLiveMapRecentre": "Показать весь маршрут",
+  "sleepLiveStart": "Иду спать",
+  "sleepLiveEnd": "Я проснулся",
+  "sleepLiveSince": "В постели с {time}",
+  "@sleepLiveSince": {"placeholders": {"time": {"type": "String"}}},
+  "sleepLiveStartFailed": "Не удалось сохранить время отхода ко сну. Попробуйте ещё раз.",
+  "sleepLiveCancel": "Отмена",
+  "sleepLiveTooShort": "Прошло меньше 10 минут, поэтому ничего не сохранено. Отмените или продолжайте.",
+  "sleepLiveSaved": "Сохранено. Если браслет записал эту ночь, она будет оценена после следующей синхронизации.",
+  "sleepDetailWindowWaitingSync": "Если браслет записал эту ночь, она будет оценена после следующей синхронизации.",
+  "sleepDetailWindowWaitingTitle": "Сохранено",
+  "sleepLiveSavedScored": "Сохранено. Эта ночь уже оценена.",
+  "importNoopDaysFailed": "{count, plural, one{Не удалось рассчитать {count} день} few{Не удалось рассчитать {count} дня} many{Не удалось рассчитать {count} дней} other{Не удалось рассчитать {count} дня}} (первый: {date}, {detail})",
+  "@importNoopDaysFailed": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "date": {"type": "String"},
+      "detail": {"type": "String"}
+    }
+  },
+  "activityPackWeight": "Вес рюкзака",
+  "activityLoadShare": "{pct} % от вашего веса",
+  "@activityLoadShare": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "activityPackWeightSaveFailed": "Не удалось сохранить вес рюкзака.",
+  "settingsImportFoodCsvRowTitle": "Импорт журнала питания (CSV)",
+  "settingsImportFoodCsvRowSub": "Из MyNetDiary, MyFitnessPal и подобных",
+  "settingsFoodCsvImported": "{n, plural, one{Импортирована {n} запись} few{Импортировано {n} записи} many{Импортировано {n} записей} other{Импортировано {n} записи}}.",
+  "@settingsFoodCsvImported": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFoodCsvSkipped": "{n, plural, one{Пропущена {n} строка} few{Пропущено {n} строки} many{Пропущено {n} строк} other{Пропущено {n} строки}}.",
+  "@settingsFoodCsvSkipped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFoodCsvImportFailed": "Не удалось импортировать этот CSV.",
+  "settingsFoodCsvBadColumns": "В этом CSV нужны столбец с датой (например, Date) и столбец с названием еды (например, Name, Food или Food Name), разделённые запятыми.",
+  "settingsFoodCsvTooBig": "Этот файл слишком большой для импорта (не более 8 МБ).",
+  "homeRingRestingHr": "Пульс покоя",
+  "sleepDetailAskUsualDuration": "Вы проспали столько же, сколько обычно?",
+  "workoutNoZonesTitle": "Пока нет минут в зонах",
+  "workoutNoZonesBody": "Носите браслет во время бодрствования, и здесь появятся минуты в каждой зоне пульса, по столбцу на день.",
+  "workoutZonesByDayTitle": "Минуты в зонах по дням",
+  "workoutZonesWeekLabel": "в зонах за 7 дней",
+  "workoutZonesByDayFootnote": "Минуты бодрствования в каждой зоне пульса, зона 1 внизу каждого столбца. ",
+  "workoutZonesPartialTitle": "Некоторые дни не удалось прочитать",
+  "workoutZonesPartialBody": "Данные по зонам за {days} из последних семи дней не загрузились, поэтому эти дни не вошли в сумму. Ничего не удалено.",
+  "@workoutZonesPartialBody": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "workoutZonesDayFailed": "Данные по зонам за этот день не загрузились",
+  "workoutZonesDayNone": "Нет минут в зонах за этот день",
+  "workoutZoneMinutesTileLabel": "Мин в зонах, 7 дней",
+  "workoutTonnageFootnoteOutroNoScores": "Точно для введённых данных, но несравнимо между упражнениями.",
+  "workoutLogPastBodyNoScores": "Укажите время сами, и тренировка будет измерена по пульсу, записанному за это время, как любая другая.",
+  "logWorkoutMeasuredTitle": "Измерено по записи браслета",
+  "logWorkoutMeasuredBody": "Калории считаются по вашему пульсу в эти часы. Ничего не оценивается по длительности.",
+  "logWorkoutUnmeasuredSaved": "Сохранено. За это время пульс не записывался, поэтому калорий нет — сохранено только время.",
+  "logWorkoutImportedHrGoneNoScores": "Пульс для этой тренировки больше не хранится, поэтому браслет не может её измерить.",
+  "logWorkoutUseBandHr": "Использовать пульс браслета",
+  "settingsVitalsOnlyRowTitle": "Только показатели",
+  "settingsVitalsOnlyRowSub": "Показывает только показатели и скрывает оценки. Оценки по-прежнему считаются и сохраняются",
+  "homeVitalsNotReadTitle": "Ночных показателей пока нет",
+  "guideHrZonesIntroVitals": "На вкладке «{tab}» экран зон пульса находится за разделом «{section}». Нужно два нажатия.",
+  "@guideHrZonesIntroVitals": {
+    "description": "Heart-rate zones guide, Vitals only mode: one line under the guide title. {tab} is the in-app name of the Activity tab, {section} the 'Time in zones' heading there.",
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "healthDaysWithDataVitals": "Дни с данными за последние 30 дней",
+  "homeSleepPctOfAverage": "{pct}% от вашего среднего {avg}",
+  "@homeSleepPctOfAverage": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSleepPctOfAverageCompact": "{pct}% от ср. {avg}",
+  "@homeSleepPctOfAverageCompact": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "homeWhySleepShortTitle": "Меньше вашего среднего",
+  "homeWhySleepShortBody": "{asleep} сна, на {gap} меньше вашего среднего {avg}.",
+  "@homeWhySleepShortBody": {
+    "placeholders": {
+      "asleep": {
+        "type": "String"
+      },
+      "gap": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "wellnessHrvLastNight": "ВСР прошлой ночью",
+  "wellnessOvernightHrv": "Ночная ВСР",
+  "wellnessNoHrvTitle": "Прошлой ночью нет данных ВСР",
+  "wellnessNoHrvBody": "ВСР считывается по интервалам между ударами сердца во сне, а прошлой ночью данных не получилось.",
+  "wellnessWeekdayHeadlineHrv": "{weekday}: ВСР на {delta} мс {direction} обычного",
+  "@wellnessWeekdayHeadlineHrv": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "delta": {
+        "type": "String"
+      },
+      "direction": {
+        "type": "String"
+      }
+    }
+  },
+  "wellnessNothingSeparatedBodyVitals": "Все ваши записи проверяются на связь с ВСР, пульсом в покое и эффективностью сна. Пока ничего не преодолело порог проверки.",
+  "connectedAppsIntervalsSendsVitals": "Ежедневно отправляет ВСР, пульс покоя, сон, SpO2, дыхание и шаги",
+  "connectedAppsIntervalsSendsScores": "Ежедневно отправляет восстановление, ВСР, пульс покоя, сон, SpO2, дыхание и шаги",
+  "connectedAppsIntervalsPitchVitals": "Отправка сна, показателей, SpO2, дыхания и шагов (сразу за последние 7 дней), загрузка тренировок",
+  "connectedAppsIntervalsPitchScores": "Отправка восстановления и сна, загрузка тренировок",
+  "homeFirstWeekVitalsHrSensor": "Пульс покоя, если в часах есть датчик пульса: утром после первой ночи",
+  "homeFirstWeekVitals": "Пульс покоя и ВСР, если браслет её записывает: утром после первой ночи",
+  "homeFirstWeekUsualRange": "Ваш обычный диапазон: с {night}-й ночи",
+  "@homeFirstWeekUsualRange": {
+    "placeholders": {
+      "night": {
+        "type": "int"
+      }
+    }
+  },
+  "homeAnalyzingBodyVitals": "Данные получены. Далее — сон, пульс покоя и ВСР.",
+  "coachStarterVitals": "Как мои пульс покоя и ВСР выглядят по сравнению с обычным?",
+  "cycleComparisonNotCorrectionVitals": "Это сравнение, а не поправка. Ваши показатели от него не меняются, и это не указание для тренировок.",
+  "devicesPhoneCountingBodyVitals": "Телефон считает только шаги. Пульс, сон и температура недоступны, пока не подключён браслет.",
+  "advancedIntroVitals": "Исследовательские представления тех же данных. Здесь ничего не меняет ваши показатели.",
+  "notifMorningBriefVitalsBody": "Нажмите, чтобы увидеть сон и ночные показатели по сравнению с обычным.",
+  "notifJournalVitalsBody": "Минута заметок вечером поможет OpenStrap заметить закономерности в ваших показателях.",
+  "notifWindDownVitalsBody": "Пора понемногу готовиться ко сну.",
+  "homeComparisonUnavailable": "Сравнение недоступно",
+  "workoutNoZonesNeedAgeBody": "Для зон пульса нужен ваш возраст, максимальный пульс, измеренный браслетом, или зоны, заданные вами. Укажите возраст в профиле или задайте свои зоны в разделе «Как определяются зоны», чтобы видеть здесь минуты в каждой зоне.",
+  "wellnessHrvLatestNight": "Последняя ВСР",
+  "workoutZonesUnreadableTitle": "Не удалось прочитать зоны пульса",
+  "workoutZonesUnreadableBody": "Данные ваших зон пульса не загрузились. Ничего не удалено: это сбой чтения, а не отсутствие данных.",
+  "coachLocalServeNote": "По умолчанию Ollama и LM Studio отвечают только компьютеру, на котором работают. Чтобы до них дотянулся этот телефон, только в сети, которой вы доверяете: в LM Studio запустите сервер и включите «Serve on Local Network»; для Ollama задайте OLLAMA_HOST=0.0.0.0 и перезапустите его.",
+  "guideCoachTitle": "Как настроить ИИ-тренера",
+  "guideCoachIntro": "Подключите тренера к модели: на вашем компьютере, по вашей подписке ChatGPT или у провайдера с вашим ключом.",
+  "guideCoachStep1": "Нажмите на значок профиля справа вверху (**{profile}**).",
+  "@guideCoachStep1": {
+    "description": "Step 1 caption. {profile} is the accessible name of the round profile picture at the top right.",
+    "placeholders": {
+      "profile": {
+        "type": "String",
+        "description": "Accessible name of the profile picture button"
+      }
+    }
+  },
+  "guideCoachAppSettings": "В разделе **{settings}** нажмите **{appSettings}**.",
+  "@guideCoachAppSettings": {
+    "description": "Step 2 caption. {settings} is the Settings group on Profile, {appSettings} its App settings row (it holds Connected apps).",
+    "placeholders": {
+      "settings": {
+        "type": "String",
+        "description": "Name of the Settings group"
+      },
+      "appSettings": {
+        "type": "String",
+        "description": "Name of the App settings row"
+      }
+    }
+  },
+  "guideCoachStep2": "Нажмите **{connectedApps}**.",
+  "@guideCoachStep2": {
+    "description": "Step 2 caption. {connectedApps} is the Profile row that opens Connected apps.",
+    "placeholders": {
+      "connectedApps": {
+        "type": "String",
+        "description": "Name of the Connected apps row"
+      }
+    }
+  },
+  "guideCoachStep3": "Нажмите **{aiCoach}**.",
+  "@guideCoachStep3": {
+    "description": "Step 3 caption. {aiCoach} is the AI coach row in Connected apps.",
+    "placeholders": {
+      "aiCoach": {
+        "type": "String",
+        "description": "Name of the AI coach row"
+      }
+    }
+  },
+  "guideCoachStep4": "В разделе **{where}** выберите, где работает модель: **{ollama}** или LM Studio на вашем компьютере, ChatGPT по вашей подписке ChatGPT или OpenAI, Anthropic или OpenRouter с вашим ключом. Если ChatGPT ещё не настроен, при его выборе вход начнётся сразу.",
+  "@guideCoachStep4": {
+    "description": "Step 4 caption. {where} is the section heading listing the model choices; {ollama} the first choice. Ollama, LM Studio, ChatGPT, OpenAI, Anthropic and OpenRouter are brand names: do not translate.",
+    "placeholders": {
+      "where": {
+        "type": "String",
+        "description": "Heading of the model choices section"
+      },
+      "ollama": {
+        "type": "String",
+        "description": "Name of the first model choice"
+      }
+    }
+  },
+  "guideCoachLocalAddress": "Ollama и LM Studio работают на вашем компьютере, а не на этом телефоне: сначала настройте их, как сказано в примечании под **{apiKey}**. Затем нажмите **{baseUrl}** и замените «localhost» адресом компьютера в вашей сети Wi-Fi, например 192.168.1.20. Поле **{apiKey}** оставьте пустым, если сервер не требует ключ.",
+  "@guideCoachLocalAddress": {
+    "description": "AI coach guide step: a model on the user's own computer. {baseUrl} is the address field, {apiKey} the key field (not needed locally).",
+    "placeholders": {
+      "baseUrl": {
+        "type": "String",
+        "description": "Label of the Base URL field"
+      },
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field when no key is needed"
+      }
+    }
+  },
+  "guideCoachPasteKey": "Нажмите **{apiKey}** и вставьте ключ, созданный на сайте вашего провайдера. Обычно ключи начинаются с «sk-».",
+  "@guideCoachPasteKey": {
+    "description": "AI coach guide step: paste an API key. {apiKey} is the key field.",
+    "placeholders": {
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field"
+      }
+    }
+  },
+  "guideCoachOpenRouter": "Нажмите **{signIn}** и войдите в OpenRouter в открывшемся браузере. Если у вас уже есть ключ OpenRouter, вместо этого вставьте его в поле **{apiKey}**.",
+  "@guideCoachOpenRouter": {
+    "description": "AI coach guide step for OpenRouter. {signIn} is the OpenRouter sign-in button, {apiKey} the key field.",
+    "placeholders": {
+      "signIn": {
+        "type": "String",
+        "description": "Name of the OpenRouter sign-in button"
+      },
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field"
+      }
+    }
+  },
+  "guideCoachChatgpt": "Прочитайте условия OpenAI и нажмите **{agree}**, затем войдите в ChatGPT в браузере. Если окно с условиями не появилось, сначала нажмите **{continueButton}**. После входа вы вернётесь сюда.",
+  "@guideCoachChatgpt": {
+    "description": "AI coach guide step for ChatGPT. {continueButton} is the ChatGPT sign-in button, {agree} the button on the OpenAI terms sheet.",
+    "placeholders": {
+      "continueButton": {
+        "type": "String",
+        "description": "Name of the ChatGPT sign-in button"
+      },
+      "agree": {
+        "type": "String",
+        "description": "Name of the button that accepts the OpenAI terms"
+      }
+    }
+  },
+  "guideCoachListModels": "Нажмите **{listModels}**, чтобы получить доступные модели. Если появится ошибка, проверьте адрес или ключ выше, а для ChatGPT — вход в аккаунт.",
+  "@guideCoachListModels": {
+    "description": "AI coach guide step. {listModels} is the button that lists models.",
+    "placeholders": {
+      "listModels": {
+        "type": "String",
+        "description": "Name of the List models button"
+      }
+    }
+  },
+  "guideCoachPickModel": "Нажмите нужную модель в списке под **{model}**. Можно также ввести её точное название в поле; модель на вашем компьютере должна быть уже установлена.",
+  "@guideCoachPickModel": {
+    "description": "AI coach guide step. {model} is the label of the model field; the list of models is below it.",
+    "placeholders": {
+      "model": {
+        "type": "String",
+        "description": "Label of the model field"
+      }
+    }
+  },
+  "guideCoachSave": "Нажмите **{save}**. Теперь коуч использует эту модель.",
+  "@guideCoachSave": {
+    "description": "AI coach guide step. {save} is the Save button.",
+    "placeholders": {
+      "save": {
+        "type": "String",
+        "description": "Name of the Save button"
+      }
+    }
+  },
+  "guideCoachAltBody": "Пока тренер не настроен, кнопка **{chip}** на вкладке **{today}** открывает тот же экран.",
+  "@guideCoachAltBody": {
+    "description": "Footer card body (another way in). {chip} is the button on the Today tab, {today} the Today tab.",
+    "placeholders": {
+      "chip": {
+        "type": "String",
+        "description": "Name of the Set up the coach button"
+      },
+      "today": {
+        "type": "String",
+        "description": "Today tab name"
+      }
+    }
+  },
+  "guideCoachMissingTitle": "Не видите «{where}»?",
+  "@guideCoachMissingTitle": {
+    "description": "Footer card title (the \"Don't see it?\" help). {where} is the section heading listing the model choices.",
+    "placeholders": {
+      "where": {
+        "type": "String",
+        "description": "Heading of the model choices section"
+      }
+    }
+  },
+  "guideCoachMissingBody": "На iPhone варианты скрыты, пока включено **{apple}**: тогда тренер использует модель Apple на устройстве. Выключите его, чтобы выбрать другую модель.",
+  "@guideCoachMissingBody": {
+    "description": "Footer card body. {apple} is the name of the Apple on-device model switch.",
+    "placeholders": {
+      "apple": {
+        "type": "String",
+        "description": "Name of the Apple Intelligence switch"
+      }
+    }
+  },
+  "guideCoachDataTitle": "Куда уходят мои данные?",
+  "guideCoachDataBody": "С моделью на вашем компьютере ваши вопросы и строки, которые читает тренер, идут по вашей сети Wi-Fi на этот компьютер. Если это облачная модель, которую отдаёт Ollama или LM Studio, они идут дальше её провайдеру. С ChatGPT или облачным провайдером они уходят прямо этому провайдеру, никогда не через OpenStrap. **{sent}** в меню тренера показывает данные, отправленные для текущего брифинга.",
+  "@guideCoachDataBody": {
+    "description": "Footer card body. {sent} is the coach menu row that shows what was sent.",
+    "placeholders": {
+      "sent": {
+        "type": "String",
+        "description": "Name of the coach menu row that shows what was sent"
+      }
+    }
+  },
+  "activityMachineDistanceHint": "С дисплея дорожки, введено вами",
+  "activityDistanceSaveFailed": "Не удалось сохранить расстояние.",
+  "healthVo2maxSub": "По вашим недавним пробежкам",
+  "healthVo2maxFitnessAge": "Возраст формы {age} · по вашим недавним пробежкам",
+  "@healthVo2maxFitnessAge": {
+    "placeholders": {
+      "age": {
+        "type": "String",
+        "example": "22"
+      }
+    }
+  }
 }

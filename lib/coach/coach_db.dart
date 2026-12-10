@@ -41,6 +41,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
+import '../state/vitals_only.dart';
 
 /// Thrown by [CoachDb.guardAndPrepare] when a query is rejected. The reason is
 /// surfaced back to the model so it can self-correct.
@@ -121,7 +122,16 @@ class CoachDb {
     'where', 'group', 'order', 'limit', 'offset', 'having', 'window', 'union',
     'intersect', 'except', 'on', 'using', 'join', 'inner', 'left', 'right',
     'full', 'cross', 'natural', 'and', 'or', 'as', 'values', 'returning',
-    'select', 'from', 'with',
+    'select', 'from', 'with', 'not',
+  };
+
+  /// Keywords that end a FROM clause (after them a depth-0 comma is a
+  /// GROUP BY / ORDER BY list, not another table). `offset` is left out: it
+  /// only ever follows LIMIT, so inside a FROM clause it is a column name.
+  /// `window` is a keyword only as `window <name> as` (see [_endsFrom]).
+  static const Set<String> _fromEnd = {
+    'where', 'group', 'order', 'limit', 'having', 'union', 'intersect',
+    'except', 'values', 'returning', 'select',
   };
 
   static Database? _ro;
@@ -130,10 +140,14 @@ class CoachDb {
   /// Open (and cache) a read-only handle. Ensures the RW handle first so the
   /// views exist (a read-only handle can't CREATE VIEW).
   static Future<Database> _readonly() async {
-    if (_ro != null) return _ro!;
+    final cached = _ro;
+    if (cached != null && cached.isOpen) return cached;
     await LocalDb.instance; // creates/repairs schema + views on the RW handle
     final dir = await getDatabasesPath();
-    _ro = await openDatabase(p.join(dir, LocalDb.dbName), readOnly: true);
+    // singleInstance:false or sqflite hands back the app's open writer for
+    // the same path (readOnly ignored), and closing "ours" closes LocalDb.
+    _ro = await openDatabase(p.join(dir, LocalDb.dbName),
+        readOnly: true, singleInstance: false);
     return _ro!;
   }
 
@@ -392,9 +406,15 @@ class CoachDb {
   /// comma-separated members of an implicit cross-join.
   static List<String> _tableRefs(List<_Tok> toks, {required Set<String> allowed}) {
     final refs = <String>[];
+    // Commas that start another table after a join's ON/USING constraint
+    // (`a JOIN b ON 1, x`) — validated like a FROM when the walk reaches them.
+    final commaStarts = <int>{};
     for (var i = 0; i < toks.length; i++) {
       final t = toks[i];
-      if (!t.ident || (t.text != 'from' && t.text != 'join')) continue;
+      if (!commaStarts.contains(i) &&
+          (!t.ident || (t.text != 'from' && t.text != 'join'))) {
+        continue;
+      }
       var j = i + 1;
       while (true) {
         if (j >= toks.length) {
@@ -432,8 +452,15 @@ class CoachDb {
           j++;
         } else if (j < toks.length &&
             toks[j].ident &&
-            !_clauseKeywords.contains(toks[j].text)) {
+            !_clauseKeywords.contains(toks[j].text) &&
+            !(toks[j].text == 'indexed' && _isWord(toks, j + 1, 'by'))) {
           j++;
+        }
+        // `INDEXED BY idx` / `NOT INDEXED` may sit before the next comma.
+        if (_isWord(toks, j, 'indexed') && _isWord(toks, j + 1, 'by')) {
+          j += 3;
+        } else if (_isWord(toks, j, 'not') && _isWord(toks, j + 1, 'indexed')) {
+          j += 2;
         }
         // Another member of the same (comma-separated) table list?
         if (j < toks.length && !toks[j].ident && toks[j].text == ',') {
@@ -442,9 +469,56 @@ class CoachDb {
         }
         break;
       }
+      if (j < toks.length &&
+          toks[j].ident &&
+          (toks[j].text == 'on' || toks[j].text == 'using')) {
+        // A depth-0 comma before the FROM clause ends is another table. And
+        // since a bare word can pass for a keyword (or the reverse), any
+        // allowed name after ON that isn't half of `a.b` counts as a table
+        // ref no matter where the clause seems to end: that keeps a CTE's
+        // own name after ON visible to the self-reference check. A column
+        // that shares its CTE's name and is used bare after ON trips it too.
+        var depth = 0;
+        var inFrom = true;
+        for (var k = j + 1; k < toks.length; k++) {
+          final x = toks[k];
+          if (x.ident) {
+            if (depth == 0 && _endsFrom(toks, k)) inFrom = false;
+            if (allowed.contains(x.text) &&
+                !_isSym(toks, k - 1, '.') &&
+                !_isSym(toks, k + 1, '.')) {
+              refs.add(x.text);
+            }
+            continue;
+          }
+          if (x.text == '(') depth++;
+          if (x.text == ')' && --depth < 0) break;
+          if (x.text == ';') break;
+          if (x.text == ',' && depth == 0 && inFrom) commaStarts.add(k);
+        }
+      }
       i = j - 1;
     }
     return refs;
+  }
+
+  static bool _isWord(List<_Tok> toks, int i, String w) =>
+      i >= 0 && i < toks.length && toks[i].ident && toks[i].text == w;
+
+  static bool _isSym(List<_Tok> toks, int i, String c) =>
+      i >= 0 && i < toks.length && !toks[i].ident && toks[i].text == c;
+
+  /// Whether the word at [k] ends a FROM clause. `window` only does as
+  /// `window <name> as`; anywhere else SQLite reads it as a column name.
+  static bool _endsFrom(List<_Tok> toks, int k) {
+    if (_isSym(toks, k - 1, '.')) return false;
+    final w = toks[k].text;
+    if (w == 'window') {
+      return k + 2 < toks.length &&
+          toks[k + 1].ident &&
+          _isWord(toks, k + 2, 'as');
+    }
+    return _fromEnd.contains(w);
   }
 
   // ── layer 2: structural btree gate (SQLite's own answer) ───────────────────
@@ -522,6 +596,9 @@ class CoachDb {
     }
   }
 
+  @visibleForTesting
+  static Future<Database> debugReader() => _readonly();
+
   /// Test seam for layer 2 on its own (layer 1 normally rejects these first).
   @visibleForTesting
   static Future<void> debugAssertAllowedBtrees(String sql) async =>
@@ -532,10 +609,17 @@ class CoachDb {
   /// writable on a read-only handle, and the views read the same btrees, so
   /// neither guard layer changes. Rebuilt per query; dropped when [today] is
   /// null.
+  ///
+  /// [scores] false (Settings › Vitals only) shadows every view that carries a
+  /// score instead: the score columns read NULL and the score rows are gone,
+  /// so the model is never handed one. They stay stored either way.
   static Future<void> _serveToday(
-      Database db, ({String day, num? readiness})? today) async {
-    await db.execute('DROP VIEW IF EXISTS temp.v_daily');
-    await db.execute('DROP VIEW IF EXISTS temp.v_metric');
+      Database db, ({String day, num? readiness})? today,
+      {bool scores = true}) async {
+    for (final v in _shadowed) {
+      await db.execute('DROP VIEW IF EXISTS temp.$v');
+    }
+    if (!scores) return _serveNoScores(db);
     if (today == null) return;
     final day = today.day.replaceAll("'", "''");
     final v = today.readiness?.toString() ?? 'NULL';
@@ -567,6 +651,48 @@ class CoachDb {
         "AND key = 'readiness')");
   }
 
+  static const _shadowed = [
+    'v_daily',
+    'v_metric',
+    'v_series',
+    'v_sessions',
+    'v_baselines',
+    'v_insights',
+  ];
+
+  /// Settings › Vitals only: the coach views with no score in them.
+  /// `v_daily`/`v_sessions` keep their columns (a query naming `strain` still
+  /// runs, and reads NULL); the long-form views drop the score rows.
+  static Future<void> _serveNoScores(Database db) async {
+    final keys = [
+      for (final k in VitalsOnlyMode.scoreKeys) "'$k'",
+    ].join(', ');
+    Future<String> colsOf(String view) async => [
+          for (final r in await db.rawQuery('PRAGMA main.table_info($view)'))
+            isScoreKey('${r['name']}')
+                ? 'NULL AS "${r['name']}"'
+                : '"${r['name']}"',
+        ].join(', ');
+    await db.execute('CREATE TEMP VIEW v_daily AS SELECT '
+        '${await colsOf('v_daily')} FROM main.v_daily');
+    await db.execute('CREATE TEMP VIEW v_sessions AS SELECT '
+        '${await colsOf('v_sessions')} FROM main.v_sessions');
+    await db.execute('CREATE TEMP VIEW v_metric AS SELECT date, key, value '
+        'FROM main.v_metric WHERE key NOT IN ($keys)');
+    await db.execute('CREATE TEMP VIEW v_baselines AS SELECT * '
+        'FROM main.v_baselines WHERE key NOT IN ($keys)');
+    await db.execute('CREATE TEMP VIEW v_series AS SELECT * '
+        "FROM main.v_series WHERE series <> 'strain_curve'");
+    // The old in-app feed's rows ("Low recovery, scored 31"): any that names
+    // a score is left out.
+    const text = "lower(coalesce(kind, '') || ' ' || coalesce(title, '') "
+        "|| ' ' || coalesce(body, ''))";
+    await db.execute('CREATE TEMP VIEW v_insights AS SELECT * '
+        'FROM main.v_insights WHERE NOT ('
+        "$text GLOB '*recover*' OR $text GLOB '*readiness*' OR "
+        "$text GLOB '*strain*' OR $text GLOB '*stress*')");
+  }
+
   /// Run an LLM SELECT and return compact JSON for the tool result. On a guard
   /// rejection, returns the reason (so the model fixes its query) — never throws.
   ///
@@ -574,8 +700,13 @@ class CoachDb {
   /// the night is final, the pin when there is one). Today's row in v_daily /
   /// v_metric is otherwise whatever the last derive wrote, which mid-sync is a
   /// partial night — the 2 Home once froze on.
+  ///
+  /// [scores] defaults to the Settings › Vitals only switch (off = scores).
   static Future<String> runCoachSql(String llmSql,
-      {int rowCap = 200, ({String day, num? readiness})? today}) async {
+      {int rowCap = 200,
+      ({String day, num? readiness})? today,
+      bool? scores}) async {
+    scores ??= !VitalsOnlyMode.instance.on;
     String sql;
     try {
       sql = guardAndPrepare(llmSql, rowCap: rowCap);
@@ -590,7 +721,7 @@ class CoachDb {
     _sqlTail = turn.future;
     await previous;
     try {
-      return await _runServed(sql, rowCap, today);
+      return await _runServed(sql, rowCap, today, scores);
     } finally {
       turn.complete();
     }
@@ -599,11 +730,11 @@ class CoachDb {
   static Future<void> _sqlTail = Future<void>.value();
 
   static Future<String> _runServed(String sql, int rowCap,
-      ({String day, num? readiness})? today) async {
+      ({String day, num? readiness})? today, bool scores) async {
     try {
       final db = await _readonly();
       await LocalDb.refreshSessionScoreMask();
-      await _serveToday(db, today);
+      await _serveToday(db, today, scores: scores);
       await _assertAllowedBtrees(db, sql);
       // ponytail: sqflite exposes no sqlite3_progress_handler, so a slow
       // query (e.g. a giant cross-join of allowed views) can't be cancelled

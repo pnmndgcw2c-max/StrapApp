@@ -13,7 +13,7 @@ import 'dart:math';
 
 // Pure byte-layer package (zero deps, no I/O) — purity of this file holds.
 import 'package:openstrap_protocol/openstrap_protocol.dart'
-    show alarmRev1Payload;
+    show alarmRev1Payload, alarmSetEventEpoch, setAlarmReplyEchoEpoch;
 
 import '../sync/sync_policy.dart'
     show
@@ -643,21 +643,24 @@ class RecordGate {
 /// regression is caught even across the reconnect that a reboot itself
 /// usually causes — the two events are correlated, not sequential.
 class CounterRegressionDetector {
-  int? _lastCounter;
+  int? _seed;
+  // Last counter per record type: v26 PPG and the 1 Hz records interleave in
+  // one burst with their own runs, so one shared "last" flags every record.
+  final Map<int, int> _last = {};
 
   /// Regressions observed since construction (never reset by [reset] — reset
   /// only clears the last-seen counter for reseeding at a fresh connect).
   int regressions = 0;
 
-  CounterRegressionDetector({int? seedCounter}) : _lastCounter = seedCounter;
+  CounterRegressionDetector({int? seedCounter}) : _seed = seedCounter;
 
   /// Feed the next record's raw hardware counter (u32, may wrap on a
   /// sufficiently long-running band). Returns true exactly when this counter
   /// is a genuine regression against the previous one (not benign u32
   /// wraparound near the top of the range).
-  bool feed(int counter) {
-    final prev = _lastCounter;
-    _lastCounter = counter;
+  bool feed(int counter, {int kind = 0}) {
+    final prev = _last[kind] ?? _seed;
+    _last[kind] = counter;
     if (prev == null || counter >= prev) return false;
     // Wraparound guard: prev near the top of u32, counter near 0 is normal
     // roll-over on an extremely long-running band, not a reboot.
@@ -670,7 +673,8 @@ class CounterRegressionDetector {
   /// Re-seed for a fresh connection (does not clear the lifetime [regressions]
   /// count — that's diagnostics across the engine's lifetime).
   void reseed(int? seedCounter) {
-    _lastCounter = seedCounter;
+    _seed = seedCounter;
+    _last.clear();
   }
 }
 
@@ -1500,25 +1504,12 @@ class AlarmConfirmation {
   /// The wake time (unix sec, strap frame) an ALARM_SET (56) event body
   /// carries: 4 bytes LE at offset 13 of the inner hex. Null when the body is
   /// too short or not an event 56.
-  static int? setEventEpoch(String hex) {
-    if (hex.length < 34 || hex.substring(4, 6) != '38') return null;
-    final e = int.tryParse(
-        hex.substring(32, 34) +
-            hex.substring(30, 32) +
-            hex.substring(28, 30) +
-            hex.substring(26, 28),
-        radix: 16);
-    return e != null && e >= kMinPlausibleUnix ? e : null;
-  }
+  static int? setEventEpoch(String hex) => alarmSetEventEpoch(hex);
 
   /// The wake time (unix sec, strap frame) a WHOOP 4 SET_ALARM_TIME reply
   /// echoes: `[type][seq][0x42][req seq][result][rev=1][u32 epoch LE][u16]`.
   /// Null when the reply is too short or not revision 1.
-  static int? replyEchoEpoch(List<int> inner) {
-    if (inner.length < 10 || inner[5] != 1) return null;
-    final e = inner[6] | inner[7] << 8 | inner[8] << 16 | inner[9] << 24;
-    return e >= kMinPlausibleUnix ? e : null;
-  }
+  static int? replyEchoEpoch(List<int> inner) => setAlarmReplyEchoEpoch(inner);
 
   /// How long after the band fired a 57 may arrive and still be announced as
   /// "just fired". A phone out of range at wake time gets the event on the
@@ -2152,6 +2143,11 @@ class LiveStreamOwners {
   /// R-R for coherence and RMSSD).
   final bool breathing;
 
+  /// A feature with its own bounded lifetime is watching live HR (stay-awake,
+  /// back-to-sleep, bedtime guard, recovery check). HR only, foreground or
+  /// background; the feature releases it when it ends.
+  final bool hrHold;
+
   /// A bounded movement-reminder sampling window is open (IMU-only). There is
   /// no scheduler yet: enabling the reminder preference must NOT hold IMU, and
   /// sampling only inside windows cannot prove stillness between them.
@@ -2174,6 +2170,7 @@ class LiveStreamOwners {
     this.activeWorkout = false,
     this.foregroundGaitWorkout = false,
     this.breathing = false,
+    this.hrHold = false,
     this.movementSampling = false,
     this.passiveStrapSteps = false,
     this.foreground = false,
@@ -2185,13 +2182,14 @@ class LiveStreamOwners {
   String toString() => 'LiveStreamOwners('
       'hrView: $visibleLiveHrView, workout: $activeWorkout, '
       'fgGait: $foregroundGaitWorkout, breathing: $breathing, '
+      'hrHold: $hrHold, '
       'movement: $movementSampling, '
       'passiveSteps: $passiveStrapSteps, foreground: $foreground)';
 }
 
 /// The streams the current owners call for.
 ///
-///   wantHr  = visibleLiveHrView || activeWorkout || breathing
+///   wantHr  = visibleLiveHrView || activeWorkout || breathing || hrHold
 ///   wantImu = foregroundGaitWorkout || movementSampling || passiveStrapSteps
 ///
 /// plus, on gen4 only, `foreground` as an owner of both (see
@@ -2210,6 +2208,7 @@ LiveStreamIntent desiredLiveStreams(
   final hr = o.visibleLiveHrView ||
       o.activeWorkout ||
       o.breathing ||
+      o.hrHold ||
       legacy;
   final imu = (o.foregroundGaitWorkout ||
           o.movementSampling ||

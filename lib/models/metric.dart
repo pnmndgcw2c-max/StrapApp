@@ -194,11 +194,14 @@ const _inputWhy = {
   'hr_samples': 'Too few heart-rate samples were recorded to work this out.',
   'resting_hr':
       'There is no resting heart rate from a scored night to measure against.',
+  'resting_hr_range':
+      'The resting heart rate is outside the range this can use.',
   'scored_night': 'There is no scored night to read this from.',
   'nn_beats': 'Too few clean beat-to-beat intervals to work this out.',
   'resp_windows':
       'Too few half-hour stretches of clean breathing through the night to '
           'compare against each other.',
+  'skin_temp': 'No skin temperature was recorded for this night.',
   'accel_1hz': 'No motion was recorded alongside the heart rate.',
   // NOT a wait-and-it-fills absence: an imported day has no raw behind it to
   // re-derive from, so the copy must not imply that wearing the band will

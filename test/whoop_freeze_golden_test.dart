@@ -113,6 +113,11 @@ Iterable<(List<RawRecord>, List<Sample>)> _batches(
           az: az,
           skinTempRaw:
               d.stage.containsKey(t) ? 30400 + t % 13 : 30150 + t % 7,
+          // gen4's temperature channel is the u16@72 candidate. The synthetic
+          // scale is kept (the seeded baseline is on it); it is not tenths of a
+          // degree, only a relative count.
+          skinTempCand:
+              d.stage.containsKey(t) ? 30400 + t % 13 : 30150 + t % 7,
           stepCount: family == 'gen5' ? steps % 65536 : null,
         ));
       }
@@ -175,8 +180,16 @@ Future<void> _seedHistory(String family) async {
     await LocalDb.putMetricSeriesValue(
         date, 'hr_ceiling_bpm', (gen4 ? 190.0 : 171.0) + w);
     await LocalDb.putMetricSeriesValue(date, 'dyn_p90', 0.11 + 0.01 * w);
+    // Stamped as written by the u16@72 build: an unstamped skin temperature
+    // night is kept out of the baseline.
+    await (await LocalDb.instance).insert(
+        'metric_series_version', {'date': date, 'algo_version': kGen4TempCutover},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 }
+
+/// `sessions` columns only a person fills in, never the derive.
+const _typedOnSession = {'load_kg', 'body_kg', 'entered_distance_m'};
 
 /// Everything the derive stored for the window, wall-clock stamps
 /// (`computed_at` and the like) dropped: those are when, not what.
@@ -234,8 +247,14 @@ Future<Map<String, dynamic>> _snapshot(Profile profile) async {
     'activity_suggestions': await rows(
         'SELECT * FROM activity_suggestions WHERE day_id >= ? '
         'ORDER BY start_ts, kind'),
+    // The pack weight and typed distance columns hold what a person typed,
+    // so the band path leaves them NULL. Dropped only while NULL: a value
+    // here would be one the derive made up, and it fails as a key the golden
+    // does not have.
     'sessions': [
-      for (final r in await db.query('sessions', orderBy: 'start_ts')) clean(r)
+      for (final r in await db.query('sessions', orderBy: 'start_ts'))
+        clean(r)
+          ..removeWhere((k, v) => v == null && _typedOnSession.contains(k))
     ],
     'sleep_nap': await rows(
         'SELECT * FROM sleep_nap WHERE day_id >= ? ORDER BY start_ts'),

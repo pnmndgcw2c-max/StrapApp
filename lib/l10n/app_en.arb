@@ -1,5 +1,11 @@
 {
   "@@locale": "en",
+  "deviceFirmwareLabel": "Firmware version",
+  "bandFirmwareLabel": "Band firmware",
+  "bandFirmwareUnavailable": "Unavailable",
+  "@deviceFirmwareLabel": {"description": "Read-only firmware version label in a paired sensor’s details."},
+  "@bandFirmwareLabel": {"description": "Label for the running firmware on the device details and warning screens."},
+  "@bandFirmwareUnavailable": {"description": "Value when there is no reported firmware version for the device."},
   "whoopFirmwareWarningTitle": "WHOOP users: do not reconnect to the WHOOP app",
   "@whoopFirmwareWarningTitle": {
     "description": "Prominent WHOOP firmware warning shared by connection and pairing screens."
@@ -135,6 +141,51 @@
   "actionDone": "Done",
   "@actionDone": {
     "description": "Generic Done status label."
+  },
+  "stopwatchTitle": "Stopwatch",
+  "@stopwatchTitle": {
+    "description": "Title of the stopwatch tool and its entry row."
+  },
+  "stopwatchSub": "Time laps, planks and rests",
+  "@stopwatchSub": {
+    "description": "Subtitle on the stopwatch entry row in the Workout tab."
+  },
+  "stopwatchStart": "Start",
+  "@stopwatchStart": {
+    "description": "Stopwatch start button."
+  },
+  "stopwatchStop": "Stop",
+  "@stopwatchStop": {
+    "description": "Stopwatch stop button."
+  },
+  "stopwatchLap": "Lap",
+  "@stopwatchLap": {
+    "description": "Stopwatch record-a-lap button."
+  },
+  "stopwatchReset": "Reset",
+  "@stopwatchReset": {
+    "description": "Stopwatch reset button."
+  },
+  "stopwatchDoubleTapStart": "Double-tap to start",
+  "@stopwatchDoubleTapStart": {
+    "description": "Hint under the stopwatch time when it is stopped."
+  },
+  "stopwatchDoubleTapStop": "Double-tap to stop",
+  "@stopwatchDoubleTapStop": {
+    "description": "Hint under the stopwatch time when it is running."
+  },
+  "stopwatchLapN": "Lap {n}",
+  "@stopwatchLapN": {
+    "description": "Label for a recorded lap row.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "whatsNewTitle": "What's new",
+  "@whatsNewTitle": {
+    "description": "Title of the one-time sheet shown after the app updates."
   },
   "actionSettings": "Settings",
   "@actionSettings": {
@@ -384,6 +435,11 @@
   "alarmChangeTheTime": "Change the time",
   "@alarmChangeTheTime": {
     "description": "Button: change the time."
+  },
+  "alarmBackToSleepTitle": "Buzz again if my heart rate drops back to sleep level",
+  "alarmBackToSleepSub": "Needs the app running and the band connected.",
+  "@alarmBackToSleepTitle": {
+    "description": "Alarm screen row. When on, the band buzzes again if the heart rate settles back to a sleeping level after the alarm fired."
   },
   "alarmTestTheBuzz": "Test the buzz",
   "@alarmTestTheBuzz": {
@@ -1684,10 +1740,6 @@
   "@profileDefaultName": {
     "description": "Default display name."
   },
-  "profileQuickAccessGroup": "Quick access",
-  "@profileQuickAccessGroup": {
-    "description": "Group header."
-  },
   "profileSourcesCount": "{n, plural, one{1 source} other{{n} sources}}",
   "@profileSourcesCount": {
     "description": "Row sub: N sources.",
@@ -1712,14 +1764,6 @@
   "profileNotSetUp": "Not set up",
   "@profileNotSetUp": {
     "description": "Row sub: not configured."
-  },
-  "profileYourDataGroup": "Your data",
-  "@profileYourDataGroup": {
-    "description": "Group header."
-  },
-  "profileStorage": "Storage",
-  "@profileStorage": {
-    "description": "Row title."
   },
   "profileMoreSettings": "More settings",
   "@profileMoreSettings": {
@@ -1918,7 +1962,7 @@
   "@welcomeSummariesDidNotTitle": {
     "description": "Status card title: rollup error."
   },
-  "welcomeSummariesDidNotBody": "Every imported row is saved, but updating your trends failed ({error}). To fix it, open Your data and tap Re-analyze everything.",
+  "welcomeSummariesDidNotBody": "Every imported row is saved, but updating your trends failed ({error}). To fix it, open Data & storage and tap Re-analyze everything.",
   "@welcomeSummariesDidNotBody": {
     "description": "Status card body: rollup error.",
     "placeholders": {
@@ -2247,7 +2291,7 @@
       }
     }
   },
-  "aiBriefingCloudBody": "These numbers, and nothing else, were sent to {host} as {model}. No raw recordings, no name, no identifier.",
+  "aiBriefingCloudBody": "Only the rows below were sent to {host} as {model}. No raw recordings, no name, no identifier.",
   "@aiBriefingCloudBody": {
     "description": "Banner text describing exactly what was sent to a remote model host.",
     "placeholders": {
@@ -2769,6 +2813,18 @@
   "roughNightSeveralMoved": "Several overnight measurements moved together",
   "@roughNightSeveralMoved": {
     "description": "Fallback clause when the Rough Night card has no named moved measurements."
+  },
+  "roughNightJoinLast": "{rest} and {last}",
+  "@roughNightJoinLast": {
+    "description": "Rough Night: joins the last moved-measurement clause onto the rest, as in 'a, b and c'. {rest} is the earlier clauses already joined with commas.",
+    "placeholders": {
+      "rest": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
   },
   "driverBreakdownHigherThanUsual": "Higher than your usual",
   "@driverBreakdownHigherThanUsual": {
@@ -4275,7 +4331,7 @@
       }
     }
   },
-  "nutritionDayCountsRule": "A day counts once every occasion carries an energy figure.",
+  "nutritionDayCountsRule": "A day counts once every occasion carries an energy figure and the log reaches the evening.",
   "@nutritionDayCountsRule": {
     "description": "Nutrition Today tab: short rule explaining what makes a day count for averages"
   },
@@ -4764,11 +4820,11 @@
   "@coachListModels": {
     "description": "Coach AI settings: button label to fetch the list of available models"
   },
-  "coachLocalDataNote": "Your questions and the rows the coach reads stay on your own machine.",
+  "coachLocalDataNote": "Your questions and the rows the coach reads stay on your own machine, unless Ollama or LM Studio is running a cloud model there.",
   "@coachLocalDataNote": {
     "description": "Coach AI settings: privacy note shown when a local provider is selected"
   },
-  "coachLocalSub": "On this network. Nothing leaves your machine.",
+  "coachLocalSub": "On this network.",
   "@coachLocalSub": {
     "description": "Coach AI settings: subtitle shown under local provider presets (Ollama, LM Studio)"
   },
@@ -7142,9 +7198,9 @@
   "@healthBlurbBrv": {
     "description": "Explore catalogue one-line description for breathing rate variability"
   },
-  "healthBlurbSpo2": "WHOOP's own value, brought in from an import",
+  "healthBlurbSpo2": "Your device's own reading, not computed here",
   "@healthBlurbSpo2": {
-    "description": "Explore catalogue one-line description for imported blood oxygen"
+    "description": "Explore catalogue one-line description for blood oxygen, the wearable's own reading"
   },
   "healthBlurbSteps": "Counted by a pedometer, never modelled",
   "@healthBlurbSteps": {
@@ -7833,6 +7889,19 @@
   "@homeStrainOf21": {
     "description": "Strain ring subtitle: out of the fixed 21-point scale."
   },
+  "homeRecoveryStallTitle": "Your heart rate had not settled after the workout",
+  "@homeRecoveryStallTitle": {
+    "description": "Home card shown for ten minutes after a workout whose heart rate stayed near its peak (title)."
+  },
+  "homeRecoveryStallBody": "Sit down for a few minutes. If you feel chest pain or dizziness, call for help.",
+  "@homeRecoveryStallBody": {
+    "description": "Home card shown for ten minutes after a workout whose heart rate stayed near its peak (body)."
+  },
+  "homeRecoveryStallCall": "Call emergency services",
+  "homeRecoveryStallCallFailed": "Could not open the dialer. Use another phone to call emergency services.",
+  "@homeRecoveryStallCall": {
+    "description": "Home card shown for ten minutes after a workout whose heart rate stayed near its peak (call)."
+  },
   "homeLoadFailedTitle": "Today could not be read",
   "@homeLoadFailedTitle": {
     "description": "Title of the card shown when today's data failed to load from the database."
@@ -8115,6 +8184,14 @@
     "description": "Plan row title when the step goal has been met."
   },
   "homeStrainTargetMet": "Strain target met",
+  "homeStrainTargetMetRange": "Strain target met ({low}–{high})",
+  "@homeStrainTargetMetRange": {
+    "description": "Plan row title when the strain target has been met, with the target range it was.",
+    "placeholders": {
+      "low": {"type": "String", "example": "10.2"},
+      "high": {"type": "String", "example": "12.6"}
+    }
+  },
   "@homeStrainTargetMet": {
     "description": "Plan row title when the strain target has been met."
   },
@@ -8232,6 +8309,26 @@
         "type": "int"
       }
     }
+  },
+  "wellnessStayAwakeTitle": "Stay awake",
+  "@wellnessStayAwakeTitle": {
+    "description": "Wellness mind tab, Stay awake card (title)."
+  },
+  "wellnessStayAwakeMeta": "Buzzes the band if your heart rate stays at least 8 bpm below your level from the first 10 minutes of readings for 90 seconds, and close to your resting rate when that is known. Heart rate only: it cannot tell if you are actually sleepy. Do not rely on it while driving. Start it while you are awake.",
+  "@wellnessStayAwakeMeta": {
+    "description": "Wellness mind tab, Stay awake card (meta)."
+  },
+  "wellnessStayAwakeOnMeta": "On. Learning your awake level for 10 minutes, then the band buzzes if your heart rate stays 8 bpm or more below it for 90 seconds.",
+  "@wellnessStayAwakeOnMeta": {
+    "description": "Wellness mind tab, Stay awake card (onmeta)."
+  },
+  "wellnessStayAwakeStart": "Start",
+  "@wellnessStayAwakeStart": {
+    "description": "Wellness mind tab, Stay awake card (start)."
+  },
+  "wellnessStayAwakeStop": "Stop",
+  "@wellnessStayAwakeStop": {
+    "description": "Wellness mind tab, Stay awake card (stop)."
   },
   "wellnessWriteTheDayDown": "Write the day down",
   "@wellnessWriteTheDayDown": {
@@ -8899,6 +8996,18 @@
   "@sleepDetailTotalSleep": {
     "description": "Caption under the big total-sleep-duration number."
   },
+  "sleepDetailOtherSleep": "Plus {other} of other sleep, {total} in all",
+  "@sleepDetailOtherSleep": {
+    "description": "Line under the total-sleep number when the day also holds naps or a second sleep: minutes asleep outside the main sleep, and the day's total.",
+    "placeholders": {
+      "other": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "sleepDetailInBed": "IN BED",
   "@sleepDetailInBed": {
     "description": "Inline metric label: time spent in bed."
@@ -9012,7 +9121,7 @@
   "@sleepDetailWakeTimeHelp": {
     "description": "Help text on the time picker for when the user got up."
   },
-  "sleepDetailReanalyseFailed": "The night wasn’t re-analysed; another run was busy or it failed. Your times are saved: open Your data and tap Re-analyze everything.",
+  "sleepDetailReanalyseFailed": "The night wasn’t re-analysed; another run was busy or it failed. Your times are saved: open Data & storage and tap Re-analyze everything.",
   "sleepDetailWindowUnrecorded": "Your times are saved, but the band wasn’t recording for most of those hours (off your wrist or charging), so there’s no night to score.",
   "sleepDetailWindowNoSleep": "Your times are saved, but the band’s recordings for those hours show no sleep to score.",
   "sleepDetailNightUnrecorded": "Your heart rate shows a night’s sleep, but the band recorded too little movement data for most of it, so there’s no night to score.",
@@ -10078,6 +10187,18 @@
   "@activitySetupStart": {
     "description": "Button label to start a new activity session"
   },
+  "activityRoutineSave": "Save as routine",
+  "@activityRoutineSave": {
+    "description": "Button to save a finished strength workout as a reusable routine"
+  },
+  "activityRoutineSaved": "Saved as a routine",
+  "@activityRoutineSaved": {
+    "description": "Shown after a workout was saved as a routine"
+  },
+  "activityRoutineStart": "Start this routine",
+  "@activityRoutineStart": {
+    "description": "Row on the strength setup screen that starts a saved routine"
+  },
   "activityPickerTitle": "Choose activity",
   "@activityPickerTitle": {
     "description": "Nav bar title on the activity picker screen"
@@ -10494,9 +10615,9 @@
   "@activityShareDrawMap": {
     "description": "Row label for the toggle that fetches real map tiles for the route"
   },
-  "activityShareMapHint": "Asks openstreetmap.org for the tiles covering this route. Off, the route draws on its own",
+  "activityShareMapHint": "Asks CARTO for the tiles covering this route. Off, the route draws on its own",
   "@activityShareMapHint": {
-    "description": "Subtitle explaining the basemap toggle asks openstreetmap.org for tiles"
+    "description": "Subtitle explaining the basemap toggle asks CARTO for tiles"
   },
   "activityShareFetchingMapTitle": "Fetching the map",
   "@activityShareFetchingMapTitle": {
@@ -10701,6 +10822,22 @@
   "activitySummaryFaster": "Faster",
   "@activitySummaryFaster": {
     "description": "Route map legend entry for the fast end of the pace colour scale"
+  },
+  "activitySummaryRoutePace": "Pace",
+  "@activitySummaryRoutePace": {
+    "description": "Route card switch: colour the line by pace"
+  },
+  "activitySummaryRouteEffort": "Effort",
+  "@activitySummaryRouteEffort": {
+    "description": "Route card switch: colour the line by heart-rate effort"
+  },
+  "activitySummaryEasier": "Easier",
+  "@activitySummaryEasier": {
+    "description": "Route map legend entry for the low-effort end of the effort colour scale"
+  },
+  "activitySummaryHarder": "Harder",
+  "@activitySummaryHarder": {
+    "description": "Route map legend entry for the high-effort end of the effort colour scale"
   },
   "activitySummaryStartFinishPinned": "Start and finish are pinned.",
   "@activitySummaryStartFinishPinned": {
@@ -10928,9 +11065,9 @@
   "@activitySummaryHeartRateTitle": {
     "description": "Chart title above the heart-rate trace"
   },
-  "activitySummaryHardMinutesNote": "{min} min above 80% of your maximum.",
+  "activitySummaryHardMinutesNote": "{min} min in zones 4 and 5.",
   "@activitySummaryHardMinutesNote": {
-    "description": "Heart-rate chart footnote naming minutes spent above 80% of max heart rate",
+    "description": "Heart-rate chart footnote naming minutes spent in the top two heart-rate zones",
     "placeholders": {
       "min": {
         "type": "int"
@@ -11368,6 +11505,14 @@
   "@activityLiveNoHrYetBody": {
     "description": "Live heart-rate block: explanation shown when the band is connected but has no beat yet."
   },
+  "activityLiveWarmupTitle": "Heart rate jumped fast",
+  "@activityLiveWarmupTitle": {
+    "description": "Live workout note title, shown once when heart rate went from rest to a hard zone in the first minutes."
+  },
+  "activityLiveWarmupBody": "You went from rest to a hard zone within minutes. Ease off for a bit and let your heart rate settle.",
+  "@activityLiveWarmupBody": {
+    "description": "Live workout note body under the warm-up title. Collapsible."
+  },
   "activityLiveNoHrYetTitle": "No heart rate yet",
   "@activityLiveNoHrYetTitle": {
     "description": "Live heart-rate block: title shown when the band is connected but has no beat yet."
@@ -11731,7 +11876,7 @@
   },
   "settingsBarcodeSaveFailed": "That could not be saved — it may be back next time you open the app.",
   "@settingsBarcodeSaveFailed": {
-    "description": "Snackbar shown when the barcode-lookup preference fails to save"
+    "description": "Snackbar shown when a setting (barcode lookup, live map) fails to save; keep the copy generic"
   },
   "settingsIconRowTitle": "Icon",
   "@settingsIconRowTitle": {
@@ -11864,7 +12009,7 @@
   "@settingsResetChatGptWarning": {
     "description": "Warning after reset when the ChatGPT sign-in may not have been revoked or removed from secure storage"
   },
-  "settingsResetBody": "This permanently deletes this app's data on this device:\n\n· every measured day, sleep, workout and route\n· every lab result, meal, medication dose, habit, breathing session and logged set\n· your journal, cycle log and what the app has learned as your usual\n· your profile, every preference and any stored AI key\n· the home-screen widget and every scheduled reminder\n\nExported copies and backups in previous or unavailable folders may remain. Delete those separately.\n\nThe band is unpaired, and it cannot re-send history it has already handed over. Export from Your data first if you want a copy.",
+  "settingsResetBody": "This permanently deletes this app's data on this device:\n\n· every measured day, sleep, workout and route\n· every lab result, meal, medication dose, habit, breathing session and logged set\n· your journal, cycle log and what the app has learned as your usual\n· your profile, every preference and any stored AI key\n· the home-screen widget and every scheduled reminder\n\nExported copies and backups in previous or unavailable folders may remain. Delete those separately.\n\nThe band is unpaired, and it cannot re-send history it has already handed over. Export from Data & storage first if you want a copy.",
   "@settingsResetBody": {
     "description": "Confirmation dialog body listing exactly what a full reset deletes"
   },
@@ -11891,6 +12036,14 @@
   "settingsAlarmRowSub": "Buzzes on your wrist, on the band’s own clock",
   "@settingsAlarmRowSub": {
     "description": "Settings row subtitle describing the band alarm"
+  },
+  "settingsBedtimeGuardRowTitle": "Bedtime guard",
+  "@settingsBedtimeGuardRowTitle": {
+    "description": "Settings row, The band group (title). Buzzes when heart rate stays raised after the usual bedtime."
+  },
+  "settingsBedtimeGuardRowSub": "Buzzes if your heart rate stays 15 to 44 bpm over resting for 10 minutes, any time in the 3 hours after your usual bedtime. Not during workouts. Heart rate only. Needs the app running and the band connected. At most two alerts a night.",
+  "@settingsBedtimeGuardRowSub": {
+    "description": "Settings row, The band group (sub). Buzzes when heart rate stays raised after the usual bedtime."
   },
   "settingsZoneAlertRowTitle": "HR zone alert",
   "@settingsZoneAlertRowTitle": {
@@ -12009,6 +12162,44 @@
   "@settingsExportBackupImportRowTitle": {
     "description": "Settings row title opening the data screen"
   },
+  "settingsImportFoodCsvRowTitle": "Import a food log (CSV)",
+  "@settingsImportFoodCsvRowTitle": {
+    "description": "Settings row that imports a CSV food log from another app."
+  },
+  "settingsImportFoodCsvRowSub": "From MyNetDiary, MyFitnessPal and the like",
+  "@settingsImportFoodCsvRowSub": {
+    "description": "Subtitle of the import-food-CSV settings row."
+  },
+  "settingsFoodCsvImported": "Imported {n, plural, one{{n} item} other{{n} items}}.",
+  "@settingsFoodCsvImported": {
+    "description": "Snackbar after a CSV food-log import: how many entries were added.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFoodCsvSkipped": "{n, plural, one{{n} row skipped} other{{n} rows skipped}}.",
+  "@settingsFoodCsvSkipped": {
+    "description": "Snackbar after a CSV food-log import: how many rows were skipped.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFoodCsvImportFailed": "That CSV could not be imported.",
+  "@settingsFoodCsvImportFailed": {
+    "description": "Snackbar when the CSV food-log import fails for any reason."
+  },
+  "settingsFoodCsvBadColumns": "That CSV needs a Date column (for example Date) and a food-name column (for example Name, Food or Food Name), separated by commas.",
+  "@settingsFoodCsvBadColumns": {
+    "description": "Snackbar when the picked CSV lacks a Date or a food-name column."
+  },
+  "settingsFoodCsvTooBig": "That file is too large to import (8 MB at most).",
+  "@settingsFoodCsvTooBig": {
+    "description": "Snackbar when the picked CSV is over the size limit."
+  },
   "settingsExportBackupImportRowSub": "Spreadsheets, a full copy, and bringing history in",
   "@settingsExportBackupImportRowSub": {
     "description": "Settings row subtitle for the data screen entry"
@@ -12061,7 +12252,7 @@
   "@settingsCrashReportsRowTitle": {
     "description": "Settings row title toggling crash telemetry"
   },
-  "settingsCrashReportsRowSub": "Nothing is sent until you say so",
+  "settingsCrashReportsRowSub": "Crash reports and usage counts, tied to a random install ID. No health data",
   "@settingsCrashReportsRowSub": {
     "description": "Settings row subtitle for the crash-reports toggle"
   },
@@ -12877,6 +13068,15 @@
   "@missingSignalUnknown": {
     "description": "Fallback sub-label on a device that cannot serve a metric when no specific missing sensor can be named. Lower case: it is appended after the device name and a middle dot."
   },
+  "pairOneMainDevice": "{name} is your device now. Forget it before pairing another one.",
+  "@pairOneMainDevice": {
+    "description": "Refusal when a band or wearable is already paired and another is picked: one main device at a time.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "devicesSensorLimit": "{count, plural, =1{One sensor is the most this phone will pair alongside your band. Remove it to add another.} other{This phone will pair at most {count} sensors alongside your band. Remove one to add another.}}",
   "@devicesSensorLimit": {
     "description": "Refusal shown when the paired-sensor cap is already reached.",
@@ -13373,7 +13573,7 @@
       }
     }
   },
-  "supplementLapsExport": "{n} laps",
+  "supplementLapsExport": "{n, select, 1{1 lap} other{{n} laps}}",
   "@supplementLapsExport": {
     "description": "Presentation-only text; interpolated values remain unchanged.",
     "placeholders": {
@@ -13758,6 +13958,16 @@
       "kcal": {
         "type": "String"
       }
+    }
+  },
+  "supplementCoachFieldsSplit": "Record {fields} for {date}, and {intakeFields} for {intake}.",
+  "@supplementCoachFieldsSplit": {
+    "description": "Presentation-only text; interpolated values remain unchanged.",
+    "placeholders": {
+      "fields": {"type": "String"},
+      "date": {"type": "String"},
+      "intakeFields": {"type": "String"},
+      "intake": {"type": "String"}
     }
   },
   "supplementCoachFields": "Record {fields} for {date}.",
@@ -15127,6 +15337,10 @@
   "@devicePickerBlurbPebble": {
     "description": "Category row subtitle for a Pebble 2 / 2 SE watch."
   },
+  "devicePickerBlurbPolarLoop": "A Polar Loop or Polar 360. Syncs heart rate, steps and sleep. It pairs with one phone only: pairing it here takes it out of the Polar app until you factory reset it. Experimental.",
+  "@devicePickerBlurbPolarLoop": {
+    "description": "Category row subtitle for a Polar Loop / Polar 360 band."
+  },
   "pairSensorStoredOnSync": "Records stored when it syncs",
   "@pairSensorStoredOnSync": {
     "description": "Row sub: paired wearable, whose records are stored when it syncs; no workout uses it."
@@ -15243,8 +15457,12 @@
   "wearableMethodRhrStrapComposite": "resting heart rate and a strap's beat-to-beat intervals",
   "wearableMethodDeviceHrvComposite": "resting heart rate and the device's own HRV readings",
   "wearableMethodDeviceRmssd": "the device's own HRV readings, over our night",
-  "@wearableMethodDeviceHrvComposite": {"description": "How readiness was computed on a night it took the wearable's own RMSSD readings (policy exception PE-1)."},
-  "@wearableMethodDeviceRmssd": {"description": "How HRV was computed: our night's mean of the wearable's own RMSSD readings."},
+  "@wearableMethodDeviceHrvComposite": {
+    "description": "How readiness was computed on a night it took the wearable's own RMSSD readings (policy exception PE-1)."
+  },
+  "@wearableMethodDeviceRmssd": {
+    "description": "How HRV was computed: our night's mean of the wearable's own RMSSD readings."
+  },
   "wearableMethodRingBeats": "its own beat-to-beat intervals",
   "wearableUnlocksTitle": "What this wearable unlocks",
   "wearableUnlocksOurs": "Measured by us",
@@ -15923,21 +16141,9 @@
       }
     }
   },
-  "profileExportRow": "Export and backup",
-  "@profileExportRow": {
-    "description": "Profile row: open export, backup and import."
-  },
-  "profileExportRowSub": "Spreadsheets, a full copy, and bringing history in",
-  "@profileExportRowSub": {
-    "description": "Subtitle of the export row on Profile."
-  },
   "profileSettingsRow": "Settings",
   "@profileSettingsRow": {
     "description": "Profile row: open Settings."
-  },
-  "profileSettingsRowSub": "Band, app, data, privacy and advanced",
-  "@profileSettingsRowSub": {
-    "description": "Subtitle of the Settings row on Profile: its groups."
   },
   "settingsGroupApp": "App",
   "@settingsGroupApp": {
@@ -16098,6 +16304,10 @@
   "deviceUseScoresTitle": "Use this device for scores",
   "@deviceUseScoresTitle": {
     "description": "Device page: switch title on a paired non-WHOOP wearable. On makes it the wearable the app's scores come from."
+  },
+  "deviceUseMainTitle": "Your device for scores",
+  "@deviceUseMainTitle": {
+    "description": "Title of the Beta row on a paired wearable's page. A wearable is the one device the scores come from."
   },
   "deviceUseWorkoutsTitle": "Use during workouts",
   "@deviceUseWorkoutsTitle": {
@@ -16349,6 +16559,10 @@
   "reportStorageFull": "The report server has no room for a database right now. You can create the ticket without it.",
   "@reportStorageFull": {
     "description": "Issue report: 507 storage full."
+  },
+  "reportStorageFullNoDb": "The report server is full right now. Try again later, or share this one locally instead.",
+  "@reportStorageFullNoDb": {
+    "description": "Issue report: 507 storage full on a ticket with no database attached."
   },
   "reportSendWithoutDb": "Create ticket without the database",
   "@reportSendWithoutDb": {
@@ -18305,7 +18519,7 @@
   "@importSourceNothingSelected": {
     "description": "Import report source when no file was used."
   },
-  "welcomeEncryptedBackupUseSettings": "That file is an encrypted backup. Open it from Settings → Your data, where the passphrase can be asked for.",
+  "welcomeEncryptedBackupUseSettings": "That file is an encrypted backup. Open it from Settings → Data & storage → Import, where the passphrase can be asked for.",
   "@welcomeEncryptedBackupUseSettings": {
     "description": "An encrypted backup was picked where no passphrase can be asked."
   },
@@ -18400,7 +18614,1172 @@
     "description": "AI briefing, what-was-sent banner: a briefing saved before its endpoint was recorded."
   },
   "alarmAllDays": "All days",
-  "@alarmAllDays": {"description": "Snackbar action: copy the wake time just set to every weekday."},
+  "@alarmAllDays": {
+    "description": "Snackbar action: copy the wake time just set to every weekday."
+  },
   "alarmCopiedToAllDays": "Wake time copied to every day",
-  "@alarmCopiedToAllDays": {"description": "Snackbar: wake time copied to every weekday."}
+  "@alarmCopiedToAllDays": {
+    "description": "Snackbar: wake time copied to every weekday."
+  },
+  "coachSignInOpenRouter": "Sign in with OpenRouter",
+  "@coachSignInOpenRouter": {
+    "description": "Button on the coach setup screen that signs in to OpenRouter instead of pasting a key"
+  },
+  "healthShareDoctorReport": "Share a report for your doctor",
+  "@healthShareDoctorReport": {
+    "description": "Button on the health screen that shares a 90-day PDF summary"
+  },
+  "profileConnectedApps": "Connected apps",
+  "@profileConnectedApps": {
+    "description": "Profile row that opens the screen for connecting other services"
+  },
+  "profileConnectedAppsSub": "AI coach, intervals.icu, weather, calendar, Hue",
+  "@profileConnectedAppsSub": {
+    "description": "Subtitle of the Connected apps row in Profile"
+  },
+  "connectedAppsSendLast7": "Send the last 7 days now",
+  "@connectedAppsSendLast7": {
+    "description": "Option in the intervals.icu menu that pushes the last week of wellness data"
+  },
+  "connectedAppsDisconnect": "Disconnect",
+  "@connectedAppsDisconnect": {
+    "description": "Option in the intervals.icu menu that signs out"
+  },
+  "connectedAppsConnectIntervals": "Connect intervals.icu",
+  "@connectedAppsConnectIntervals": {
+    "description": "Title of the dialog that asks for the intervals.icu athlete ID and API key"
+  },
+  "connectedAppsIntervalsKeyHelp": "On intervals.icu open Settings, then Developer Settings, and copy your athlete ID and API key.",
+  "@connectedAppsIntervalsKeyHelp": {
+    "description": "Help text in the intervals.icu connect dialog"
+  },
+  "connectedAppsAthleteId": "Athlete ID",
+  "@connectedAppsAthleteId": {
+    "description": "Field label for the intervals.icu athlete ID"
+  },
+  "connectedAppsApiKey": "API key",
+  "@connectedAppsApiKey": {
+    "description": "Field label for the intervals.icu API key"
+  },
+  "connectedAppsConnect": "Connect",
+  "@connectedAppsConnect": {
+    "description": "Confirm button in the connect dialogs"
+  },
+  "connectedAppsHuePress": "Press the button on your Hue bridge",
+  "@connectedAppsHuePress": {
+    "description": "Title of the dialog shown while linking a Hue bridge"
+  },
+  "connectedAppsHuePressBody": "The round button on top. Waiting up to 30 seconds.",
+  "@connectedAppsHuePressBody": {
+    "description": "Body of the dialog shown while linking a Hue bridge"
+  },
+  "connectedAppsHueWhichLights": "Which lights follow your sleep?",
+  "@connectedAppsHueWhichLights": {
+    "description": "Heading of the Hue room picker"
+  },
+  "connectedAppsHueForget": "Forget this bridge",
+  "@connectedAppsHueForget": {
+    "description": "Option that unlinks the Hue bridge"
+  },
+  "connectedAppsNoBridge": "No bridge found",
+  "@connectedAppsNoBridge": {
+    "description": "Title of the dialog that asks for a Hue bridge IP when none is found"
+  },
+  "connectedAppsBridgeIp": "Bridge IP address",
+  "@connectedAppsBridgeIp": {
+    "description": "Field label for the Hue bridge IP address"
+  },
+  "ghostRaceRowTitle": "Race a ghost",
+  "@ghostRaceRowTitle": {
+    "description": "Setup row: choose a past run to race against."
+  },
+  "ghostRaceRowDetail": "Race a past run on the same route",
+  "ghostRaceRowChosen": "Ghost: {label}",
+  "@ghostRaceRowChosen": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostPickerTitle": "Pick a ghost",
+  "ghostPickerEmpty": "No earlier session of this activity has a recorded route yet. Finish one with location on, then come back.",
+  "ghostReadFailed": "Could not read your saved routes. Tap to retry.",
+  "ghostPickerNone": "No ghost",
+  "ghostRefusedFewPoints": "Too few GPS points",
+  "ghostRefusedShort": "Too short to race",
+  "ghostRefusedBrief": "Too brief to race",
+  "ghostRefusedClock": "Timing in this route is unreadable",
+  "ghostRefusedGappy": "Too much of it was not recorded",
+  "ghostBuzzLabel": "Buzz when the lead changes",
+  "ghostBuzzDetail": "Your band, only when you pull clearly ahead or fall behind",
+  "ghostAhead": "{gap} ahead",
+  "@ghostAhead": {
+    "placeholders": {
+      "gap": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostBehind": "{gap} behind",
+  "@ghostBehind": {
+    "placeholders": {
+      "gap": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLevel": "Level with your ghost",
+  "ghostWaiting": "Waiting for GPS",
+  "ghostOffRoute": "Not on the ghost's route, so there is no gap to show",
+  "ghostUnavailable": "Can't race this one: you were not at the route start in the first 2 minutes",
+  "ghostSecAhead": "{t} ahead of your ghost",
+  "@ghostSecAhead": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostSecBehind": "{t} behind your ghost",
+  "@ghostSecBehind": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLoading": "Loading your ghost",
+  "ghostLoadFailed": "Could not load that ghost's route",
+  "ghostYou": "You",
+  "ghostGhostLegend": "Ghost",
+  "ghostSummaryTitle": "Ghost race",
+  "ghostWon": "You beat your ghost by {t}",
+  "@ghostWon": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostLost": "Your ghost won by {t}",
+  "@ghostLost": {
+    "placeholders": {
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostTied": "Practically level with your ghost",
+  "ghostNoCompare": "Not compared: this was not the same route as the ghost, you joined it late, or too little of it was covered.",
+  "ghostBestStretch": "Most time gained: km {km}, {t} up",
+  "@ghostBestStretch": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostWorstStretch": "Most time lost: km {km}, {t} down",
+  "@ghostWorstStretch": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "t": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostSplitLabel": "km {km}",
+  "@ghostSplitLabel": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "ghostEstimateNote": "Gaps come from GPS fixes and are estimates. A few metres is inside GPS drift, so it reads as level.",
+  "activitySetupBandBuzzLabel": "Buzz my band",
+  "@activitySetupBandBuzzLabel": {
+    "description": "Interval setup toggle: buzz the band at each work/rest change"
+  },
+  "activitySetupBandBuzzDetail": "At every work and rest change",
+  "@activitySetupBandBuzzDetail": {
+    "description": "Detail line under the interval band-buzz toggle"
+  },
+  "activityConditionsHot": "Hot out: it felt like {temp}. Heat can raise your heart rate for the same effort, so this session may read higher than it would on a cool day.",
+  "@activityConditionsHot": {
+    "description": "Workout summary note for a hot session; temp is the feels-like temperature with its unit",
+    "placeholders": {
+      "temp": {
+        "type": "String"
+      }
+    }
+  },
+  "activityConditionsAltitude": "Up at {altitude}: thinner air can raise your heart rate for the same effort.",
+  "@activityConditionsAltitude": {
+    "description": "Workout summary note for a high-altitude session; altitude is the median height with its unit",
+    "placeholders": {
+      "altitude": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsGroupWrite": "Write",
+  "@settingsGroupWrite": {
+    "description": "Health-store sub-screen group title for the write switch"
+  },
+  "settingsGroupPermissions": "Permissions",
+  "@settingsGroupPermissions": {
+    "description": "Health-store sub-screen group title for the per-type permission list"
+  },
+  "settingsGroupManage": "Manage",
+  "@settingsGroupManage": {
+    "description": "Health-store sub-screen group title for the manage actions"
+  },
+  "settingsHealthSyncPermsOk": "All {count} permissions granted in {store}",
+  "@settingsHealthSyncPermsOk": {
+    "description": "Health-store settings row subtitle when every requested permission is granted",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthSyncPermsDenied": "{denied} of {total} permissions denied in {store} — tap to review",
+  "@settingsHealthSyncPermsDenied": {
+    "description": "Health-store settings row subtitle when some permissions are denied",
+    "placeholders": {
+      "denied": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthRequestPermsTitle": "Request permissions",
+  "@settingsHealthRequestPermsTitle": {
+    "description": "Row that re-opens the platform grant sheet"
+  },
+  "settingsHealthRequestPermsSub": "Asks {store} for the types not yet decided — HealthKit only shows its sheet for those; to change an existing choice use Settings → Health → Data Access & Devices",
+  "@settingsHealthRequestPermsSub": {
+    "description": "Subtitle of the row that re-opens the platform grant sheet",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthOpenSystemTitle": "Open Health app",
+  "@settingsHealthOpenSystemTitle": {
+    "description": "Row that opens the OS settings app"
+  },
+  "settingsHealthOpenSystemSub": "Existing choices for {store} change in iOS Settings under Health → Data Access & Devices → this app",
+  "@settingsHealthOpenSystemSub": {
+    "description": "Subtitle of the row that opens the OS settings app",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthFootnote": "{store} reports the write status of each data type. The status is re-read every time the app is opened; changes made in the system settings appear there.",
+  "@settingsHealthFootnote": {
+    "description": "Footnote on the health-store screen explaining the status read and re-check",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthManageStoreRowTitle": "Manage in {store}",
+  "@settingsHealthManageStoreRowTitle": {
+    "description": "Row that opens the platform store's own permission screen (Android)",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthManageStoreRowSub": "Permissions are granted per app in the {store} app",
+  "@settingsHealthManageStoreRowSub": {
+    "description": "Subtitle of the row that opens the platform store's own permission screen",
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "healthPermAuthorized": "Allowed",
+  "@healthPermAuthorized": {
+    "description": "Permission chip: write access granted"
+  },
+  "healthPermDenied": "Denied",
+  "@healthPermDenied": {
+    "description": "Permission chip: write access denied"
+  },
+  "healthPermNotDetermined": "Not asked",
+  "@healthPermNotDetermined": {
+    "description": "Permission chip: not asked yet"
+  },
+  "healthPermUnknown": "Unknown",
+  "@healthPermUnknown": {
+    "description": "Permission chip: status could not be read"
+  },
+  "healthTypeSleep": "Sleep",
+  "@healthTypeSleep": {
+    "description": "Permission row label: sleep"
+  },
+  "healthTypeRestingHr": "Resting heart rate",
+  "@healthTypeRestingHr": {
+    "description": "Permission row label: resting heart rate"
+  },
+  "healthTypeHrv": "HRV",
+  "@healthTypeHrv": {
+    "description": "Permission row label: heart rate variability"
+  },
+  "healthTypeRespRate": "Respiratory rate",
+  "@healthTypeRespRate": {
+    "description": "Permission row label: respiratory rate"
+  },
+  "healthTypeHeartRate": "Heart rate",
+  "@healthTypeHeartRate": {
+    "description": "Permission row label: heart rate"
+  },
+  "healthTypeActiveEnergy": "Active energy",
+  "@healthTypeActiveEnergy": {
+    "description": "Permission row label: active energy"
+  },
+  "healthTypeBasalEnergy": "Basal energy",
+  "@healthTypeBasalEnergy": {
+    "description": "Permission row label: basal energy"
+  },
+  "healthTypeSteps": "Steps",
+  "@healthTypeSteps": {
+    "description": "Permission row label: steps"
+  },
+  "healthTypeWorkout": "Workouts",
+  "@healthTypeWorkout": {
+    "description": "Permission row label: workouts"
+  },
+  "healthTypeWeight": "Weight",
+  "@healthTypeWeight": {
+    "description": "Permission row label: weight"
+  },
+  "settingsHealthSyncPermsPartial": "{granted} of {total} permissions granted in {store} — some not decided yet",
+  "@settingsHealthSyncPermsPartial": {
+    "description": "Health-store settings row subtitle when only some permissions are granted and none denied",
+    "placeholders": {
+      "granted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHealthSyncPermsUnknown": "Permission status could not be read from {store} — {unknown} of {total} types unknown",
+  "@settingsHealthSyncPermsUnknown": {
+    "description": "Health-store settings row subtitle when the permission status could not be read at all",
+    "placeholders": {
+      "unknown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHrBroadcastRowTitle": "HR broadcast",
+  "@settingsHrBroadcastRowTitle": {
+    "description": "Settings row title for toggling WHOOP Heart Rate Broadcast over standard Bluetooth"
+  },
+  "settingsHrBroadcastRowSub": "Broadcast live heart rate over standard Bluetooth to gym equipment and fitness apps",
+  "@settingsHrBroadcastRowSub": {
+    "description": "Settings row subtitle explaining Heart Rate Broadcast"
+  },
+  "settingsHrBroadcastNeedConnection": "Connect to your strap first",
+  "@settingsHrBroadcastNeedConnection": {
+    "description": "Snackbar shown when toggling HR broadcast while the strap is disconnected"
+  },
+  "settingsHrBroadcastFailed": "Could not update strap — try again when connected",
+  "@settingsHrBroadcastFailed": {
+    "description": "Snackbar shown when sending the HR broadcast toggle to the strap fails"
+  },
+  "settingsHrBroadcastNotSaved": "Strap updated, but the setting could not be saved",
+  "@settingsHrBroadcastNotSaved": {
+    "description": "Snackbar shown when the strap confirmed the HR broadcast change but saving the preference failed"
+  },
+  "activitySummaryUploadStrava": "Upload to Strava",
+  "@activitySummaryUploadStrava": {
+    "description": "Workout screen Share section row: saves the file and opens Strava's uploader"
+  },
+  "activitySummaryExportGpx": "Export GPX",
+  "@activitySummaryExportGpx": {
+    "description": "Workout screen Share section row: saves the route as a GPX file"
+  },
+  "settingsWorkoutMapRowTitle": "Map on workouts",
+  "@settingsWorkoutMapRowTitle": {
+    "description": "Settings row: whether the workout screen draws the route map"
+  },
+  "settingsWorkoutMapRowSub": "Off shows only where the workout started",
+  "@settingsWorkoutMapRowSub": {
+    "description": "Subtitle under the Map on workouts settings row"
+  },
+  "profilePhotoFailed": "Couldn't use that photo. Try another one.",
+  "@profilePhotoFailed": {
+    "description": "Shown when a picked profile picture cannot be read or decoded."
+  },
+  "profilePhotoPickFailed": "Couldn't open the photo picker. Try again.",
+  "@profilePhotoPickFailed": {
+    "description": "Snackbar when the system photo picker itself fails before any photo was chosen."
+  },
+  "profilePhotoSaveFailed": "Couldn't save the photo. Try again.",
+  "@profilePhotoSaveFailed": {
+    "description": "Shown when saving the profile picture or its framing fails, e.g. the file copy or the profile write."
+  },
+  "profilePhotoEdit": "Edit photo",
+  "@profilePhotoEdit": {
+    "description": "Title of the profile photo sheet, and the semantic label for the profile picture on Edit profile that opens it."
+  },
+  "profilePhotoDragHint": "Drag to move, pinch or spread to zoom",
+  "@profilePhotoDragHint": {
+    "description": "Hint under the profile picture: drag moves the photo within the circle, a pinch zooms it."
+  },
+  "profilePhotoZoomIn": "Zoom in",
+  "@profilePhotoZoomIn": {
+    "description": "Screen-reader action on the profile picture: zoom the photo in."
+  },
+  "profilePhotoZoomOut": "Zoom out",
+  "@profilePhotoZoomOut": {
+    "description": "Screen-reader action on the profile picture: zoom the photo out."
+  },
+  "profilePhotoPanLeft": "Pan left",
+  "@profilePhotoPanLeft": {
+    "description": "Screen-reader action on the profile picture: move the framing toward the left of the photo."
+  },
+  "profilePhotoPanRight": "Pan right",
+  "@profilePhotoPanRight": {
+    "description": "Screen-reader action on the profile picture: move the framing toward the right of the photo."
+  },
+  "profilePhotoPanUp": "Pan up",
+  "@profilePhotoPanUp": {
+    "description": "Screen-reader action on the profile picture: move the framing toward the top of the photo."
+  },
+  "profilePhotoPanDown": "Pan down",
+  "@profilePhotoPanDown": {
+    "description": "Screen-reader action on the profile picture: move the framing toward the bottom of the photo."
+  },
+  "profileSettingsDevice": "Device settings",
+  "profileSettingsApp": "App settings",
+  "profileSettingsData": "Data & storage",
+  "profileSettingsDeviceSub": "Alarm, alerts, double-tap, background sync",
+  "profileSettingsAppSub": "Language, notifications, units, appearance",
+  "profileSettingsDataSub": "Export, backup, import, health apps, steps",
+  "profileSettingsPrivacySub": "Crash reports, barcode lookups, updates",
+  "profileDevModeOn": "Developer mode on. It is under {settings} › {advanced}",
+  "@profileDevModeOn": {
+    "placeholders": {
+      "settings": {"type": "String"},
+      "advanced": {"type": "String"}
+    }
+  },
+  "dataBackupTitle": "Backup",
+  "dataImportTitle": "Import",
+  "dataExportRowSub": "Spreadsheets, heart rate, the database",
+  "dataBackupRowSub": "Automatic copies and backing up now",
+  "dataImportRowSub": "A file, or readings from your phone",
+  "dataStorageRowSub": "Raw readings and compacting",
+  "storageBreakdownGroup": "What's using space",
+  "storageOnDisk": "Database on disk",
+  "storageCatReadings": "Second-by-second readings",
+  "storageCatArchive": "Archived raw readings",
+  "storageCatRecordings": "ECG and workout routes",
+  "storageCatScores": "Scores and summaries",
+  "storageCatOther": "Everything else",
+  "storageCatFree": "Unused space",
+  "storageCatFreeSub": "Compact database gives this back to the phone",
+  "storageBreakdownApproxNote": "Estimated from the data each part holds. Indexes aren't included, and the sizes are approximate, so the parts won't match the file exactly",
+  "storageBreakdownFailed": "Couldn't measure this. Open the page again to retry",
+  "storageBreakdownIncomplete": "Some parts couldn't be measured and are left out. Open the page again to retry",
+  "rowOpensOutsideApp": "Opens outside the app",
+  "settingsLogDayRowTitle": "Day rolls over at",
+  "@settingsLogDayRowTitle": {
+    "description": "Settings row title: when the habits/journal day rolls over"
+  },
+  "settingsLogDayRowSub": "Habits, journal entries and your daily check-in count as the previous day until this time. Strain, sleep and recovery still follow the calendar day. Water, caffeine and alcohol follow the calendar day",
+  "@settingsLogDayRowSub": {
+    "description": "Settings row subtitle explaining the logging-day rollover"
+  },
+  "settingsLogDayMidnight": "Midnight",
+  "@settingsLogDayMidnight": {
+    "description": "Rollover value shown when the day changes at midnight"
+  },
+  "wellnessDayChanged": "The day changed while this was open. Reloaded; apply your edit again.",
+  "@wellnessDayChanged": {
+    "description": "Shown when the log day changed while the wellness tab was open and an edit was discarded"
+  },
+  "aiBriefingJournalReasonsTitle": "Include journal in the why",
+  "@aiBriefingJournalReasonsTitle": {
+    "description": "Switch row on the morning briefing screen: send journal-derived reasons to the model"
+  },
+  "aiBriefingJournalReasonsBody": "Lets the briefing mention what you logged yesterday, such as alcohol, when it explains your recovery. That entry is sent to your configured model host. Off: it is not added to new briefings.",
+  "@aiBriefingJournalReasonsBody": {
+    "description": "Subtitle under the journal-in-the-why switch"
+  },
+  "aiBriefingJournalReasonsSaveFailed": "Couldn't save that setting. Try again.",
+  "@aiBriefingJournalReasonsSaveFailed": {
+    "description": "Error under the journal-in-the-why switch when the choice could not be stored"
+  },
+  "settingsHrAlertRowTitle": "Heart rate alert",
+  "@settingsHrAlertRowTitle": {
+    "description": "Settings row title for the out-of-workout heart rate target alert"
+  },
+  "settingsHrAlertRowSub": "Notify when your heart rate is at or above a target while you are not in a workout. Only works while a heart rate sensor is connected and the app is running. A reminder you set, not a medical alert.",
+  "@settingsHrAlertRowSub": {
+    "description": "Settings row subtitle: what the heart rate alert does and its limits"
+  },
+  "settingsHrAlertRowValue": "{bpm} bpm",
+  "@settingsHrAlertRowValue": {
+    "description": "Value shown on the heart rate alert row, e.g. 150 bpm",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHrAlertDialogHint": "Target (bpm)",
+  "@settingsHrAlertDialogHint": {
+    "description": "Hint in the heart rate alert target dialog"
+  },
+  "settingsHrAlertRange": "Enter a value from 60 to 220 bpm",
+  "@settingsHrAlertRange": {
+    "description": "Validation message in the heart rate alert target dialog"
+  },
+  "settingsHrAlertNotifBlocked": "Notifications are blocked, so the alert cannot show. Allow them in system settings.",
+  "@settingsHrAlertNotifBlocked": {
+    "description": "Snackbar after setting a heart rate alert while notifications are blocked"
+  },
+  "settingsHrAlertTurnOff": "Turn off",
+  "@settingsHrAlertTurnOff": {
+    "description": "Button that turns the heart rate alert off"
+  },
+  "notifHrAlertBody": "Your heart rate is at or above your {bpm} bpm target.",
+  "@notifHrAlertBody": {
+    "description": "OS notification body when live heart rate is at or above the user's target",
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAutoPauseRowTitle": "Auto-pause",
+  "@settingsAutoPauseRowTitle": {
+    "description": "Settings row: pause a GPS workout by itself when you stop moving"
+  },
+  "settingsAutoPauseRowSub": "Pauses a GPS run, walk or ride when you stop and resumes once you are moving fast enough again",
+  "@settingsAutoPauseRowSub": {
+    "description": "Subtitle under the Auto-pause settings row"
+  },
+  "activityLiveAutoPaused": "Auto-paused",
+  "@activityLiveAutoPaused": {
+    "description": "Small label on the live workout screen while the session is paused by auto-pause"
+  },
+  "activityLiveAvgHrLabel": "avg bpm since start",
+  "@activityLiveAvgHrLabel": {
+    "description": "Caption under the live average heart rate figure on a distance workout"
+  },
+  "activityLiveSplitPaceLabel": "/{unit} this split",
+  "@activityLiveSplitPaceLabel": {
+    "description": "Caption under the live pace of the split in progress; unit is km or mi",
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "activityLiveSplitsTitle": "SPLITS",
+  "@activityLiveSplitsTitle": {
+    "description": "Small heading above the live list of completed splits"
+  },
+  "activityLiveCurrentSplit": "Current split: {distance} in {time}",
+  "@activityLiveCurrentSplit": {
+    "description": "The split in progress: distance covered so far, already with its unit (e.g. 0.30 km), and moving time",
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLiveMapRowTitle": "Live map",
+  "@settingsLiveMapRowTitle": {
+    "description": "Settings row: show a street map under the route on the live workout screen"
+  },
+  "settingsLiveMapRowSub": "Street map under your route during a workout with GPS. Asks CARTO for the tiles covering the map view. Off, the route draws on its own",
+  "@settingsLiveMapRowSub": {
+    "description": "Subtitle under the Live map settings row; says the tiles are requested from CARTO around the user's position"
+  },
+  "activityLiveMapRecentre": "Show the whole route",
+  "@activityLiveMapRecentre": {
+    "description": "Accessibility label of the button that puts the live map back to showing the whole route"
+  },
+  "sleepLiveStart": "Going to bed",
+  "@sleepLiveStart": {"description": "Sleep tab button: tap when getting into bed."},
+  "sleepLiveEnd": "I’m awake",
+  "@sleepLiveEnd": {"description": "Sleep tab button: tap on waking, saves the night's window."},
+  "sleepLiveSince": "In bed since {time}",
+  "@sleepLiveSince": {"description": "Shows when the going-to-bed tap was made. {time} is a clock time.", "placeholders": {"time": {"type": "String"}}},
+  "sleepLiveStartFailed": "Couldn’t save your bedtime. Try again.",
+  "@sleepLiveStartFailed": {"description": "Shown when the going-to-bed tap could not be saved."},
+  "sleepLiveCancel": "Cancel",
+  "@sleepLiveCancel": {"description": "Cancels the pending going-to-bed tap."},
+  "sleepLiveTooShort": "That was under 10 minutes, so nothing was saved. Cancel it, or keep going.",
+  "@sleepLiveTooShort": {"description": "Shown when the wake tap came within 10 minutes of the bed tap."},
+  "sleepLiveSaved": "Saved. If your band has this night stored, it scores after the next sync.",
+  "@sleepLiveSaved": {"description": "Shown after the wake tap stores the window."},
+  "sleepDetailWindowWaitingSync": "If your band has this night stored, it scores after the next sync.",
+  "@sleepDetailWindowWaitingSync": {"description": "Shown after a typed sleep window was stored for a day the band has no recordings for."},
+  "sleepDetailWindowWaitingTitle": "Saved",
+  "@sleepDetailWindowWaitingTitle": {"description": "Title of the saved-and-waiting card."},
+  "sleepLiveSavedScored": "Saved. This night is already scored.",
+  "@sleepLiveSavedScored": {"description": "Shown after the wake tap when the night was already scored by the re-derive."},
+  "importNoopDaysFailed": "{count, plural, one{1 day could not be calculated} other{{count} days could not be calculated}} (first: {date}, {detail})",
+  "@importNoopDaysFailed": {
+    "description": "Import report line when a backup's days could not be calculated: how many, the first date, and the underlying error text",
+    "placeholders": {
+      "count": {"type": "int"},
+      "date": {"type": "String"},
+      "detail": {"type": "String"}
+    }
+  },
+  "activityPackWeight": "Pack weight",
+  "@activityPackWeight": {
+    "description": "Label for the weight carried on a ruck: the stepper on the setup screen and the card on the finished workout"
+  },
+  "activityLoadShare": "{pct}% of your body weight",
+  "@activityLoadShare": {
+    "description": "Caption under the pack weight on a finished ruck: the pack as a share of the body weight banked with that session",
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "activityPackWeightSaveFailed": "Could not save the pack weight.",
+  "@activityPackWeightSaveFailed": {
+    "description": "Snackbar on a finished ruck when the pack weight the user stepped to could not be written; the number on screen is left as it was"
+  },
+  "homeRingRestingHr": "Resting HR",
+  "@homeRingRestingHr": {
+    "description": "Today ring label in no-scores mode: resting heart rate, short enough for a 96 pt ring column"
+  },
+  "sleepDetailAskUsualDuration": "Did you get your usual sleep duration?",
+  "@sleepDetailAskUsualDuration": {
+    "description": "No-scores mode: the sleep-duration row's question, comparing last night with the user's usual rather than a sleep need"
+  },
+  "workoutNoZonesTitle": "No zone minutes yet",
+  "@workoutNoZonesTitle": {
+    "description": "Vitals only: Activity › For you, empty state when no day this week has heart-rate zone minutes"
+  },
+  "workoutNoZonesBody": "Wear the band while you are awake and the minutes in each heart-rate zone show up here, one bar a day.",
+  "@workoutNoZonesBody": {
+    "description": "Vitals only: body of the empty zone-minutes card"
+  },
+  "workoutZonesByDayTitle": "Zone minutes by day",
+  "@workoutZonesByDayTitle": {
+    "description": "Vitals only: title of the seven-day chart of minutes in each heart-rate zone, one stacked bar per day"
+  },
+  "workoutZonesWeekLabel": "in zones, last 7 days",
+  "@workoutZonesWeekLabel": {
+    "description": "Vitals only: caption beside the week's total zone minutes, e.g. '312 min in zones this week'"
+  },
+  "workoutZonesByDayFootnote": "Minutes awake in each heart-rate zone, zone 1 at the bottom of each bar. ",
+  "@workoutZonesByDayFootnote": {
+    "description": "Vitals only: first sentence of the zone chart's footnote; a sentence about how many days were recorded follows it"
+  },
+  "workoutZonesPartialTitle": "Some days could not be read",
+  "@workoutZonesPartialTitle": {
+    "description": "Vitals only: title of the notice under the zone chart when some of the seven day reads failed"
+  },
+  "workoutZonesPartialBody": "Zone data for {days} of the last seven days failed to load, so the total leaves those days out. Nothing was deleted.",
+  "@workoutZonesPartialBody": {
+    "description": "Vitals only: body of that notice; the week total leaves the failed days out",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "workoutZonesDayFailed": "This day's zone data failed to load",
+  "@workoutZonesDayFailed": {
+    "description": "Vitals only: shown in place of a day's zone rows when that day's read failed"
+  },
+  "workoutZonesDayNone": "No zone minutes for this day",
+  "@workoutZonesDayNone": {
+    "description": "Vitals only: shown in place of the zone rows when the selected day on the zone chart has no zone minutes"
+  },
+  "workoutZoneMinutesTileLabel": "Zone min, 7 days",
+  "@workoutZoneMinutesTileLabel": {
+    "description": "Vitals only: Activity › History summary tile label under the total minutes in heart-rate zones over the last 7 days"
+  },
+  "workoutTonnageFootnoteOutroNoScores": "Exact for what you typed and worthless across exercises.",
+  "@workoutTonnageFootnoteOutroNoScores": {
+    "description": "Vitals only: end of the Mechanical load chart footnote, without the mention of strain and recovery"
+  },
+  "workoutLogPastBodyNoScores": "Enter the times yourself and it is measured from the heart rate recorded across them, like any other session.",
+  "@workoutLogPastBodyNoScores": {
+    "description": "Vitals only: body of the 'Did something the band missed?' card, saying measured instead of scored"
+  },
+  "logWorkoutMeasuredTitle": "Measured from what the band recorded",
+  "@logWorkoutMeasuredTitle": {
+    "description": "Vitals only: Log a past workout, title of the note saying the session comes from the band's recording"
+  },
+  "logWorkoutMeasuredBody": "Calories come from your heart rate within these times. Nothing is guessed from duration.",
+  "@logWorkoutMeasuredBody": {
+    "description": "Vitals only: body of that note, without strain"
+  },
+  "logWorkoutUnmeasuredSaved": "Saved. No heart rate was recorded over that window, so it has no calorie figure — the times are all this one carries.",
+  "@logWorkoutUnmeasuredSaved": {
+    "description": "Vitals only: shown after saving a logged workout whose window has no heart rate"
+  },
+  "logWorkoutImportedHrGoneNoScores": "Heart rate for this workout is no longer stored, so the band cannot measure it.",
+  "@logWorkoutImportedHrGoneNoScores": {
+    "description": "Vitals only: an imported workout's heart rate is no longer on the phone"
+  },
+  "logWorkoutUseBandHr": "Use band heart rate",
+  "@logWorkoutUseBandHr": {
+    "description": "Vitals only: title of the screen that re-measures an imported workout from the band's heart rate"
+  },
+  "settingsVitalsOnlyRowTitle": "Vitals only",
+  "@settingsVitalsOnlyRowTitle": {
+    "description": "Settings row title: on hides every score and shows measured vitals in their place"
+  },
+  "settingsVitalsOnlyRowSub": "Only shows vitals and hides scores. Scores are still calculated and saved",
+  "@settingsVitalsOnlyRowSub": {
+    "description": "Sub-line under the Vitals only row: scores are hidden, not deleted, and still computed"
+  },
+  "homeVitalsNotReadTitle": "No overnight vitals yet",
+  "@homeVitalsNotReadTitle": {
+    "description": "Today, Vitals only mode: title of the card shown when neither resting heart rate nor HRV was read overnight"
+  },
+  "guideHrZonesIntroVitals": "On the {tab} tab, the heart-rate zones screen sits behind {section}. It takes two taps.",
+  "@guideHrZonesIntroVitals": {
+    "description": "Heart-rate zones guide, Vitals only mode: one line under the guide title. {tab} is the in-app name of the Activity tab, {section} the 'Time in zones' heading there.",
+    "placeholders": {
+      "tab": {
+        "type": "String"
+      },
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "healthDaysWithDataVitals": "Days with data in the last 30 days",
+  "@healthDaysWithDataVitals": {
+    "description": "Health › Trends, Vitals only mode: caption under the 'N of 30 days' consistency bar, counting days the band recorded data (no scores are shown in this mode)"
+  },
+  "homeSleepPctOfAverage": "{pct}% of your {avg} average",
+  "@homeSleepPctOfAverage": {
+    "description": "Vitals only: caption under the Today sleep ring, the night as a percent of the person's average time asleep over recent nights.",
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSleepPctOfAverageCompact": "{pct}% of {avg} avg",
+  "@homeSleepPctOfAverageCompact": {
+    "description": "Vitals only: short form of homeSleepPctOfAverage for narrow rings and widgets. 'avg' abbreviates average.",
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "homeWhySleepShortTitle": "Shorter than your average",
+  "@homeWhySleepShortTitle": {
+    "description": "Vitals only: title of the Today row shown when last night's sleep was well under the person's average time asleep."
+  },
+  "homeWhySleepShortBody": "{asleep} asleep, {gap} under your {avg} average.",
+  "@homeWhySleepShortBody": {
+    "description": "Vitals only: body of that row: time asleep and how far under the average it was.",
+    "placeholders": {
+      "asleep": {
+        "type": "String"
+      },
+      "gap": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "wellnessHrvLastNight": "HRV last night",
+  "@wellnessHrvLastNight": {
+    "description": "Mind tab section title in Vitals only, in place of the stress score."
+  },
+  "wellnessOvernightHrv": "Overnight HRV",
+  "@wellnessOvernightHrv": {
+    "description": "Card label: last night's HRV (RMSSD) in Vitals only."
+  },
+  "wellnessNoHrvTitle": "No HRV reading last night",
+  "@wellnessNoHrvTitle": {
+    "description": "Vitals only: no overnight HRV for the night."
+  },
+  "wellnessNoHrvBody": "HRV is read from beat timing while you sleep, and last night produced no reading.",
+  "@wellnessNoHrvBody": {
+    "description": "Vitals only: why there is no overnight HRV."
+  },
+  "wellnessWeekdayHeadlineHrv": "{weekday}: HRV runs {delta} ms {direction} than your usual",
+  "@wellnessWeekdayHeadlineHrv": {
+    "description": "Vitals only: finding headline naming which weekday's overnight HRV differs from the median. delta is in ms.",
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "delta": {
+        "type": "String"
+      },
+      "direction": {
+        "type": "String"
+      }
+    }
+  },
+  "wellnessNothingSeparatedBodyVitals": "Everything you log is tested against your HRV, resting heart rate and sleep efficiency. Nothing has cleared the bar yet.",
+  "@wellnessNothingSeparatedBodyVitals": {
+    "description": "Vitals only: the empty state of What you log, which no longer tests against recovery."
+  },
+  "connectedAppsIntervalsSendsVitals": "Sends HRV, resting heart rate, sleep, SpO2, respiration and steps each day",
+  "@connectedAppsIntervalsSendsVitals": {
+    "description": "intervals.icu row subtitle when signed in with automatic sending, Vitals only on."
+  },
+  "connectedAppsIntervalsSendsScores": "Sends recovery, HRV, resting heart rate, sleep, SpO2, respiration and steps each day",
+  "@connectedAppsIntervalsSendsScores": {
+    "description": "intervals.icu row subtitle when signed in with automatic sending."
+  },
+  "connectedAppsIntervalsPitchVitals": "Send sleep, vitals, SpO2, respiration and steps (last 7 days at once), upload workouts",
+  "@connectedAppsIntervalsPitchVitals": {
+    "description": "intervals.icu row subtitle before sign-in, Vitals only on."
+  },
+  "connectedAppsIntervalsPitchScores": "Send recovery and sleep, upload workouts",
+  "@connectedAppsIntervalsPitchScores": {
+    "description": "intervals.icu row subtitle before sign-in."
+  },
+  "homeFirstWeekVitalsHrSensor": "Resting HR, if your watch has a heart-rate sensor: the morning after your first night",
+  "@homeFirstWeekVitalsHrSensor": {
+    "description": "First weeks card step in Vitals only, for a watch that may have no heart-rate sensor (Pebble 2 SE)."
+  },
+  "homeFirstWeekVitals": "Resting HR, and HRV if your band records it: the morning after your first night",
+  "@homeFirstWeekVitals": {
+    "description": "First weeks card step in Vitals only."
+  },
+  "homeFirstWeekUsualRange": "Your usual range: from night {night}",
+  "@homeFirstWeekUsualRange": {
+    "description": "First weeks card step in Vitals only. night is the night the usual range appears.",
+    "placeholders": {
+      "night": {
+        "type": "int"
+      }
+    }
+  },
+  "homeAnalyzingBodyVitals": "The data is in — sleep, resting HR and HRV are next.",
+  "@homeAnalyzingBodyVitals": {
+    "description": "Today status card while a derive runs, Vitals only."
+  },
+  "coachStarterVitals": "How do my resting HR and HRV compare with my usual?",
+  "@coachStarterVitals": {
+    "description": "Coach starter question in Vitals only."
+  },
+  "cycleComparisonNotCorrectionVitals": "A comparison, not a correction. Your readings are not adjusted by this, and nothing here is a training instruction.",
+  "@cycleComparisonNotCorrectionVitals": {
+    "description": "Cycle screen footnote in Vitals only."
+  },
+  "devicesPhoneCountingBodyVitals": "The phone counts steps and nothing else. Heart rate, sleep and temperature all abstain until a band is paired.",
+  "@devicesPhoneCountingBodyVitals": {
+    "description": "Devices screen, phone steps only, Vitals only."
+  },
+  "advancedIntroVitals": "Research views of the same data. Nothing here changes your readings.",
+  "@advancedIntroVitals": {
+    "description": "Advanced charts intro in Vitals only."
+  },
+  "notifMorningBriefVitalsBody": "Tap for last night's sleep and overnight vitals against your usual.",
+  "@notifMorningBriefVitalsBody": {
+    "description": "Morning briefing reminder body in Vitals only."
+  },
+  "notifJournalVitalsBody": "A minute of notes tonight helps OpenStrap spot patterns in your vitals.",
+  "@notifJournalVitalsBody": {
+    "description": "Journal reminder body in Vitals only."
+  },
+  "notifWindDownVitalsBody": "Time to start slowing down for the night.",
+  "@notifWindDownVitalsBody": {
+    "description": "Wind-down reminder body in Vitals only (no bedtime from sleep need)."
+  },
+  "homeComparisonUnavailable": "Comparison unavailable",
+  "@homeComparisonUnavailable": {
+    "description": "Vitals only ring caption when the usual-range or average read failed: the reading shows, the comparison does not."
+  },
+  "workoutNoZonesNeedAgeBody": "Heart-rate zones need your age, a maximum heart rate the band has measured, or zones you set yourself. Add your age in Profile, or set your own zones under \"How these are set\", to see minutes in each zone here.",
+  "@workoutNoZonesNeedAgeBody": {
+    "description": "Activity zones empty state in Vitals only when no zone boundaries exist (no age, no measured maximum, no zones set by the user). Names the How these are set link, which opens the screen where own zones are set."
+  },
+  "wellnessHrvLatestNight": "Latest HRV",
+  "@wellnessHrvLatestNight": {
+    "description": "Vitals only Wellness section heading when the HRV reading is from an older night than last night (the card names that night)."
+  },
+  "workoutZonesUnreadableTitle": "Heart-rate zones could not be read",
+  "@workoutZonesUnreadableTitle": {
+    "description": "Activity zones card title in Vitals only when the zone boundaries could not be read."
+  },
+  "workoutZonesUnreadableBody": "Your heart-rate zone data failed to load. Nothing was deleted; this is a read that went wrong, not missing data.",
+  "@workoutZonesUnreadableBody": {
+    "description": "Activity zones card body in Vitals only when the zone boundaries or the daily zone minutes could not be read."
+  },
+  "coachLocalServeNote": "Out of the box, Ollama and LM Studio only answer the computer they run on. To reach them from this phone, on a network you trust: in LM Studio, start the server and turn on \"Serve on Local Network\"; for Ollama, set OLLAMA_HOST=0.0.0.0 and restart it.",
+  "@coachLocalServeNote": {
+    "description": "Coach AI settings: under the API key field while a local endpoint is set. How to let Ollama or LM Studio take requests from the Wi-Fi."
+  },
+  "guideCoachTitle": "How to set up the AI coach",
+  "@guideCoachTitle": {
+    "description": "Title of the navigation guide for connecting the AI coach to a model."
+  },
+  "guideCoachIntro": "Connect the coach to a model: one on your own computer, your ChatGPT plan, or a provider with your own key.",
+  "@guideCoachIntro": {
+    "description": "One line under the AI coach guide title."
+  },
+  "guideCoachStep1": "Tap your profile icon at the top right (**{profile}**).",
+  "@guideCoachStep1": {
+    "description": "Step 1 caption. {profile} is the accessible name of the round profile picture at the top right.",
+    "placeholders": {
+      "profile": {
+        "type": "String",
+        "description": "Accessible name of the profile picture button"
+      }
+    }
+  },
+  "guideCoachAppSettings": "Under **{settings}**, tap **{appSettings}**.",
+  "@guideCoachAppSettings": {
+    "description": "Step 2 caption. {settings} is the Settings group on Profile, {appSettings} its App settings row (it holds Connected apps).",
+    "placeholders": {
+      "settings": {
+        "type": "String",
+        "description": "Name of the Settings group"
+      },
+      "appSettings": {
+        "type": "String",
+        "description": "Name of the App settings row"
+      }
+    }
+  },
+  "guideCoachStep2": "Tap **{connectedApps}**.",
+  "@guideCoachStep2": {
+    "description": "Step 2 caption. {connectedApps} is the Profile row that opens Connected apps.",
+    "placeholders": {
+      "connectedApps": {
+        "type": "String",
+        "description": "Name of the Connected apps row"
+      }
+    }
+  },
+  "guideCoachStep3": "Tap **{aiCoach}**.",
+  "@guideCoachStep3": {
+    "description": "Step 3 caption. {aiCoach} is the AI coach row in Connected apps.",
+    "placeholders": {
+      "aiCoach": {
+        "type": "String",
+        "description": "Name of the AI coach row"
+      }
+    }
+  },
+  "guideCoachStep4": "Under **{where}**, choose where your model runs: **{ollama}** or LM Studio on your own computer, ChatGPT with your ChatGPT plan, or OpenAI, Anthropic or OpenRouter with your own key. If ChatGPT isn't set up yet, choosing it starts its sign-in straight away.",
+  "@guideCoachStep4": {
+    "description": "Step 4 caption. {where} is the section heading listing the model choices; {ollama} the first choice. Ollama, LM Studio, ChatGPT, OpenAI, Anthropic and OpenRouter are brand names: do not translate.",
+    "placeholders": {
+      "where": {
+        "type": "String",
+        "description": "Heading of the model choices section"
+      },
+      "ollama": {
+        "type": "String",
+        "description": "Name of the first model choice"
+      }
+    }
+  },
+  "guideCoachLocalAddress": "Ollama and LM Studio run on your computer, not on this phone: first set it up as the note under **{apiKey}** says. Then tap **{baseUrl}** and replace \"localhost\" with your computer's address on your Wi-Fi, for example 192.168.1.20. Leave **{apiKey}** empty unless your server asks for a key.",
+  "@guideCoachLocalAddress": {
+    "description": "AI coach guide step: a model on the user's own computer. {baseUrl} is the address field, {apiKey} the key field (not needed locally).",
+    "placeholders": {
+      "baseUrl": {
+        "type": "String",
+        "description": "Label of the Base URL field"
+      },
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field when no key is needed"
+      }
+    }
+  },
+  "guideCoachPasteKey": "Tap **{apiKey}** and paste the key you created on your provider's website. Keys usually start with \"sk-\".",
+  "@guideCoachPasteKey": {
+    "description": "AI coach guide step: paste an API key. {apiKey} is the key field.",
+    "placeholders": {
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field"
+      }
+    }
+  },
+  "guideCoachOpenRouter": "Tap **{signIn}** and log in to OpenRouter in the browser that opens. If you already have an OpenRouter key, paste it into **{apiKey}** instead.",
+  "@guideCoachOpenRouter": {
+    "description": "AI coach guide step for OpenRouter. {signIn} is the OpenRouter sign-in button, {apiKey} the key field.",
+    "placeholders": {
+      "signIn": {
+        "type": "String",
+        "description": "Name of the OpenRouter sign-in button"
+      },
+      "apiKey": {
+        "type": "String",
+        "description": "Label of the API key field"
+      }
+    }
+  },
+  "guideCoachChatgpt": "Read OpenAI's terms and tap **{agree}**, then sign in to ChatGPT in the browser. If no terms sheet appeared, tap **{continueButton}** first. You come back here once you're signed in.",
+  "@guideCoachChatgpt": {
+    "description": "AI coach guide step for ChatGPT. {continueButton} is the ChatGPT sign-in button, {agree} the button on the OpenAI terms sheet.",
+    "placeholders": {
+      "continueButton": {
+        "type": "String",
+        "description": "Name of the ChatGPT sign-in button"
+      },
+      "agree": {
+        "type": "String",
+        "description": "Name of the button that accepts the OpenAI terms"
+      }
+    }
+  },
+  "guideCoachListModels": "Tap **{listModels}** to fetch the models you can use. If an error shows, check the address or key above, or with ChatGPT, your sign-in.",
+  "@guideCoachListModels": {
+    "description": "AI coach guide step. {listModels} is the button that lists models.",
+    "placeholders": {
+      "listModels": {
+        "type": "String",
+        "description": "Name of the List models button"
+      }
+    }
+  },
+  "guideCoachPickModel": "Tap the model you want in the list below **{model}**. You can also type its exact name into the field; a model on your computer must already be installed there.",
+  "@guideCoachPickModel": {
+    "description": "AI coach guide step. {model} is the label of the model field; the list of models is below it.",
+    "placeholders": {
+      "model": {
+        "type": "String",
+        "description": "Label of the model field"
+      }
+    }
+  },
+  "guideCoachSave": "Tap **{save}**. The coach now uses this model.",
+  "@guideCoachSave": {
+    "description": "AI coach guide step. {save} is the Save button.",
+    "placeholders": {
+      "save": {
+        "type": "String",
+        "description": "Name of the Save button"
+      }
+    }
+  },
+  "guideCoachAltBody": "While the coach is not set up, **{chip}** on **{today}** opens the same screen.",
+  "@guideCoachAltBody": {
+    "description": "Footer card body (another way in). {chip} is the button on the Today tab, {today} the Today tab.",
+    "placeholders": {
+      "chip": {
+        "type": "String",
+        "description": "Name of the Set up the coach button"
+      },
+      "today": {
+        "type": "String",
+        "description": "Today tab name"
+      }
+    }
+  },
+  "guideCoachMissingTitle": "Don't see \"{where}\"?",
+  "@guideCoachMissingTitle": {
+    "description": "Footer card title (the \"Don't see it?\" help). {where} is the section heading listing the model choices.",
+    "placeholders": {
+      "where": {
+        "type": "String",
+        "description": "Heading of the model choices section"
+      }
+    }
+  },
+  "guideCoachMissingBody": "On an iPhone, the choices are hidden while **{apple}** is switched on, because the coach then uses Apple's on-device model. Switch it off to choose another model.",
+  "@guideCoachMissingBody": {
+    "description": "Footer card body. {apple} is the name of the Apple on-device model switch.",
+    "placeholders": {
+      "apple": {
+        "type": "String",
+        "description": "Name of the Apple Intelligence switch"
+      }
+    }
+  },
+  "guideCoachDataTitle": "Where does my data go?",
+  "@guideCoachDataTitle": {
+    "description": "Footer card title of the AI coach guide: where the data is sent."
+  },
+  "guideCoachDataBody": "With a model on your own computer, your questions and the rows the coach reads go over your Wi-Fi to that computer. If that model is a cloud model served through Ollama or LM Studio, they go on to its provider. With ChatGPT or a cloud provider, they go straight to that provider, never through OpenStrap. **{sent}** in the coach's menu shows the data sent for the current briefing.",
+  "@guideCoachDataBody": {
+    "description": "Footer card body. {sent} is the coach menu row that shows what was sent.",
+    "placeholders": {
+      "sent": {
+        "type": "String",
+        "description": "Name of the coach menu row that shows what was sent"
+      }
+    }
+  },
+  "activityMachineDistanceHint": "Read off the treadmill, entered by you",
+  "@activityMachineDistanceHint": {
+    "description": "Line under Distance on a finished treadmill ruck: the figure is what the machine displayed, typed in by the user, not measured by the app"
+  },
+  "activityDistanceSaveFailed": "Could not save the distance.",
+  "@activityDistanceSaveFailed": {
+    "description": "Snackbar on a finished treadmill ruck when the distance the user typed could not be written; the number on screen is left as it was"
+  },
+  "healthVo2maxSub": "From your recent runs",
+  "@healthVo2maxSub": {
+    "description": "Sub line under the VO2max row when no fitness age can be shown."
+  },
+  "healthVo2maxFitnessAge": "Fitness age {age} · from your recent runs",
+  "@healthVo2maxFitnessAge": {
+    "description": "Sub line under the VO2max row: the age whose average healthy VO2max matches the wearer's.",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  }
 }

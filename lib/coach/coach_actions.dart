@@ -54,7 +54,23 @@ class CoachActions {
   static double? num_(Object? v) {
     if (v == null) return null;
     if (v is num) return v.isFinite ? v.toDouble() : null;
-    return double.tryParse(v.toString().trim());
+    final d = double.tryParse(v.toString().trim());
+    // tryParse reads 'NaN' and 'Infinity' as numbers.
+    return d != null && d.isFinite ? d : null;
+  }
+
+  /// An amount (food, dose): absent is fine, anything else must be a finite
+  /// number >= 0. Refused rather than dropped, so the confirmed entry is the
+  /// stored one.
+  static double? amount(Map<String, dynamic> a, String key) {
+    if (str(a[key]).isEmpty) return null;
+    final v = num_(a[key]);
+    if (v == null || v < 0) {
+      throw CoachActionError(
+        '"$key" must be a number of 0 or more; got ${a[key]}.',
+      );
+    }
+    return v;
   }
 
   /// A local day label, defaulting to today. Rejects anything that is not
@@ -63,9 +79,13 @@ class CoachActions {
   /// (e.g. "2026-02-30"): `DateTime` silently normalizes out-of-range
   /// components instead of throwing, so `epochOf` would land on a different
   /// real day than the string stored here.
-  static String day(Object? v, {DateTime? now}) {
+  ///
+  /// [rolloverMin] is the logging-day rollover (journal/habits/check-in only):
+  /// the default day is then the log day, matching what the journal screen and
+  /// `markJournalDone` use. Nutrition and meds leave it 0 (calendar day).
+  static String day(Object? v, {DateTime? now, int rolloverMin = 0}) {
     final s = str(v);
-    if (s.isEmpty) return todayLabel(now ?? DateTime.now());
+    if (s.isEmpty) return logDayLabel(now, rolloverMin);
     final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(s);
     if (m == null) {
       throw CoachActionError(
@@ -292,24 +312,29 @@ class CoachActions {
       );
     }
     final at = str(a['time']).isEmpty ? null : minuteOfDay(a['time']);
+    // A portion with no unit was stored as grams the user never said.
+    final unit = str(a['unit']);
+    if (str(a['quantity']).isNotEmpty && unit.isEmpty) {
+      throw CoachActionError('A quantity needs a unit (g, ml, piece…).');
+    }
     final e = FoodEntry(
       id: NutritionDb.newId(),
       date: d,
       meal: meal,
       label: label,
       atTs: at == null ? null : epochOf(d, at),
-      quantity: num_(a['quantity']),
-      unit: str(a['unit']).isEmpty ? 'g' : str(a['unit']),
-      kcal: num_(a['kcal']),
-      proteinG: num_(a['protein_g']),
-      carbsG: num_(a['carbs_g']),
-      fatG: num_(a['fat_g']),
-      fibreG: num_(a['fibre_g']),
-      sugarG: num_(a['sugar_g']),
-      satFatG: num_(a['sat_fat_g']),
-      sodiumMg: num_(a['sodium_mg']),
-      ironMg: num_(a['iron_mg']),
-      calciumMg: num_(a['calcium_mg']),
+      quantity: amount(a, 'quantity'),
+      unit: unit.isEmpty ? 'g' : unit,
+      kcal: amount(a, 'kcal'),
+      proteinG: amount(a, 'protein_g'),
+      carbsG: amount(a, 'carbs_g'),
+      fatG: amount(a, 'fat_g'),
+      fibreG: amount(a, 'fibre_g'),
+      sugarG: amount(a, 'sugar_g'),
+      satFatG: amount(a, 'sat_fat_g'),
+      sodiumMg: amount(a, 'sodium_mg'),
+      ironMg: amount(a, 'iron_mg'),
+      calciumMg: amount(a, 'calcium_mg'),
       // `manual` and confirmed: the user approved this exact entry at the
       // confirmation gate, which is what `confirmed` records. It is NOT
       // `verified` — that word means a manufacturer or USDA record, and a
@@ -338,15 +363,37 @@ class CoachActions {
   ///
   /// Water is loggable here and is scored NOWHERE. There is no hydration score
   /// in this app and there is not going to be one.
+  /// Intake doses: what the coach logs ADDS to the day's total, the same as the
+  /// `+` button and the wrist double-tap.
+  static const intakeFields = {'water_ml', 'caffeine_mg', 'alcohol_units'};
+
+  /// The day [logJournalFields] writes to. Resolved by the caller before the
+  /// confirmation so the shown date and the written date are the same value.
+  static String journalFieldsDay(Map<String, dynamic> a, int rolloverMin) {
+    final raw = a['fields'];
+    final intakeOnly = raw is Map &&
+        raw.keys.every((k) => intakeFields.contains(str(k)));
+    return day(a['date'], rolloverMin: intakeOnly ? 0 : rolloverMin);
+  }
+
   static Future<String> logJournalFields(
     LocalRepository repo,
-    Map<String, dynamic> a,
-  ) async {
-    final d = day(a['date']);
+    Map<String, dynamic> a, {
+    int rolloverMin = 0,
+  }) async {
     final raw = a['fields'];
     if (raw is! Map || raw.isEmpty) {
       throw CoachActionError('No fields given.');
     }
+    // Water, caffeine and alcohol are read back by Nutrition on the calendar
+    // day, so a call that only logs those stays on it.
+    // A mixed call splits per key: intake on the calendar day, the rest on the
+    // log day.
+    final intakeOnly = raw.keys.every((k) => intakeFields.contains(str(k)));
+    final d = day(a['date'], rolloverMin: intakeOnly ? 0 : rolloverMin);
+    final intakeDay = a['intake_date'] != null
+        ? day(a['intake_date'])
+        : day(a['date']);
     final known = {for (final f in await repo.getJournalFields()) f.key: f};
     final at = str(a['time']).isEmpty ? null : minuteOfDay(a['time']);
     final updates = <String, JournalMetricValue>{};
@@ -377,8 +424,51 @@ class CoachActions {
       );
       written.add(key);
     }
-    await repo.editJournalMetrics(d, (day) => day.addAll(updates));
-    return jsonEncode({'saved': true, 'date': d, 'fields': written});
+    final totals = <String, double>{};
+    // Absolute writes first: a retry after a failed intake write must not
+    // add the dose twice.
+    // Same day: one edit, so a cap failure leaves nothing written.
+    final split = d != intakeDay;
+    for (final isIntake in split ? [false, true] : [null]) {
+      final part = {
+        for (final e in updates.entries)
+          if (isIntake == null || intakeFields.contains(e.key) == isIntake)
+            e.key: e.value,
+      };
+      if (part.isEmpty) continue;
+      await repo.editJournalMetrics(isIntake == true ? intakeDay : d, (day) {
+      for (final e in part.entries) {
+        final prev = day[e.key];
+        if (!intakeFields.contains(e.key) || prev == null) {
+          day[e.key] = e.value;
+          if (intakeFields.contains(e.key)) totals[e.key] = e.value.value;
+          continue;
+        }
+        // "I drank a litre" is another litre, not the day's total.
+        final sum = prev.value + e.value.value;
+        final max = known[e.key]!.max;
+        if (sum > max) {
+          throw CoachActionError(
+            'That makes ${e.key} $sum today, over the ${max % 1 == 0 ? max.toInt() : max} limit. '
+            '${split ? 'The intake was not saved.' : 'Nothing was saved.'}',
+          );
+        }
+        // The time held is the LATEST dose, so an earlier one never moves it.
+        final was = prev.atMinuteOfDay, now = e.value.atMinuteOfDay;
+        day[e.key] = JournalMetricValue(
+          sum,
+          atMinuteOfDay: was == null || (now != null && now > was) ? now : was,
+        );
+        totals[e.key] = sum;
+      }
+      });
+    }
+    return jsonEncode({
+      'saved': true,
+      'date': d,
+      'fields': written,
+      if (totals.isNotEmpty) 'day_totals': totals,
+    });
   }
 
   // ── workouts ───────────────────────────────────────────────────────────────
@@ -470,7 +560,7 @@ class CoachActions {
     if (name.isEmpty) throw CoachActionError('A medication needs a name.');
     final minute = minuteOfDay(a['time']);
     final days = medicationWeekdays(a['weekdays'] as List?);
-    final dose = num_(a['dose_value']);
+    final dose = amount(a, 'dose_value');
     var key = MedDb.keyFor(name);
     // ADD, not replace. `putDef` writes the whole row, so building a fresh
     // MedDef here meant a second "add paracetamol at 22:00" silently deleted
@@ -508,7 +598,9 @@ class CoachActions {
             : (str(a['kind']) == 'supplement' ? 'supplement' : 'medication'),
         schedule: schedule,
         note: existing?.note ?? '',
-        active: existing?.active ?? true,
+        // Adding a dose means the person takes it again. A paused med kept
+        // paused would save, confirm, and never show up anywhere.
+        active: true,
         createdAt: existing?.createdAt,
       ),
     );

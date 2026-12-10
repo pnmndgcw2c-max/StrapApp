@@ -17,15 +17,22 @@ const _mustTravel = {
   'onboard.skipped_pairing', 'onboard.saw_profile_setup',
   'backup.cadence', 'gesture_double_tap', 'band.strap_name',
   'health_sync', 'phone_steps', 'cycle_tracking_enabled', 'update_checks_enabled',
-  'nutrition.barcode_lookup', 'share.map_tiles', 'dev.mode',
+  'nutrition.barcode_lookup', 'share.map_tiles.carto', 'dev.mode',
   // The user's opt-in, with when it was given. Restored imports are fenced by
   // alert_after_ts, so a restored timestamp cannot log old naps.
   'activity.nap_auto_log_since_sec',
+  'alarm.back_to_sleep_enabled',
   'coach_api', 'coach_model', 'coach_timeout_seconds',
   'coach_use_apple', 'coach_use_chatgpt',
   'ai_morning_enabled', 'ai_morning_min', 'ai_evening_enabled', 'ai_evening_min',
   'ai_journal_enabled', 'ai_journal_min',
-  'workout.zone_alert_enabled', 'workout.zone_alert_target_zone', 'workout.rpe_skips',
+  // A user setting: the day boundary they chose travels with their habits.
+  'log_day_rollover_min',
+  // Only the target travels; the last-fired stamp stays on the phone.
+  'hr_alert.target',
+  'workout.zone_alert_enabled', 'workout.zone_alert_target_zone', 'workout.auto_pause', 'workout.ghost_buzz', 'workout.rpe_skips',
+  'workout.interval_buzz', 'workout.interval_last', 'workout.routines', 'workout.show_map', 'workout.live_map',
+  'workout.load_carried_last',
   'notif_health', 'notif_recovery', 'notif_reminders', 'notif_device',
   'notif_quiet_enabled', 'notif_quiet_start', 'notif_quiet_end',
   'notif_critical_override', 'notif_water', 'notif_water_interval',
@@ -35,7 +42,10 @@ const _mustTravel = {
   'notif_relay_enabled', 'notif_relay_packages',
   'ui.shell_tab.v2', 'ui.recap_range', 'ui.workouts_range',
   'ui.wearable_show_estimates', 'ui.wearable_side_by_side',
-  'sleep_hmm_stages',
+  // Settings › Vitals only: the user's choice, restored with the rest.
+  'ui.vitals_only',
+  'ui.whats_new_seen_version',
+  'sleep.bedtime_guard_enabled', 'sleep_hmm_stages',
   'rough_night.ask', 'rough_night.dismissed',
   // Existing history/dedupe state travels to avoid repeated alerts/imports.
   'ai.journal_done_day', 'last_recovery_notif_day', 'last_stepgoal_day',
@@ -52,6 +62,7 @@ const _mustTravel = {
   'notif_osid:health:2026-09-21:low_read', 'notif_osslot:health:0',
   'notif_osnext:health', 'ui.metric_tab.sleep',
   'nudge.discord.dismissed', 'nudge.discord.last_shown_ms',
+  'nudge.telemetry.dismissed',
   'ai.briefing.morning',
   // Serial-scoped ECG safety guards must survive so reconnect still cleans up
   // a possibly active publisher. These are separate from alarm arm receipts.
@@ -60,24 +71,30 @@ const _mustTravel = {
   // the marks must too, or every weighing is written again as a duplicate.
   'health_weight_exported:d1', 'health_weight_attempts:d1',
   'health_weight_maybe_landed:d1', 'health_weight_trimmed:d1',
+  // Heart rate broadcast mirror; the strap's reading wins on connect.
+  'band.hr_broadcast.AA:BB',
   'future.setting',
 };
 
 const _mustStay = {
-  'device_alerts.low_armed',
+  'device_alerts.low_armed', 'hr_alert.last_fired_ms',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
   'paired_worn_on', 'ble.ask_add_pending',
-  'consent_telemetry', 'consent_health_data', 'consent_chosen',
+  'consent_telemetry', 'consent_health_data', 'consent_chosen', 'ai_journal_reasons',
   'coach_api_key_present', 'coach_chatgpt_present', 'coach_chatgpt_client_id',
   'coach_chatgpt_host_id', 'coach_chatgpt_welcomed', 'coach_base_url', 'companion_url',
   'backup.folder', 'backup.last_run_ms', 'backup.last_error', 'health_upload_last_ts',
   'alarm_schedule_cleared', 'alarm_epoch', 'alarm_epoch_confirmed', 'alarm_set_at_ms',
   'alarm_remote_id',
   'alarm_pending_until', 'alarm_latch_alert', 'alarm_probe_pending', 'alarm_fired_at',
-  'smart_wake_fired_epoch',
+  'smart_wake_fired_epoch', 'bedtime_guard_budget',
   'live.session_draft', 'live_session_checkpoint', 'telemetry_outbox',
+  'sleep_live_start_ts',
   // Permission and grant are per install.
   'health_weight_perm_asked', 'health_weight_grant_seen',
+  // Tied to a sign-in, bridge or permission that is per install.
+  'intervals_icu_auto_push', 'hue_room',
+  'integration_weather_on', 'integration_calendar_on',
 };
 
 // Interpolated keys, including ones hidden behind key-building helpers.
@@ -116,6 +133,7 @@ const _indirectKeys = <String, List<String>>{
   'lib/health/health_import_state.dart:what.key': [
     'health_import_profile_at', 'health_import_workouts_at'],
   'lib/notify/notification_prefs.dart:_kBatteryPct': ['notif_battery_pct'],
+  'lib/state/app_state.dart:key': ['band.hr_broadcast.AA:BB'],
   'lib/state/app_state.dart:_kHealthSync': ['health_sync'],
   'lib/state/app_state.dart:kSleepHmmStagesPref': ['sleep_hmm_stages'],
   'lib/sync/paired_device.dart:_kWornOn': ['paired_worn_on'],
@@ -230,8 +248,11 @@ void main() {
     await copy.close();
     await env.wipe();
     final restored = await LocalDb.importFromDbFile(path);
-    expect(restored.keysWritten, _mustTravel);
-    expect((await allPrefs()).keys.toSet(), _mustTravel);
+    // Weighing export state is backed up but a restore leaves it behind.
+    final restoredKeys =
+        _mustTravel.where((k) => !k.startsWith('health_weight_')).toSet();
+    expect(restored.keysWritten, restoredKeys);
+    expect((await allPrefs()).keys.toSet(), restoredKeys);
   });
 
   test('denylisted keys are real and each has a reason', () {

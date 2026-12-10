@@ -14,6 +14,8 @@ import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:openstrap_edge/state/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final _onset = DateTime(2026, 5, 19, 23, 7).millisecondsSinceEpoch ~/ 1000;
 
@@ -68,6 +70,28 @@ Finder _rangeText(String plain) => find.byWidgetPredicate((w) =>
     (w.data ?? '').replaceAll('\u2060', '').replaceAll('\u00A0', ' ') == plain);
 
 void main() {
+  // No-scores mode words the duration row against your usual, not a need.
+  testWidgets('no-scores asks about your usual sleep duration', (t) async {
+    SharedPreferences.setMockInitialValues({'ui.vitals_only': true});
+    await Prefs.reload();
+    addTearDown(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Prefs.reload();
+    });
+    await _pump(
+      t,
+      SleepData(
+        day: '2026-05-20',
+        night: _night(),
+        tstHistory: [for (var i = 0; i < 20; i++) 400 + i * 5],
+        deepHistory: _flat(20, 85),
+        effHistory: _flat(20, 91),
+      ),
+    );
+    expect(find.text('Did you get your usual sleep duration?'), findsOneWidget);
+    expect(find.text('Did you sleep enough?'), findsNothing);
+  });
+
   testWidgets('a measure inside the middle half of your nights is typical',
       (t) async {
     await _pump(
@@ -365,6 +389,60 @@ void main() {
     expect(find.text('ASLEEP OF THAT'), findsOneWidget);
   });
 
+  Map<String, dynamic> withPeriods(int mainMin, List<int> others, int total) =>
+      {
+        ..._night(),
+        'total_asleep_min': total,
+        'periods': [
+          {'is_main': true, 'duration_min': mainMin},
+          for (final o in others) {'is_main': false, 'duration_min': o},
+        ],
+      };
+
+  testWidgets('a second sleep the same day is added under the total, once',
+      (t) async {
+    // 443 min main + 240 min second sleep = 683 min (11h 23m) in all.
+    await _pump(
+      t,
+      SleepData(day: '2026-05-20', night: withPeriods(443, [240], 683)),
+    );
+    expect(find.textContaining('Plus 4h'), findsOneWidget);
+    expect(find.textContaining('11h 23m in all'), findsOneWidget);
+  });
+
+  testWidgets('other sleep comes from the periods, so a clamped main does not '
+      'hide it', (t) async {
+    // The headline duration (600) is bigger than the bounded main period (480):
+    // total - duration_min would read 0 and drop the line.
+    await _pump(
+      t,
+      SleepData(
+        day: '2026-05-20',
+        night: {...withPeriods(480, [120], 600), 'duration_min': 600},
+      ),
+    );
+    expect(find.textContaining('Plus 2h'), findsOneWidget);
+  });
+
+  testWidgets('no line without a total, without periods, or for a few minutes '
+      'of nap', (t) async {
+    await _pump(t, SleepData(day: '2026-05-20', night: _night()));
+    expect(find.textContaining('other sleep'), findsNothing);
+    await _pump(
+      t,
+      SleepData(day: '2026-05-20', night: withPeriods(443, [10], 453)),
+    );
+    expect(find.textContaining('other sleep'), findsNothing);
+    await _pump(
+      t,
+      SleepData(
+        day: '2026-05-20',
+        night: {...withPeriods(443, [240], 683)}..remove('total_asleep_min'),
+      ),
+    );
+    expect(find.textContaining('other sleep'), findsNothing);
+  });
+
   // ── SLP-02 · settling time, forced windows only ───────────────────────────
 
   testWidgets('sleep-onset latency is banded, and only on your own window',
@@ -575,6 +653,18 @@ void main() {
   });
 
   group('correctedSleepWindow', () {
+    test('an overlong live tap does not push the wake a day late', () {
+      // bed tap Dec 1 23:00, wake tap Dec 2 21:00; user picks 23:00 and 07:00
+      final (on, off) = correctedSleepWindow(
+        DateTime(2026, 12, 1, 23, 0),
+        DateTime(2026, 12, 2, 21, 0),
+        const TimeOfDay(hour: 23, minute: 0),
+        const TimeOfDay(hour: 7, minute: 0),
+      );
+      expect(on, DateTime(2026, 12, 1, 23, 0));
+      expect(off, DateTime(2026, 12, 2, 7, 0));
+    });
+
     test('a bedtime moved past midnight stays on the same night', () {
       final (on, off) = correctedSleepWindow(
         DateTime(2026, 3, 1, 23, 50),
@@ -713,6 +803,13 @@ void main() {
     await t.tap(b);
     await t.pumpAndSettle();
     // The same pickers as "Change the times", seeded on the night before.
+    expect(find.text('WHEN YOU GOT INTO BED'), findsOneWidget);
+  });
+
+  testWidgets('a day with no row at all still offers "I was asleep"', (t) async {
+    await _pump(t, const SleepData());
+    await t.tap(find.widgetWithText(TextButton, 'I was asleep'));
+    await t.pumpAndSettle();
     expect(find.text('WHEN YOU GOT INTO BED'), findsOneWidget);
   });
 

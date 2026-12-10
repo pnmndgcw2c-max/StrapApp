@@ -9,19 +9,27 @@
 // tier would have to be sold. What replaces them is what this app actually
 // knows — how much it has measured, and from what.
 
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../state/locale_controller.dart';
+import '../skeleton/guide_plot.dart' show GuideDecoration;
 import '../ui2.dart';
-import '../screens/coach.dart' show CoachSetup, coachSubtitle;
 import '../guides/guide_catalogue.dart' show bandGenerationOf;
 import '../guides/help_screen.dart' show HelpScreen;
 import '../screens/home_screen.dart' show deviceBatteryOf;
-import 'data.dart';
 import 'devices.dart';
 import 'settings.dart';
 
@@ -33,10 +41,20 @@ class SetRow extends StatelessWidget {
   final Color color;
   final String title, sub, value;
   final bool danger, chevron;
+
+  /// Opens outside the app (a browser, another app): the chevron becomes an
+  /// up-right arrow, and a screen reader is told.
+  final bool external;
   final VoidCallback? onTap;
 
   /// Replaces the value and chevron (e.g. a [Switch]).
   final Widget? trailing;
+
+  /// An in-place on/off switch in the trailing slot. When set, the row shows
+  /// the switch instead of an "On"/"Off" value and a chevron — a setting you
+  /// flip, not a door you open. [onTap] flips it. Ignored when [trailing] is
+  /// set.
+  final bool? toggle;
 
   /// A brand mark in place of [icon] — Lucide has no GitHub/Discord/Reddit
   /// logo, and a generic glyph standing in for one of those is worse than
@@ -49,7 +67,9 @@ class SetRow extends StatelessWidget {
       this.value = '',
       this.danger = false,
       this.chevron = true,
+      this.external = false,
       this.trailing,
+      this.toggle,
       this.onTap})
       : glyph = null;
 
@@ -59,17 +79,22 @@ class SetRow extends StatelessWidget {
       this.value = '',
       this.danger = false,
       this.chevron = true,
+      this.external = false,
       this.onTap})
       : icon = null,
-        trailing = null;
+        trailing = null,
+        toggle = null;
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     final accent = danger ? C.red : color;
+    final label = sub.isEmpty ? title : '$title. $sub';
     return Pressable(
       onTap: onTap,
-      semanticLabel: sub.isEmpty ? title : '$title. $sub',
+      semanticLabel: external
+          ? '$label. ${AppLocalizations.of(c)?.rowOpensOutsideApp ?? 'Opens outside the app'}'
+          : label,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: S.x3),
         child: Row(children: [
@@ -89,7 +114,7 @@ class SetRow extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title,
                   style: F.body.copyWith(color: danger ? p.on(C.red) : p.ink)),
-              if (value.isNotEmpty && bigText(c))
+              if (value.isNotEmpty && toggle == null && bigText(c))
                 Text(value,
                     style: F.cap.copyWith(
                         color: p.ink3, fontWeight: FontWeight.w600)),
@@ -103,19 +128,78 @@ class SetRow extends StatelessWidget {
           // The value moves UNDER the title at accessibility sizes instead —
           // "2026-08-16 04:12" is arbitrary-length, and at 3.1× it pushed
           // itself and the chevron off the right of every settings screen.
+          // A switch fills the trailing slot like any other `trailing`, and
+          // takes the place of the "On"/"Off" value + chevron for an in-place
+          // boolean setting.
+          if (trailing == null && toggle != null) ...[
+            const SizedBox(width: S.x2),
+            OnOffSwitch(on: toggle!),
+          ],
           if (trailing != null) ...[
             const SizedBox(width: S.x2),
             trailing!,
           ],
-          if (trailing == null && value.isNotEmpty && !bigText(c)) ...[
+          if (trailing == null &&
+              toggle == null &&
+              value.isNotEmpty &&
+              !bigText(c)) ...[
             const SizedBox(width: S.x2),
             Text(value, style: F.cap.copyWith(color: p.ink3)),
           ],
-          if (trailing == null && chevron && !danger) ...[
+          if (trailing == null && toggle == null && chevron && !danger) ...[
             const SizedBox(width: S.x2),
-            Icon(LucideIcons.chevronRight, size: 17, color: p.ink3),
+            Icon(
+                external
+                    ? LucideIcons.arrowUpRight
+                    : LucideIcons.chevronRight,
+                size: 17,
+                color: p.ink3),
           ],
         ]),
+      ),
+    );
+  }
+}
+
+/// The app's on/off switch: a pill with a sliding knob, green when on. Purely
+/// visual — the row's own [Pressable] carries the tap, so this takes no
+/// `onTap`. Same look as the inline toggles on the workout-setup screen.
+class OnOffSwitch extends StatelessWidget {
+  const OnOffSwitch({super.key, required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Semantics(
+      toggled: on,
+      child: AnimatedContainer(
+        duration: motion(c, Motion.base),
+        width: 44,
+        height: 26,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: on ? p.fill(C.green) : p.track,
+          borderRadius: R.rPill,
+          // Off, the track (a light grey) and the white knob can wash out in
+          // the light theme; an outline keeps the switch legible when off.
+          border: on ? null : Border.all(color: p.ink3),
+        ),
+        child: AnimatedAlign(
+          duration: motion(c, Motion.base),
+          alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: p.inkOnFill,
+              shape: BoxShape.circle,
+              // And outline the knob too, so a white knob on a near-white track
+              // still reads as a knob when off.
+              border: on ? null : Border.all(color: p.ink3),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -158,34 +242,683 @@ class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({super.key, this.accent = C.domHome});
 
   @override
+  Widget build(BuildContext c) => Pressable(
+    semanticLabel:
+        AppLocalizations.of(c)?.homeProfileSettings ?? 'Profile and settings',
+    onTap: () => openProfile(c),
+    child: AvatarCircle(size: 40, accent: accent),
+  );
+}
+
+/// Where the photo sits in its circle, from the stored `photo_align` pair.
+/// Anything else — absent, or a malformed value from a restored backup — is
+/// the centre.
+Alignment photoAlignOf(Object? v) {
+  if (v is List && v.length == 2 && v[0] is num && v[1] is num) {
+    return Alignment(
+      (v[0] as num).toDouble().clamp(-1, 1),
+      (v[1] as num).toDouble().clamp(-1, 1),
+    );
+  }
+  return Alignment.center;
+}
+
+/// How far in the photo is pinched. 1 is the photo just covering the circle.
+const double kPhotoZoomMax = 4;
+
+/// The stored `photo_zoom`, clamped; anything malformed is 1.
+double photoZoomOf(Object? v) =>
+    v is num && v.isFinite ? v.toDouble().clamp(1.0, kPhotoZoomMax) : 1.0;
+
+/// The profile circle: the user's photo, else their initial, else a glyph.
+/// Shared by the header avatar and the Edit profile picker so the two can't
+/// disagree about what the profile looks like.
+class AvatarCircle extends StatelessWidget {
+  final double size;
+  final Color accent;
+
+  /// Override the stored position and zoom — the picker's live values
+  /// mid-gesture.
+  final Alignment? align;
+  final double? zoom;
+  const AvatarCircle({
+    super.key,
+    required this.size,
+    this.accent = C.domHome,
+    this.align,
+    this.zoom,
+  });
+
+  @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    String? name;
+    String? name, photo;
+    Object? storedAlign, storedZoom;
     try {
       name = c.select<AppState, String?>((a) => a.user?['name'] as String?);
+      photo = c.select<AppState, String?>((a) => a.profilePhotoPath);
+      storedAlign = c.select<AppState, Object?>((a) => a.user?['photo_align']);
+      storedZoom = c.select<AppState, Object?>((a) => a.user?['photo_zoom']);
     } catch (_) {
       // No AppState above us (goldens): the plain glyph.
     }
     final initial = (name ?? '').trim();
-    return Pressable(
-      semanticLabel:
-          AppLocalizations.of(c)?.homeProfileSettings ?? 'Profile and settings',
-      onTap: () => openProfile(c),
-      child: Container(
-        width: 40,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(accent)),
-        child: initial.isEmpty
-            ? Icon(LucideIcons.user, size: 18, color: p.inkOnFill)
-            : ExcludeSemantics(
-                child: Text(initial.characters.first.toUpperCase(),
-                    style: F.body.copyWith(
-                        color: p.inkOnFill, fontWeight: FontWeight.w600)),
+    Widget glyph() => Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: p.fill(accent)),
+      child: initial.isEmpty
+          ? Icon(LucideIcons.user, size: size * .45, color: p.inkOnFill)
+          : ExcludeSemantics(
+              child: Text(
+                initial.characters.first.toUpperCase(),
+                // The header's 40 pt circle keeps body; the 88 pt
+                // picker takes the display step.
+                style: (size > 60 ? F.display : F.body).copyWith(
+                  color: p.inkOnFill,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+            ),
+    );
+    if (photo == null) return glyph();
+    final a = align ?? photoAlignOf(storedAlign);
+    final z = zoom ?? photoZoomOf(storedZoom);
+    // Decoded to fit a box 1.5× the shown size (zoom included), so it stays
+    // sharp without holding a 12 MP camera photo at full resolution on every
+    // tab.
+    // ponytail: the box is square, so a very tall or wide photo's short side
+    // gets fewer pixels than 1.5× and softens at high zoom. Upgrade: decode
+    // by the short side once the photo's dimensions are known here.
+    final px = math
+        .min(2048, size * z * 1.5 * MediaQuery.devicePixelRatioOf(c))
+        .round();
+    // No accent fill behind the photo: the antialiased clip edge blended it
+    // in as a coloured ring.
+    return ClipOval(
+      child: Image(
+        image: ResizeImage(
+          FileImage(File(photo)),
+          width: px,
+          height: px,
+          policy: ResizeImagePolicy.fit,
+        ),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        alignment: a,
+        excludeFromSemantics: true,
+        // Scaling the cover crop about its own alignment point puts the
+        // zoomed photo's edge at -(a+1)/2 × its overflow — the same rule
+        // cover applies at zoom 1, so -1…1 always spans the whole zoomed
+        // photo. In frameBuilder, so only a loaded photo is zoomed.
+        frameBuilder: (_, child, _, _) =>
+            Transform.scale(scale: z, alignment: a, child: child),
+        // Deleted underneath us or undecodable: back to the glyph, at its
+        // own size (errorBuilder skips frameBuilder).
+        errorBuilder: (_, _, _) => glyph(),
       ),
     );
   }
+}
+
+/// The photo control at the top of Edit profile: the circle with a pen on
+/// it. A tap opens [_PhotoSheet], where the photo is chosen, moved, zoomed
+/// and saved. Saves there, not on the form's Save: the photo is a file, not a
+/// field the form can hold back.
+class ProfilePhotoPicker extends StatelessWidget {
+  const ProfilePhotoPicker({super.key});
+  static const double _size = 88;
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    return Pressable(
+      semanticLabel: l?.profilePhotoEdit ?? 'Edit photo',
+      onTap: () => showModalBottomSheet<void>(
+        context: c,
+        backgroundColor: p.card,
+        sheetAnimationStyle: sheetMotion(c),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(R.xxl)),
+        ),
+        isScrollControlled: true,
+        useSafeArea: true,
+        // A drag on the photo moves the photo. With drag-to-dismiss on, the
+        // sheet's own recognizer won every vertical drag before the pinch
+        // could.
+        enableDrag: false,
+        builder: (_) => const _PhotoSheet(),
+      ),
+      child: SizedBox(
+        width: _size,
+        height: _size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const AvatarCircle(size: _size, accent: C.purple),
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: p.card2,
+                  border: Border.all(color: p.bg, width: 2),
+                ),
+                child: Icon(LucideIcons.pen, size: 14, color: p.ink2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Largest photo file the picker result may be, in bytes.
+@visibleForTesting
+const int kMaxProfilePhotoBytes = 25 * 1024 * 1024;
+
+/// Choose, move, zoom and remove the profile photo, then Save. The whole
+/// photo is shown with the part outside the circle behind a translucent
+/// veil, so you can see what is cropped away. Nothing is written until Save:
+/// a photo chosen here comes straight back to be framed, and closing the
+/// sheet leaves the profile as it was.
+///
+/// The geometry is [AvatarCircle]'s at a bigger diameter, so the circle here
+/// is exactly what every avatar shows.
+class _PhotoSheet extends StatefulWidget {
+  const _PhotoSheet();
+
+  @override
+  State<_PhotoSheet> createState() => _PhotoSheetState();
+}
+
+class _PhotoSheetState extends State<_PhotoSheet> {
+  /// The photo on show: the stored one, a new pick, or null once removed.
+  String? _path;
+
+  /// [_path] is a new pick, not yet copied into the profile.
+  bool _picked = false;
+  // Bumped by every pick and by Remove: a pick whose decode finishes after a
+  // later Remove or a newer pick is dropped instead of undoing it.
+  int _pickGen = 0;
+  bool _changed = false, _saving = false;
+  // A picked photo is still being checked: Save would close without it.
+  bool _validating = false;
+  late Alignment _align;
+  late double _zoom;
+  double _zoomAtStart = 1;
+  Size? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    final app = context.read<AppState>();
+    _path = app.profilePhotoPath;
+    _align = photoAlignOf(app.user?['photo_align']);
+    _zoom = photoZoomOf(app.user?['photo_zoom']);
+    final path = _path;
+    if (path != null) {
+      _sizeOf(path).then((size) {
+        if (mounted && size != null && _path == path) {
+          setState(() => _image = size);
+        }
+      });
+    }
+  }
+
+  /// The photo's pixel size, once one small frame has decoded. Null when it
+  /// is not an image Flutter can render.
+  static Future<Size?> _sizeOf(String path) async {
+    try {
+      // The whole file is read to check it and copied in on Save: a huge one
+      // is refused before it is held in memory.
+      if (await File(path).length() > kMaxProfilePhotoBytes) return null;
+      final buf = await ui.ImmutableBuffer.fromUint8List(
+        await File(path).readAsBytes(),
+      );
+      try {
+        final d = await ui.ImageDescriptor.encoded(buf);
+        try {
+          final size = Size(d.width.toDouble(), d.height.toDouble());
+          if (size.isEmpty) return null;
+          // A readable header is not a photo that renders: decode one small
+          // frame, so broken pixel data is refused here, not after Save.
+          final codec = await d.instantiateCodec(targetWidth: 64);
+          try {
+            (await codec.getNextFrame()).image.dispose();
+          } finally {
+            codec.dispose();
+          }
+          return size;
+        } finally {
+          d.dispose();
+        }
+      } finally {
+        // Also when the descriptor itself throws on a bad header.
+        buf.dispose();
+      }
+    } catch (e) {
+      debugPrint('profile photo size failed: $e');
+      return null;
+    }
+  }
+
+  void _say(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
+  /// The picked file itself is unusable: choosing another one helps.
+  void _sayUnusable() => _say(
+    AppLocalizations.of(context)?.profilePhotoFailed ??
+        "Couldn't use that photo. Try another one.",
+  );
+
+  Future<void> _choose() async {
+    // The pick this call owns, once the picker has answered.
+    int? mine;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+      );
+      final path = picked?.files.single.path;
+      if (path == null || !mounted) return;
+      final gen = mine = ++_pickGen;
+      setState(() => _validating = true);
+      // Read before it is taken: a file that will not decode must not reach
+      // Save, where it would replace (and delete) a photo that works.
+      final size = await _sizeOf(path);
+      if (!mounted || gen != _pickGen) return;
+      if (size == null) {
+        setState(() => _validating = false);
+        _sayUnusable();
+        return;
+      }
+      setState(() {
+        _validating = false;
+        _path = path;
+        _picked = _changed = true;
+        _image = size;
+        // A new photo starts centred: the old framing was for another one.
+        _align = Alignment.center;
+        _zoom = 1;
+      });
+    } catch (e) {
+      debugPrint('profile photo pick failed: $e');
+      // Only the call that raised the flag lowers it.
+      if (mounted && mine != null && mine == _pickGen && _validating) {
+        setState(() => _validating = false);
+      }
+      // The picker itself failed before any photo was chosen: not a reason
+      // to try another photo.
+      if (mounted) {
+        _say(AppLocalizations.of(context)?.profilePhotoPickFailed ??
+            "Couldn't open the photo picker. Try again.");
+      }
+    }
+  }
+
+  void _remove() => setState(() {
+    _pickGen++;
+    _validating = false;
+    _path = null;
+    _picked = false;
+    _changed = true;
+    _image = null;
+  });
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final app = context.read<AppState>();
+    final framing = (align: [_align.x, _align.y], zoom: _zoom);
+    try {
+      if (_picked) {
+        await app.setProfilePhoto(_path, framing: framing);
+      } else if (_path == null) {
+        if (app.profilePhotoPath != null) await app.setProfilePhoto(null);
+      } else {
+        // Framing belongs to the photo this sheet showed: if another save
+        // has stored a different one since, writing it would put this
+        // photo's framing on that one.
+        if (app.profilePhotoPath != _path) {
+          throw StateError('the stored photo changed while this sheet was open');
+        }
+        await app.updateProfile({
+          'photo_align': framing.align,
+          'photo_zoom': framing.zoom,
+        });
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      debugPrint('profile photo save failed: $e');
+      if (mounted) {
+        // The write failed, not the photo (a framing-only save has no new
+        // photo at all): another photo won't help, trying again might.
+        _say(
+          AppLocalizations.of(context)?.profilePhotoSaveFailed ??
+              "Couldn't save the photo. Try again.",
+        );
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  /// The photo's on-screen size at [zoom] for a circle of diameter [d]:
+  /// cover (short side = d), then zoomed.
+  Size _shown(double d, double zoom) {
+    final img = _image!;
+    final s = math.max(d / img.width, d / img.height) * zoom;
+    return Size(img.width * s, img.height * s);
+  }
+
+  /// Move by finger travel [delta] at [zoom]. Alignment -1..1 spans the
+  /// overflow, so a finger moving right shows more of the left (x falls).
+  void _move(double d, Offset delta, double zoom) {
+    final shown = _shown(d, zoom);
+    final ox = shown.width - d, oy = shown.height - d;
+    setState(() {
+      _changed = true;
+      _zoom = zoom;
+      _align = Alignment(
+        ox < 1 ? 0 : (_align.x - 2 * delta.dx / ox).clamp(-1.0, 1.0),
+        oy < 1 ? 0 : (_align.y - 2 * delta.dy / oy).clamp(-1.0, 1.0),
+      );
+    });
+  }
+
+  Widget _adjuster(BuildContext c, double w, double h) {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final d = math.min(w, h) - S.x5 * 2;
+    final circle = Rect.fromCenter(
+      center: Offset(w / 2, h / 2),
+      width: d,
+      height: d,
+    );
+    final path = _path, img = _image;
+    if (path == null || img == null) {
+      // Nothing chosen (or still reading its size): the circle the avatar
+      // shows without a photo.
+      return _well(
+        p,
+        w,
+        h,
+        Center(
+          // A wash, not a fill: a solid disc this big outweighed the whole
+          // sheet. Tapping it is the same as Add a photo.
+          child: Pressable(
+            semanticLabel: path == null
+                ? (l?.activityShareAddPhoto ?? 'Add a photo')
+                : null,
+            onTap: path == null && !_saving && !_validating ? _choose : null,
+            child: Container(
+              width: d,
+              height: d,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: p.wash(C.purple),
+              ),
+              child: path == null
+                  ? Icon(LucideIcons.imagePlus,
+                      size: d * .2, color: p.on(C.purple))
+                  : null,
+            ),
+          ),
+        ),
+      );
+    }
+    final shown = _shown(d, _zoom);
+    // The photo's top-left relative to the circle — the rule AvatarCircle's
+    // cover + scale-about-alignment produces.
+    final left = circle.left - (shown.width - d) * (_align.x + 1) / 2;
+    final top = circle.top - (shown.height - d) * (_align.y + 1) / 2;
+    final px = math
+        .min(2048, d * kPhotoZoomMax * MediaQuery.devicePixelRatioOf(c))
+        .round();
+    String pct(double v) => '${(v.clamp(0.0, 1.0) * 100).round()}%';
+    final vertical = shown.height >= shown.width;
+    final at = ((vertical ? _align.y : _align.x) + 1) / 2;
+    void step(double by) => setState(() {
+      _changed = true;
+      _align = vertical
+          ? Alignment(_align.x, (_align.y + by).clamp(-1.0, 1.0))
+          : Alignment((_align.x + by).clamp(-1.0, 1.0), _align.y);
+    });
+    // Each axis that overflows gets its own pair of actions: the slider's
+    // increase/decrease only walks the longer one, and a zoomed-in photo
+    // overflows both. Pan left shows more of the photo's left (x falls).
+    void pan(double dx, double dy) => setState(() {
+      _changed = true;
+      _align = Alignment(
+        (_align.x + dx).clamp(-1.0, 1.0),
+        (_align.y + dy).clamp(-1.0, 1.0),
+      );
+    });
+    final ox = shown.width - d >= 1, oy = shown.height - d >= 1;
+    void zoomBy(double f) => setState(() {
+      _changed = true;
+      _zoom = (_zoom * f).clamp(1.0, kPhotoZoomMax);
+    });
+    return Panner(
+      label: l?.profilePhotoDragHint ?? 'Drag to move, pinch or spread to zoom',
+      onStart: () => _zoomAtStart = _zoom,
+      onMove: _saving
+          ? null
+          : (delta, scale) => _move(
+              d,
+              delta,
+              (_zoomAtStart * scale).clamp(1.0, kPhotoZoomMax),
+            ),
+      value: pct(at),
+      increasedValue: pct(at + .1),
+      decreasedValue: pct(at - .1),
+      onIncrease: _saving ? null : () => step(.2),
+      onDecrease: _saving ? null : () => step(-.2),
+      actions: _saving ? null : {
+        CustomSemanticsAction(label: l?.profilePhotoZoomIn ?? 'Zoom in'): () =>
+            zoomBy(1.25),
+        CustomSemanticsAction(
+          label: l?.profilePhotoZoomOut ?? 'Zoom out',
+        ): () =>
+            zoomBy(1 / 1.25),
+        if (ox) ...{
+          CustomSemanticsAction(label: l?.profilePhotoPanLeft ?? 'Pan left'):
+              () => pan(-.2, 0),
+          CustomSemanticsAction(
+            label: l?.profilePhotoPanRight ?? 'Pan right',
+          ): () =>
+              pan(.2, 0),
+        },
+        if (oy) ...{
+          CustomSemanticsAction(label: l?.profilePhotoPanUp ?? 'Pan up'): () =>
+              pan(0, -.2),
+          CustomSemanticsAction(label: l?.profilePhotoPanDown ?? 'Pan down'):
+              () => pan(0, .2),
+        },
+      },
+      child: _well(
+        p,
+        w,
+        h,
+        Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              width: shown.width,
+              height: shown.height,
+              child: Image(
+                image: ResizeImage(
+                  FileImage(File(path)),
+                  width: px,
+                  height: px,
+                  policy: ResizeImagePolicy.fit,
+                ),
+                fit: BoxFit.fill,
+                excludeFromSemantics: true,
+              ),
+            ),
+            // The veil: the well's own colour, see-through, everywhere but
+            // the circle.
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _CircleVeil(
+                  hole: circle,
+                  veil: p.card2.withValues(alpha: .65),
+                  ring: p.ink.withValues(alpha: .3),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The inset the photo sits in: the app's raised-surface colour and large
+  /// radius, clipping whatever overflows.
+  Widget _well(P p, double w, double h, Widget child) => ClipRRect(
+    borderRadius: R.rLg,
+    child: Container(width: w, height: h, color: p.card2, child: child),
+  );
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final has = _path != null;
+    return SafeArea(
+      // Scrolls only when it does not fit (landscape, large text), where Save
+      // would otherwise be cut off. Content that fits does not scroll, so the
+      // scroll view takes no drags and every drag still moves the photo.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(S.x5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Title and a close, like Log food: drag-to-dismiss is off so a
+            // drag can move the photo, and this is the visible way out.
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l?.profilePhotoEdit ?? 'Edit photo',
+                    style: F.t2.copyWith(color: p.ink),
+                  ),
+                ),
+                Pressable(
+                  semanticLabel: l?.logFoodClose ?? 'Close',
+                  // Closing mid-save would let a second sheet open on the old photo.
+                  onTap: _saving ? null : () => Navigator.of(context).pop(),
+                  child: Icon(LucideIcons.x, size: 20, color: p.ink3),
+                ),
+              ],
+            ),
+            if (has) ...[
+              const SizedBox(height: S.x2),
+              Text(
+                l?.profilePhotoDragHint ?? 'Drag to move, pinch or spread to zoom',
+                style: F.cap.copyWith(color: p.ink2, height: 1.5),
+              ),
+            ],
+            const SizedBox(height: S.x4),
+            LayoutBuilder(
+              builder: (c, box) {
+                final w = box.maxWidth;
+                final h = math.min(w, MediaQuery.sizeOf(c).height * .42);
+                return _adjuster(c, w, h);
+              },
+            ),
+            const SizedBox(height: S.x4),
+            // The Share screen's photo rows, words and all: one way to pick
+            // and drop a photo across the app.
+            // Flat and card2, like the photo well above it: both are insets in
+            // the sheet. A raised card on a card-coloured sheet was all shadow.
+            Surface(
+              pad: const EdgeInsets.symmetric(horizontal: S.x4),
+              color: p.card2,
+              elevation: 0,
+              child: Column(
+                children: [
+                  SetRow(
+                    LucideIcons.imagePlus,
+                    C.purple,
+                    has
+                        ? (l?.activityShareChangePhoto ?? 'Change photo')
+                        : (l?.activityShareAddPhoto ?? 'Add a photo'),
+                    sub: l?.activitySharePhotoHint ??
+                        'From this phone. Nothing is uploaded',
+                    onTap: _saving || _validating ? null : _choose,
+                  ),
+                  if (has) ...[
+                    Divider(color: p.line, height: 1),
+                    SetRow(
+                      LucideIcons.trash2,
+                      C.red,
+                      l?.activityShareRemovePhoto ?? 'Remove the photo',
+                      chevron: false,
+                      onTap: _saving ? null : _remove,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: S.x5),
+            BigButton(
+              l?.actionSave ?? 'Save',
+              icon: LucideIcons.check,
+              busy: _saving,
+              // Nothing changed is still a Save that closes: BigButton has
+              // no disabled look, so a dead one would read as broken.
+              onTap: _saving || _validating
+                  ? null
+                  : _changed
+                  ? _save
+                  : () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CircleVeil extends CustomPainter implements GuideDecoration {
+  final Rect hole;
+  final Color veil, ring;
+  _CircleVeil({required this.hole, required this.veil, required this.ring});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Offset.zero & size)
+        ..addOval(hole),
+      Paint()..color = veil,
+    );
+    canvas.drawOval(
+      hole,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = ring,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CircleVeil old) =>
+      old.hole != hole || old.veil != veil || old.ring != ring;
 }
 
 /// Display name for a language code, sourced from a small hardcoded table.
@@ -203,11 +936,11 @@ const Map<String, String> _kLanguageNames = {
   'th': 'ไทย',
 };
 
-String _languageLabel(BuildContext c, String? code) => code == null
+String languageLabel(BuildContext c, String? code) => code == null
     ? (AppLocalizations.of(c)?.languageSystemDefault ?? 'System default')
     : (_kLanguageNames[code] ?? code);
 
-Future<void> _pickLanguage(BuildContext c) async {
+Future<void> pickLanguage(BuildContext c) async {
   final p = P.of(c);
   final ctrl = c.read<LocaleController>();
   final options = <String?>[null, ...AppLocalizations.supportedLocales.map((l) => l.languageCode)];
@@ -226,7 +959,7 @@ Future<void> _pickLanguage(BuildContext c) async {
           children: [
             for (final code in options)
               ListTile(
-                title: Text(_languageLabel(sheet, code), style: F.body.copyWith(color: p.ink)),
+                title: Text(languageLabel(sheet, code), style: F.body.copyWith(color: p.ink)),
                 trailing: ctrl.code == code
                     ? Icon(LucideIcons.check, size: 18, color: p.on(C.blue))
                     : null,
@@ -286,6 +1019,32 @@ class _ProfileHomeState extends State<ProfileHome> {
   /// reset left Storage on the old size until the screen was left and
   /// re-entered.
   late Future<ProfileStats> _stats = _load();
+  String _version = '';
+  final _unlock = DevUnlock();
+
+  /// The developer unlock, with the About group. The Developer group shows
+  /// on the Advanced page.
+  void _tapVersion(BuildContext c) {
+    if (!_unlock.tap()) return;
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(
+        content: Text(AppLocalizations.of(c)?.profileDevModeOn(
+            AppLocalizations.of(c)!.profileSettingsRow,
+            AppLocalizations.of(c)!.settingsGroupAdvanced) ??
+        'Developer mode on. It is under Settings › Advanced')));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _readVersion();
+  }
+
+  Future<void> _readVersion() async {
+    try {
+      final i = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _version = '${i.version} (${i.buildNumber})');
+    } catch (_) {/* no version, no row */}
+  }
 
   Future<ProfileStats> _load() async {
     final app = context.read<AppState>();
@@ -318,11 +1077,12 @@ class _ProfileHomeState extends State<ProfileHome> {
         future: _stats,
         builder: (c, snap) => ProfileHomeView(
           stats: snap.data,
+          version: _version,
+          hasBand: c.select<AppState, bool>((a) => a.isPaired),
           onDevices: () => _open(c, const MyDevices()),
-          onSettings: () => _open(c, const MoreSettings()),
-          onExport: () => _open(c, const DataScreen()),
+          onSection: (sec) => _open(c, MoreSettings(section: sec)),
           onEdit: () => _open(c, const EditProfile()),
-          onCoach: () => _open(c, const CoachSetup()),
+          onVersionTap: () => _tapVersion(c),
           onHelp: () => _open(c, HelpScreen(band: bandGenerationOf(c.read<AppState>().paired))),
         ),
       );
@@ -332,17 +1092,25 @@ class ProfileHomeView extends StatelessWidget {
   /// Null while the counts are still being read — the numbers are absent, not
   /// zero, and a zero rendered during a load is a wrong number on screen.
   final ProfileStats? stats;
-  final VoidCallback? onDevices, onSettings, onExport, onEdit, onCoach, onHelp;
+  /// Empty until read (or when it can't be): no version, no row.
+  final String version;
+
+  /// A band is paired. Without one, Device settings holds only Android's
+  /// background-sync rows, so on iOS the row is not drawn at all.
+  final bool hasBand;
+  final VoidCallback? onDevices, onEdit, onHelp, onVersionTap;
+  final ValueChanged<SettingsSection>? onSection;
 
   const ProfileHomeView(
       {super.key,
       this.stats,
+      this.version = '',
+      this.hasBand = true,
       this.onDevices,
-      this.onCoach,
-      this.onSettings,
-      this.onExport,
+      this.onSection,
       this.onEdit,
       this.onHelp,
+      this.onVersionTap,
       });
 
   @override
@@ -363,7 +1131,7 @@ class ProfileHomeView extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
               children: [
                 const SizedBox(height: S.x4),
-                settingsGroup(c, l?.profileQuickAccessGroup ?? 'Quick access', [
+                settingsGroup(c, l?.profileTitle ?? 'Profile', [
                   // The band's battery rides the devices row: Profile is
                   // where "is my band all right?" is asked from every tab.
                   Builder(builder: (c) {
@@ -385,50 +1153,46 @@ class ProfileHomeView extends StatelessWidget {
                       sub: l?.profileEditProfileSub ??
                           'Sex, age, height, weight',
                       onTap: onEdit),
-                  // THE ONLY DOOR TO THE COACH'S SETUP, and it has to be —
-                  // Home's sparkles button is now gated on `coachReady`, so on
-                  // a fresh install there is no icon to find it behind. It
-                  // belongs here anyway: a model, a base URL and a key are
-                  // settings, and the coach's own overflow menu offering the
-                  // same form was two doors onto one state.
-                  //
-                  // `watch` rather than `read` so the sub-line stops saying
-                  // "Not set up" the moment it is.
-                  Builder(builder: (c) => SetRow(
-                      LucideIcons.sparkles, C.purple,
-                      AppLocalizations.of(c)?.profileAiCoach ?? 'AI coach',
-                      sub: coachSubtitle(c) ??
-                          (AppLocalizations.of(c)?.profileNotSetUp ??
-                              'Not set up'),
-                      onTap: onCoach)),
-                  SetRow(LucideIcons.circleHelp, C.blue,
-                      l?.profileHelpRow ?? 'Help',
-                      onTap: onHelp),
-                  Builder(builder: (c) => SetRow(
-                      LucideIcons.languages, C.blue,
-                      AppLocalizations.of(c)?.profileLanguage ?? 'Language',
-                      sub: _languageLabel(c, c.watch<LocaleController>().code),
-                      onTap: () => _pickLanguage(c))),
                 ]),
-                settingsGroup(c, l?.profileYourDataGroup ?? 'Your data', [
+                // One page each; the old single Settings page, split. Language
+                // and Connected apps live in App settings now.
+                settingsGroup(c, l?.profileSettingsRow ?? 'Settings', [
+                  // Always shown: Heart rate alert (any HR sensor) lives in
+                  // this section even without a paired band.
+                  SetRow(LucideIcons.watch, C.blue,
+                        settingsSectionTitle(c, SettingsSection.band),
+                        sub: hasBand
+                            ? (l?.profileSettingsDeviceSub ??
+                                'Alarm, alerts, double-tap, background sync')
+                            : (defaultTargetPlatform == TargetPlatform.android
+                                ? (l?.settingsKeepAliveRowTitle ??
+                                    'Keep syncing in the background')
+                                : (l?.settingsHrAlertRowTitle ??
+                                    'Heart rate alert')),
+                        onTap: () => onSection?.call(SettingsSection.band)),
+                  SetRow(LucideIcons.smartphone, C.indigo,
+                      settingsSectionTitle(c, SettingsSection.app),
+                      sub: l?.profileSettingsAppSub ??
+                          'Language, notifications, units, appearance',
+                      onTap: () => onSection?.call(SettingsSection.app)),
                   SetRow(LucideIcons.database, C.green,
-                      l?.profileStorage ?? 'Storage',
+                      settingsSectionTitle(c, SettingsSection.data),
+                      sub: l?.profileSettingsDataSub ??
+                          'Export, backup, import, health apps, steps',
                       value: s?.storageBytes == null
                           ? ''
                           : formatBytes(s!.storageBytes!),
-                      chevron: false),
-                  // Export straight from here: it used to be five taps deep,
-                  // behind a row named for its position ("More settings").
-                  SetRow(LucideIcons.download, C.green,
-                      l?.profileExportRow ?? 'Export and backup',
-                      sub: l?.profileExportRowSub ??
-                          'Spreadsheets, a full copy, and bringing history in',
-                      onTap: onExport),
-                  SetRow(LucideIcons.settings, C.n500,
-                      l?.profileSettingsRow ?? 'Settings',
-                      sub: l?.profileSettingsRowSub ??
-                          'Band, app, data, privacy and advanced',
-                      onTap: onSettings),
+                      onTap: () => onSection?.call(SettingsSection.data)),
+                  SetRow(LucideIcons.shield, C.orange,
+                      settingsSectionTitle(c, SettingsSection.privacy),
+                      sub: l?.profileSettingsPrivacySub ??
+                          'Crash reports, barcode lookups, updates',
+                      onTap: () => onSection?.call(SettingsSection.privacy)),
+                  SetRow(LucideIcons.workflow, C.n500,
+                      settingsSectionTitle(c, SettingsSection.advanced),
+                      sub: l?.settingsTaskerShortcutsRowTitle ??
+                          'Tasker and Shortcuts',
+                      onTap: () => onSection?.call(SettingsSection.advanced)),
                 ]),
                 settingsGroup(c, l?.profileCommunityGroup ?? 'Community', [
                   SetRow.brand(brandGlyph('assets/icons/github.svg'), C.n500,
@@ -436,25 +1200,50 @@ class ProfileHomeView extends StatelessWidget {
                       sub: l?.profileGithubSub ??
                           'Please star and show your support — it helps '
                               'the project grow',
+                      external: true,
                       onTap: () => open3rdPartyLink(kGithubUrl)),
                   SetRow.brand(brandGlyph('assets/icons/reddit.svg'), C.orange,
                       l?.profileRedditTitle ?? 'Reddit',
                       sub: l?.profileRedditSub ??
                           'Join r/OpenStrap — post your achievements, '
                               'questions, anything',
+                      external: true,
                       onTap: () => open3rdPartyLink(kRedditUrl)),
                   SetRow.brand(brandGlyph('assets/icons/discord.svg'),
                       C.indigo, l?.profileDiscordTitle ?? 'Discord',
                       sub: l?.profileDiscordSub ??
                           'Hang out with other users and the people '
                               'building this',
+                      external: true,
                       onTap: () => open3rdPartyLink(kDiscordUrl)),
                   SetRow(LucideIcons.heartHandshake, C.pink,
                       l?.profileSponsorTitle ?? 'Sponsor',
                       sub: l?.profileSponsorSub ??
                           'This is a free, open-source project — '
                               'sponsoring keeps it going',
+                      external: true,
                       onTap: () => open3rdPartyLink(kSponsorUrl)),
+                ]),
+                // Copied from Settings' About group, with Help. Seven taps on
+                // the version still unlock the Developer group (in Advanced).
+                settingsGroup(c, l?.settingsGroupAbout ?? 'About', [
+                  if (version.isNotEmpty)
+                    SetRow(LucideIcons.info, C.n500,
+                        l?.settingsVersionRowTitle ?? 'Version',
+                        value: version, chevron: false, onTap: onVersionTap),
+                  SetRow(LucideIcons.circleHelp, C.blue,
+                      l?.profileHelpRow ?? 'Help',
+                      onTap: onHelp),
+                  SetRow(LucideIcons.scale, C.n500,
+                      l?.settingsNoticesLicencesRowTitle ??
+                          'Notices and licences',
+                      sub: l?.settingsNoticesLicencesRowSub ??
+                          'Who this app is not, and whose data it uses',
+                      external: true,
+                      onTap: () => launchUrl(
+                          Uri.parse(
+                              'https://openstrap.github.io/edge/notice.html'),
+                          mode: LaunchMode.externalApplication)),
                 ]),
               ],
             ),

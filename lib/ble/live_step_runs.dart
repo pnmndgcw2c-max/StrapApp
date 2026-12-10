@@ -65,14 +65,20 @@ const String kStepSourceStrap = 'strap_100hz';
 //   * 'sprinting', 'track_intervals', 'hurdles' are out — mostly standing
 //     recovery, and sprint arm mechanics sit at the 5 steps/s ceiling of the
 //     0.2-2.0 s interval guard rather than inside it.
+// 'rucking' is in on hiking's footing: the same walk under a pack, with the
+// arms still free to swing. Hands held on the shoulder straps damp the swing
+// the way a rail does, so a ruck can under-count; it cannot over-count.
+// 'treadmill_ruck' is the same walk on a belt, as 'treadmill' is to a run.
 // Widening it is one line plus a test edit; do that only with evidence.
 const Set<String> kGaitStepTypeKeys = {
   'running',
   'trail_running',
   'walking',
   'hiking',
+  'rucking',
   'dog_walking',
   'treadmill',
+  'treadmill_ruck',
   'cross_country',
 };
 
@@ -104,6 +110,14 @@ bool isGaitStepType(String? type) =>
 // by design). If `0x33` runs slow, the shipped counter loses 60-90% of the count
 // silently.
 const double kMinLiveSampleRateHz = 50.0;
+
+/// A silence this long between two live frames is a stopped stream, not a
+/// stall inside a stream. A chunk is 6000 samples, which take at least 60 s at
+/// 100 Hz, so a hole over 60 s pushes the chunk's span past 120 s and its
+/// measured rate under [kMinLiveSampleRateHz] whatever else is true: such a
+/// chunk was always refused. The partial minute and its clock are dropped at
+/// the gap instead, so the samples after it start a fresh chunk and count.
+const int kLiveImuGapMs = 60000;
 
 /// Samples per wall-clock second actually achieved over a span — the measured
 /// rate, not the assumed one.

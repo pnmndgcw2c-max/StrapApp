@@ -106,6 +106,12 @@ String localizedNotificationText(AppLocalizations? l, String text) {
   if (idle != null) {
     return l.notifWorkoutIdleBody(int.parse(idle[1]!));
   }
+  final hrAlert = RegExp(
+    r'^Your heart rate is at or above your (\d+) bpm target\.$',
+  ).firstMatch(text);
+  if (hrAlert != null) {
+    return l.notifHrAlertBody(int.parse(hrAlert[1]!));
+  }
   // NotificationCenter.weeklyLookbackFinding: a flag list, or an RHR drift.
   final flagged =
       RegExp(r'^This week flagged: (.+)\. Details live on Health\.$')
@@ -148,6 +154,13 @@ String localizedNotificationText(AppLocalizations? l, String text) {
 
 String localizedText(AppLocalizations? l, String text) {
   if (l == null || l.localeName == 'en') return text;
+  final counted = RegExp(r'^(.+) There were (\d+), and it needs (\d+)\.$',
+          dotAll: true)
+      .firstMatch(text);
+  if (counted != null) {
+    return l.supplementReasonCount(
+        localizedText(l, counted[1]!), counted[2]!, counted[3]!);
+  }
   final lowScore = RegExp(
     r"^Recovery scored (\d+), its lowest band\. Taken together, that night's signals sat well below your usual\.$",
   ).firstMatch(text);
@@ -155,6 +168,34 @@ String localizedText(AppLocalizations? l, String text) {
     return l.findingLowReadinessScoredDetail(int.parse(lowScore[1]!));
   }
   return switch (text) {
+    "Sign in with OpenRouter" => l.coachSignInOpenRouter,
+    "Could not save the pack weight." => l.activityPackWeightSaveFailed,
+    "Could not save the distance." => l.activityDistanceSaveFailed,
+    "Share a report for your doctor" => l.healthShareDoctorReport,
+    "Connected apps" => l.profileConnectedApps,
+    "AI coach" => l.profileAiCoach,
+    "AI coach, intervals.icu, weather, calendar, Hue" => l.profileConnectedAppsSub,
+    "Send the last 7 days now" => l.connectedAppsSendLast7,
+    "Disconnect" => l.connectedAppsDisconnect,
+    "Connect intervals.icu" => l.connectedAppsConnectIntervals,
+    "Sends HRV, resting heart rate, sleep, SpO2, respiration and steps each day" =>
+      l.connectedAppsIntervalsSendsVitals,
+    "Sends recovery, HRV, resting heart rate, sleep, SpO2, respiration and steps each day" =>
+      l.connectedAppsIntervalsSendsScores,
+    "Send sleep, vitals, SpO2, respiration and steps (last 7 days at once), upload workouts" =>
+      l.connectedAppsIntervalsPitchVitals,
+    "Send recovery and sleep, upload workouts" =>
+      l.connectedAppsIntervalsPitchScores,
+    "On intervals.icu open Settings, then Developer Settings, and copy your athlete ID and API key." => l.connectedAppsIntervalsKeyHelp,
+    "Athlete ID" => l.connectedAppsAthleteId,
+    "API key" => l.connectedAppsApiKey,
+    "Connect" => l.connectedAppsConnect,
+    "Press the button on your Hue bridge" => l.connectedAppsHuePress,
+    "The round button on top. Waiting up to 30 seconds." => l.connectedAppsHuePressBody,
+    "Which lights follow your sleep?" => l.connectedAppsHueWhichLights,
+    "Forget this bridge" => l.connectedAppsHueForget,
+    "No bridge found" => l.connectedAppsNoBridge,
+    "Bridge IP address" => l.connectedAppsBridgeIp,
     "Apple Intelligence on this iPhone" => l.coachAppleTitle,
     "Needs iOS 26 and Apple Intelligence turned on. No key needed." => l.coachAppleSub,
     "Checking Apple Intelligence…" => l.coachAppleChecking,
@@ -318,6 +359,8 @@ String localizedText(AppLocalizations? l, String text) {
       l.supplementALocalModelCanTake62d4a8,
     "A low-confidence overlay: a wrist sensor cannot see slow-wave activity, so deep sleep here is heart-rate flatness inside NREM." =>
       l.supplementALowConfidenceOverlayA9fbabe,
+    "A minute of notes tonight helps OpenStrap spot patterns in your vitals." =>
+      l.notifJournalVitalsBody,
     "A minute of notes tonight teaches OpenStrap what actually moves your recovery." =>
       l.supplementAMinuteOfNotesTonightac2cf6,
     "A possible nap is ready to review." =>
@@ -524,6 +567,7 @@ String localizedText(AppLocalizations? l, String text) {
     "Start workout" => l.supplementStartWorkoutd0f3f2,
     "Step goal reached" => l.supplementStepGoalReached03be1a,
     "Steps" => l.settingsStepsRowTitle,
+    "Heart rate alert" => l.settingsHrAlertRowTitle,
     "Still working out?" => l.supplementStillWorkingOut5f72c7,
     "Strain" => l.homeRingStrain,
     "Stress" => l.healthRowStress,
@@ -533,6 +577,8 @@ String localizedText(AppLocalizations? l, String text) {
     "Talk it through" => l.supplementTalkItThrough88a9d2,
     "Tap for last night's sleep, recovery and what it means for today." =>
       l.supplementTapForLastNightS6fe212,
+    "Tap for last night's sleep and overnight vitals against your usual." =>
+      l.notifMorningBriefVitalsBody,
     "Tap to log a glass." => l.supplementTapToLogAGlass879bad,
     "Tell it about your day — it proposes tags and a note, you decide what to keep." =>
       l.supplementTellItAboutYourDay129cfd,
@@ -616,6 +662,7 @@ String localizedText(AppLocalizations? l, String text) {
     "Webster / Cole–Kripke rescoring + HRV staging" =>
       l.supplementWebsterColeKripkeRescoringHRV378025,
     "Wind down" => l.supplementWindDown1d651a,
+    "Time to start slowing down for the night." => l.notifWindDownVitalsBody,
     "Wind-down, movement nudges, goals and weekly recaps" =>
       l.supplementWindDownMovementNudgesGoalsc032fa,
     "Withheld" => l.supplementWithheld96ac7e,

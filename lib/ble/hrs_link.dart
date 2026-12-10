@@ -58,14 +58,16 @@ import 'package:openstrap_protocol/openstrap_protocol.dart'
     show polarPmdSupportsPpi;
 
 import '../compute/inputs/canonical.dart'
-    show adoptReplacementWearable, pairedRowOf, wearableEnabled;
+    show adoptPairedWearable, pairedRowOf, wearableEnabled;
 import '../data/db.dart';
+import '../sync/file_log.dart';
 import '../sync/paired_device.dart' show cleanDeviceLabel, kBandSourceTier;
 import 'accessory_setup.dart';
 import 'adapters/_registry.dart';
 import 'adapters/adapter.dart';
 import 'adapters/ble_hrs.dart';
 import 'adapters/gatt_link.dart';
+import 'adapters/signals.dart' show InputSignal;
 import '../sync/reset_gate.dart';
 import 'adapters/host.dart' show BandHost, HrsReading;
 import 'band_identity.dart';
@@ -86,6 +88,7 @@ import 'garmin_link.dart' show GarminLink;
 import 'miband_link.dart' show MiBand234Link;
 import 'oura_link.dart' show OuraLink;
 import 'pebble_link.dart' show PebbleLink;
+import 'polar_loop_link.dart' show PolarLoopLink;
 import 'polar_pmd_link.dart' show PolarPmdLink;
 import 'ultrahuman_link.dart' show UltrahumanLink;
 
@@ -367,6 +370,7 @@ class HrsLink {
     // Keyed by remote id: a scan re-reports the same peripheral several times
     // a second, and a list that grows a row per advertisement is not a picker.
     final seen = <String, BandCandidate>{};
+    final loopLogged = <String>{};
     final sub = FlutterBluePlus.onScanResults.listen((results) {
       var changed = false;
       for (final r in results) {
@@ -374,6 +378,16 @@ class HrsLink {
         final was = seen[id];
         // Everything per-advertisement lives in [candidateFromAd].
         final ad = r.advertisementData;
+        // What a Loop actually advertises is unconfirmed, and it decides
+        // whether the iOS 18+ picker can find it: log each one once.
+        final adName = ad.advName.isNotEmpty ? ad.advName : r.device.platformName;
+        if (kPolarLoop.nameMatcher!(adName.toLowerCase()) && loopLogged.add(id)) {
+          _pairLog('scan: loop advert name="$adName" '
+              'services=${ad.serviceUuids.map((g) => g.str128).toList()} '
+              'companies=${ad.manufacturerData.keys.toList()} '
+              'serviceData=${ad.serviceData.keys.map((g) => g.str128).toList()} '
+              'rssi=${r.rssi} connectable=${ad.connectable}');
+        }
         final now = candidateFromAd(
           entries: entries,
           device: r.device,
@@ -791,9 +805,10 @@ class HrsLink {
   ///
   /// [tier] defaults to null and is only worth passing explicitly when a
   /// caller knows better than the entry's own declared signals. Left null, it
-  /// is derived from [declaredSignals]: `'beatToBeat'` for a strap that
-  /// actually declares one (today, only [kBleHrs]), null for anything that
-  /// declares none — same "NULL is a refusal, not a default" rule
+  /// is derived from [declaredSignals]: [kBandSourceTier] for a band role
+  /// entry (a watch, ring or strap is an optical source, never R-peak),
+  /// `'beatToBeat'` for a sensor that declares RR intervals ([kBleHrs],
+  /// [kPolarPmd]), null for anything else — same "NULL is a refusal, not a default" rule
   /// `oura_link.dart` states for its own row. A band whose measurement
   /// quality differs from that must say so rather than inherit it — the tier
   /// is what decides precedence between two sources, so a wrong one is a
@@ -808,7 +823,15 @@ class HrsLink {
   /// `BluetoothDevice` to connect.
   @visibleForTesting
   static String? deriveTier(String? explicit, String adapterId) =>
-      explicit ?? (declaredSignals(adapterId).isEmpty ? null : 'beatToBeat');
+      explicit ??
+      (declaredSignals(adapterId).isEmpty
+          ? null
+          : kBandRegistry.firstWhereOrNull((e) => e.id == adapterId)?.role ==
+                  DeviceRole.band
+              ? kBandSourceTier
+              : declaredSignals(adapterId).contains(InputSignal.rrIntervals)
+                  ? 'beatToBeat'
+                  : null);
 
   /// Why a connected peripheral that has [entry]'s characteristics is still
   /// not [entry], as a user-facing sentence, or null when nothing says so.
@@ -853,17 +876,18 @@ class HrsLink {
     PairConfirmation? confirmation,
   }) async {
     final scanEvidence = _scanBandEvidence;
+    _pairLog('${entry.id}: connecting to "${device.platformName}"');
     try {
       await device.connect(timeout: _connectTimeout);
     } catch (e) {
-      debugPrint('[hrs] pair connect failed: $e');
+      _pairLog('${entry.id}: connect failed: $e');
       return const PairOutcome.failed(
           'That sensor did not answer. It may have gone back to sleep, or it '
           'may already be connected to another phone or app.');
     }
     final io = _DevicePairingIo(entry, device);
     try {
-      return await pairNotifyDevice(
+      final outcome = await pairNotifyDevice(
         entry: entry,
         remoteId: device.remoteId.str,
         io: io,
@@ -874,8 +898,10 @@ class HrsLink {
         label: label,
         tier: tier,
       );
-    } catch (e) {
-      debugPrint('[hrs] pair setup failed: $e');
+      _pairLog('${entry.id}: ${outcome.saved ? 'saved' : outcome.isBand != null ? 'refused, it is a band (${outcome.isBand!.id})' : 'failed: ${outcome.error}'}');
+      return outcome;
+    } catch (e, st) {
+      _pairLog('${entry.id}: setup failed: $e\n$st');
       return const PairOutcome.failed('That sensor disconnected before it '
           'could be set up. Nothing was saved.');
     } finally {
@@ -922,9 +948,11 @@ class HrsLink {
     // the row yet) are needed: the arm's row read can beat either's delete.
     instance._forgottenAt[id] = ++instance._forgets;
     instance._forgetting[id] = (instance._forgetting[id] ?? 0) + 1;
+    PolarPmdLink.instance.forgetStarted(id);
     try {
       await _forgetDevice(id);
     } finally {
+      PolarPmdLink.instance.forgetEnded(id);
       final n = (instance._forgetting[id] ?? 1) - 1;
       if (n <= 0) {
         instance._forgetting.remove(id);
@@ -979,6 +1007,10 @@ class HrsLink {
     }
     if (row?['adapter_id'] == kPebble.id) {
       await PebbleLink.forgetPebble(id);
+      return;
+    }
+    if (row?['adapter_id'] == kPolarLoop.id) {
+      await PolarLoopLink.forgetLoop(id);
       return;
     }
     if (row?['adapter_id'] == kColmi.id) {
@@ -1459,8 +1491,10 @@ class _DevicePairingIo implements PairingIo {
     _link = GattBandLink(
       entry: entry,
       services: services,
-      onLog: (m) => debugPrint('[hrs] pair: $m'),
+      onLog: _pairLog,
     );
+    _pairLog('${entry.id}: discovered ${services.length} services: '
+        '${[for (final s in services) '${s.uuid.str128}[${[for (final c in s.characteristics) '${c.uuid.str128}:${c.properties.read ? 'r' : ''}${c.properties.write ? 'w' : ''}${c.properties.writeWithoutResponse ? 'x' : ''}${c.properties.notify ? 'n' : ''}${c.properties.indicate ? 'i' : ''}'].join(',')}]'].join(' ')}');
     return [
       for (final s in services)
         DiscoveredService(s.uuid.str128,
@@ -1476,10 +1510,13 @@ class _DevicePairingIo implements PairingIo {
   // OS-level bonding, triggered by a write here rather than by an app-layer
   // key — see `BandEntry.bondTriggerCharacteristic`.
   @override
-  Future<bool> triggerBond() async =>
-      await _link?.write(entry.bondTriggerCharacteristic!,
-          kPebblePairingTriggerValue) ??
-      false;
+  Future<bool> triggerBond() async {
+    final ok = await _link?.write(entry.bondTriggerCharacteristic!,
+            entry.bondTriggerValue) ??
+        false;
+    _pairLog('${entry.id}: bond-trigger write ${ok ? 'accepted' : 'refused'}');
+    return ok;
+  }
 
   @override
   Future<void> persist(PairedDevice d) async {
@@ -1490,17 +1527,16 @@ class _DevicePairingIo implements PairingIo {
       label: d.label,
       tier: d.tier,
     );
-    // A replacement for the active wearable: syncs now land on this row, so
-    // derivation has to read it too. Best effort, the sensor is paired either
-    // way.
-    try {
-      await adoptReplacementWearable(d.id);
-    } catch (e) {
-      debugPrint('[hrs] could not move the active wearable: $e');
-    }
+    await adoptPairedWearable(d.id, d.adapterId);
   }
 
   void close() => _link?.close();
+}
+
+/// A pairing line, to the console and to the sync log the issue report ships.
+void _pairLog(String m) {
+  debugPrint('[hrs] pair: $m');
+  unawaited(FileLog.write('[hrs] pair: $m'));
 }
 
 bool _hasCharacteristic(List<DiscoveredService> services, String required) {

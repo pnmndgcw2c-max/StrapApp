@@ -34,10 +34,18 @@ import SwiftUI
 struct OpenStrapEntry: TimelineEntry {
   var date: Date
   let snap: SW.Snapshot
+  /// Settings › Vitals only: the Vitals widget's readings, and this widget
+  /// draws that face instead (the app publishes no recovery or strain then).
+  /// nil when the setting is off.
+  var vitals: SW.Vitals? = nil
 
   var fresh: Bool { SW.fresh(snap, at: date) }
 
   static let placeholder = OpenStrapEntry(date: Date(), snap: .placeholder)
+
+  static func now(_ snap: SW.Snapshot, at date: Date) -> OpenStrapEntry {
+    OpenStrapEntry(date: date, snap: snap, vitals: SW.vitalsOnly ? SW.readVitals() : nil)
+  }
 }
 
 // MARK: - Provider
@@ -48,12 +56,13 @@ struct Provider: TimelineProvider {
   func getSnapshot(in context: Context, completion: @escaping (OpenStrapEntry) -> Void) {
     completion(context.isPreview
                ? .placeholder
-               : OpenStrapEntry(date: Date(), snap: SW.read()))
+               : .now(SW.read(), at: Date()))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<OpenStrapEntry>) -> Void) {
     let snap = SW.read()
-    completion(SW.timeline(snap, Date()) { OpenStrapEntry(date: $0, snap: snap) })
+    let vitals = SW.vitalsOnly ? SW.readVitals() : nil
+    completion(SW.timeline(snap, Date()) { OpenStrapEntry(date: $0, snap: snap, vitals: vitals) })
   }
 }
 
@@ -67,9 +76,9 @@ private enum Trio: CaseIterable {
 
   var label: String {
     switch self {
-    case .recovery: return "Recovery"
-    case .strain: return "Strain"
-    case .sleep: return "Sleep"
+    case .recovery: return String(localized: "Recovery")
+    case .strain: return String(localized: "Strain")
+    case .sleep: return String(localized: "Sleep")
     }
   }
 
@@ -207,12 +216,12 @@ private struct AccessoryRectangularView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(snap.recovery.measured
-           ? "Recovery \(snap.recovery.value)"
-           : "Recovery · \(snap.recovery.value)")
+           ? String(localized: "Recovery \(snap.recovery.value)")
+           : String(localized: "Recovery · \(snap.recovery.value)"))
         .font(.system(size: 13, weight: .bold)).widgetAccentable()
       // Only the rings that are actually reporting. An absent metric is left
       // out of the line rather than printed as a dash.
-      Text(pair("Strain", snap.strain, "Sleep", snap.sleep))
+      Text(pair(Trio.strain.label, snap.strain, Trio.sleep.label, snap.sleep))
         .font(.system(size: 13, weight: .semibold))
       // A calibrating or still-finishing score keeps its sub ("Finishing up",
       // "2 of 4 nights") so a provisional number never reads as final.
@@ -243,7 +252,13 @@ struct OpenStrapWidgetEntryView: View {
   var entry: OpenStrapEntry
 
   var body: some View {
-    content.strapBackground(family)
+    if let v = entry.vitals {
+      // Settings › Vitals only: the Vitals widget's face, as Today's tile.
+      OpenStrapVitalsWidgetEntryView(
+        entry: VitalsEntry(date: entry.date, snap: entry.snap, vitals: v))
+    } else {
+      content.strapBackground(family)
+    }
   }
 
   @ViewBuilder private var content: some View {
@@ -257,7 +272,7 @@ struct OpenStrapWidgetEntryView: View {
       case .accessoryRectangular: AccessoryRectangularView(snap: entry.snap)
       case .accessoryInline:
         Text(entry.snap.recovery.measured
-             ? "Recovery \(entry.snap.recovery.value)"
+             ? String(localized: "Recovery \(entry.snap.recovery.value)")
              : "OpenStrap · \(entry.snap.recovery.value.lowercased())"
                + (entry.snap.recovery.calibrating && !entry.snap.recovery.sub.isEmpty
                   ? " · \(entry.snap.recovery.sub.lowercased())" : ""))

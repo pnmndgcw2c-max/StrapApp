@@ -27,6 +27,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Connected apps > Calendar (coach reads events, adds ones the user approves). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Edge Tracking foreground service: keeps the strap connection alive in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -295,6 +298,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_openstrap_info" />
+        </receiver>
+        <receiver
+            android:name=".VitalsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_vitals_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_vitals_info" />
         </receiver>
         <receiver
             android:name=".SleepWidgetProvider"

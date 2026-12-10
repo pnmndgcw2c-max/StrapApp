@@ -9,14 +9,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:openstrap_edge/ai/briefing.dart';
 import 'package:openstrap_edge/ai/briefing_engine.dart';
+import 'package:openstrap_edge/ai/briefing_reasons.dart' show kReasonsKey;
 import 'package:openstrap_edge/ai/nightly_sweep.dart';
 import 'package:openstrap_edge/coach/coach_config.dart';
+import 'package:openstrap_edge/coach/coach_engine.dart' show CoachException;
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/screens/ai_briefing.dart' show SentPayload;
 import 'package:openstrap_edge/ui2/ui2.dart' show buildTheme;
 import 'package:openstrap_edge/state/prefs.dart';
+import 'package:openstrap_edge/state/vitals_only.dart';
 
 /// A repository stub returning canned Today/sleep/session shapes.
 class _FakeRepo extends LocalRepository {
@@ -60,6 +63,33 @@ class _FakeRepo extends LocalRepository {
   }) async => charts[metric] ?? const {'points': <Map<String, dynamic>>[]};
   @override
   Future<Map<String, dynamic>> getInsights() async => insights;
+}
+
+/// Park the evening slot on a stale day so a read for today is null unless
+/// the test itself writes one.
+void _clearEveningSlot() => BriefingStore.write(Briefing(
+      day: '1999-01-01',
+      period: BriefingPeriod.evening,
+      oneLiner: 'stale',
+      breakdownMd: '',
+      generatedAtMs: 0,
+      inputs: const {},
+    ));
+
+/// One metric reads, the rest fail (locked DB, executor error).
+class _ThrowingChartRepo extends _FakeRepo {
+  _ThrowingChartRepo({super.today, super.charts});
+  @override
+  Future<Map<String, dynamic>> getChart(
+    String metric, {
+    int? from,
+    int? to,
+    Set<String> signals = const {},
+  }) async {
+    final c = charts[metric];
+    if (c == null) throw StateError('database is locked');
+    return c;
+  }
 }
 
 /// [history] values ending YESTERDAY, then today's — the shape getChart
@@ -162,6 +192,61 @@ void main() {
       ]) {
         expect(inp.containsKey(k), isFalse, reason: k);
       }
+    });
+
+    // Settings › Vitals only: no score and no sleep debt reaches the model,
+    // and the sweep finds nothing about recovery or strain.
+    test('Vitals only sends the vitals and no scores', () async {
+      final repo = _FakeRepo(
+        today: _sampleToday(),
+        daySleep: {'has_sleep': true, 'duration_min': 445, 'debt_min': 35},
+        charts: {
+          'resting_hr': _series(_steady(54, 45), 54),
+          'recovery': _series(_steady(70, 45), 20),
+          'strain': _series(_steady(10, 45), 20),
+        },
+      );
+      final morning = await collectBriefingInputs(
+          repo, BriefingPeriod.morning,
+          scores: false);
+      expect(morning['resting_hr'], 52);
+      expect(morning['sleep_min'], 445);
+      expect(morning.containsKey('readiness'), isFalse);
+      expect(morning.containsKey('sleep_debt_min'), isFalse);
+      expect('${morning[kWithheldKey]}', isNot(contains('readiness')));
+      // Usual-range lines may ride along; never a strain one.
+      expect('${morning[kReasonsKey] ?? ''}', isNot(contains('strain')));
+      expect(
+          await collectBriefingInputs(repo, BriefingPeriod.evening,
+              scores: false),
+          isEmpty);
+      // The same evening with scores on does find the low recovery.
+      expect(await collectBriefingInputs(repo, BriefingPeriod.evening),
+          isNotEmpty);
+      final sys = briefingSystemPrompt(BriefingPeriod.morning, scores: false);
+      expect(sys, contains('VITALS ONLY'));
+      expect(sys, isNot(contains('sleep and recovery')));
+      expect(briefingSystemPrompt(BriefingPeriod.morning),
+          isNot(contains('VITALS ONLY')));
+    });
+
+    test('a note written under Vitals only reads absent once it is off',
+        () async {
+      final b = Briefing(
+        day: todayLabel(),
+        period: BriefingPeriod.evening,
+        oneLiner: kNothingStoodOut,
+        breakdownMd: '',
+        generatedAtMs: 1,
+        inputs: const {},
+        vitalsOnly: true,
+      );
+      BriefingStore.write(b);
+      VitalsOnlyMode.instance.set(true);
+      expect(BriefingStore.read(BriefingPeriod.evening), isNotNull);
+      VitalsOnlyMode.instance.set(false);
+      expect(BriefingStore.read(BriefingPeriod.evening), isNull);
+      expect(BriefingStore.readAnyLanguage(BriefingPeriod.evening), isNull);
     });
 
     test('an ordinary evening sends nothing at all', () async {
@@ -521,6 +606,33 @@ void main() {
           reason: 'the "what was sent" screen reads this');
     });
 
+    test('a day with nothing measured yet is not cached as nothing stood out',
+        () async {
+      _clearEveningSlot();
+      final engine = BriefingEngine(
+        config: CoachConfig(),
+        repo: _FakeRepo(today: _sampleToday()),
+        complete: ({required system, required user}) async => 'x',
+      );
+      await expectLater(
+          engine.generate(BriefingPeriod.evening), throwsA(isA<CoachException>()));
+      expect(BriefingStore.read(BriefingPeriod.evening), isNull);
+    });
+
+    test('a failed series read is not cached as nothing stood out', () async {
+      _clearEveningSlot();
+      final engine = BriefingEngine(
+        config: CoachConfig(),
+        repo: _ThrowingChartRepo(
+          today: _sampleToday(),
+          charts: {'resting_hr': _series(_steady(54, 45), 54)},
+        ),
+        complete: ({required system, required user}) async => 'x',
+      );
+      await expectLater(engine.generate(BriefingPeriod.evening), throwsA(anything));
+      expect(BriefingStore.read(BriefingPeriod.evening), isNull);
+    });
+
     test('a finding does reach the model, and only findings do', () async {
       var seenUser = '';
       final engine = BriefingEngine(
@@ -562,6 +674,9 @@ void main() {
     BriefingStore.markJournalDone();
     expect(BriefingStore.journalDoneToday(), isTrue);
     expect(BriefingStore.journalDoneToday('1999-01-01'), isFalse);
+    // editing an old entry must not wipe today's mark
+    BriefingStore.markJournalDone('1999-01-01');
+    expect(BriefingStore.journalDoneToday(), isTrue);
   });
 
   group('SentPayload describes the briefing, not today\'s settings', () {

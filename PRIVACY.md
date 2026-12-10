@@ -1,6 +1,6 @@
 # Privacy Policy — Edge / OpenStrap
 
-_Last updated: October 11, 2026_
+_Last updated: December 7, 2026_
 
 Edge ("the App") is an independent, open-source project. It is not affiliated
 with, sponsored by, or endorsed by WHOOP, Inc.
@@ -37,7 +37,8 @@ pointed at a backend of their own choosing. That is their software and their
 responsibility; it is not covered by this policy.
 
 **Anonymous diagnostics**
-Aside from the optional, user-initiated things described here, the App sends
+Aside from the optional, user-initiated things described here and the live
+workout map's tile requests to CARTO (described below), the App sends
 basic crash/error and performance monitoring off your device, via Firebase
 (Google) — Crashlytics, Performance Monitoring, and Analytics. This is **off by
 default**: nothing is collected until you turn it on in Settings › Privacy ›
@@ -86,7 +87,8 @@ address (and therefore your approximate location) and the time you opened the
 App. It runs when the App starts and when you bring it back to the foreground.
 
 You can turn it off in Settings › Privacy › "Check for updates", and then the
-App makes no network request of its own accord at all. It is on by default
+App makes no network request of its own accord at all, apart from the live
+workout map below if you leave it on. This check is on by default
 because a sideloaded app has no store to tell you a security fix exists.
 
 **Barcode lookup for food logging**
@@ -119,14 +121,49 @@ scanned figure is treated as something you typed rather than something the App
 measured: anything that fails a basic plausibility check is left blank instead
 of filled in, and every filled box is yours to edit before you save.
 
+**Weather and air (optional)**
+If you turn on "Weather and air" in Profile › Connected apps, the AI Coach can
+look up the weather, air quality and pollen around your days, to check whether
+something outside might explain a rough night or a low HRV.
+
+- **Off by default**, and it needs location permission.
+- **Only two things start a lookup.** The AI Coach, during a conversation you
+  are having with it, deciding it needs the weather; and opening the summary of
+  an outdoor workout that has a route and is less than 92 days old, which adds a
+  line when it was hot or high. There is no background lookup and no schedule.
+- **What is sent is a rounded location.** The App takes one coarse location
+  reading on your phone, rounds it to one decimal place (about 11 km) and sends
+  only that and a number of past days to Open-Meteo (open-meteo.com), a free
+  weather service that needs no account or key. Nothing about you, your health
+  or your device goes with it. Like any network request it discloses your IP
+  address to them. For the workout line it is the route's start point, rounded
+  the same way, and how many days ago the workout was. The route itself, the
+  heart rate and everything else stay on the phone.
+- **The answer goes to your AI Coach provider.** The daily weather figures are
+  handed to the coach, so they reach the AI provider you configured, like any
+  other coach reply. Your coordinates are not included.
+- **For the coach, they stay in that conversation.** The figures become part of
+  the chat, so they are saved with it on your phone and sent to your AI Coach
+  provider again with later messages in the same conversation, like anything
+  else said in it.
+- **The workout line stays on the summary.** It is not given to the coach and
+  not saved: opening that summary again looks it up again.
+
+Turn it off in the same place and the App makes no weather request at all.
+Weather data by Open-Meteo.com (CC BY 4.0).
+
 **Location and workout routes**
 If you record a run, ride or walk, the App uses your device's location to draw
 that workout's route. This is the most sensitive permission the App asks for,
 so to be specific about it:
 
-- **Only during a workout.** Location is read only while a run, ride or walk is
-  actively recording. It stops the moment you finish. The App never reads your
-  location in the background at any other time.
+- **Only during a workout, or for a weather lookup you switched on.** Location
+  is read while a run, ride or walk is actively recording, and it stops the
+  moment you finish. The one other read is the weather lookup described under
+  "Weather and air" above: off by default, one coarse reading, only while you
+  are using the AI Coach. The heat line on a workout summary reads no new
+  location, it uses the start point already saved in that workout's route. The
+  App never reads your location in the background at any other time.
 - **We never ask for "always" access.** The App requests *while-in-use*
   location only. Recording does continue while your screen is locked or you
   switch apps — otherwise a workout would stop being recorded the moment you
@@ -137,17 +174,35 @@ so to be specific about it:
   background. On Android the workout runs as a foreground service with a
   visible, persistent notification.
 - **The App never sends your routes anywhere.** A route is written to a local
-  database table on your phone and nowhere else. We do not upload it, it is not
+  database table on your phone and nowhere else. One thing taken from it is
+  the start point, rounded to about 11 km, which goes to the weather service
+  when you have turned on "Weather and air" and open that workout. The live
+  map and the share card's map also ask a tile host for the tiles covering the
+  map view, which shows roughly where the route is; the route itself is not
+  sent. We do not upload it, it is not
   included in anonymous diagnostics, and it is not sent to your AI Coach
   provider — the coach is technically prevented from reading route data, not
   merely asked not to.
-- **No map tiles are fetched.** A route is drawn on your phone from your own
-  points, against no basemap. The App does not contact a tile provider, so
-  opening a route tells nobody which part of the world you are looking at.
-- **The one exception is you.** If you tap Share on a workout, the image you
-  are shown includes a picture of your route, and whatever you send it to
-  receives it. That is your choice, you see the image before it is sent, and it
-  goes wherever you send it — not to us.
+- **The live workout map asks a tile host for tiles.** "Live map" is on by default. While a workout with a
+  route is running and it is on in Settings, the live screen asks CARTO
+  (a map tile host, using OpenStreetMap data) for the tiles covering
+  the map view. Until you pan or zoom, the view fits the whole route as it grows, so it can cover
+  the whole route, not only where you are. CARTO sees the tile coordinates, so
+  roughly which area the view covers,
+  and the details every web request carries: your IP address and the App's
+  user-agent. Your route is not sent. Turn off "Live map" and the live screen
+  draws the route on its own with no request.
+- **The share card's real map asks the same host, once you opt in.** The "Draw
+  the real map" option on the share card asks CARTO for the tiles covering the
+  route you are sharing, with the same tile coordinates, IP address and
+  user-agent visible to it. It is off until you turn it on, and the route
+  itself is not sent. Elsewhere a route is drawn on your phone from your own
+  points, against no basemap.
+- **The exceptions are the ones you start.** If you tap Share on a workout, the
+  image you are shown includes a picture of your route, and whatever you send it
+  to receives it. If you are signed in to intervals.icu and tap upload on a
+  workout, the TCX file it sends includes the route. Either is your choice, you
+  start it, and it goes where you send it — not to us.
 - **You can delete it.** Deleting a workout deletes its route with it, and
   uninstalling the App removes all of it immediately.
 
@@ -174,6 +229,36 @@ configure:
   body temperature readings, and your workouts and their routes. Every import
   is something you start by hand, never a background sync, and what it reads
   stays on your device: reading from your health app sends nothing anywhere.
+- **OpenRouter sign-in** — you can sign in at openrouter.ai instead of pasting
+  an AI Coach key. The sign-in happens in your browser; OpenRouter hands the App
+  a key for your own OpenRouter account, which is kept in the device
+  keychain/keystore and sent only to OpenRouter. Coach requests then go to
+  OpenRouter like any other provider you configure.
+- **intervals.icu** — if you sign in (with an API key or the intervals.icu
+  sign-in), the App sends your daily resting heart rate, HRV, sleep duration,
+  readiness, SpO2, respiration and steps for the last two days to your
+  intervals.icu account, after an analysis, about once an hour at most while the App stays open
+  (closing and reopening it can send sooner). A figure a
+  day doesn't have is left out. This runs on its own once you are signed in;
+  "Stop sending automatically" in Profile › Connected apps turns it off, and
+  signing out removes the credential from the device. A single workout is sent
+  only when you tap upload on it, as a TCX file with its times, heart rate and,
+  if it has one, its route. The credential is kept in the device
+  keychain/keystore and sent only to intervals.icu.
+- **Philips Hue** — the App talks to your Hue bridge over your local network to
+  set wake-up light schedules, with the bridge's certificate pinned the first
+  time. No cloud account. To find the bridge the App can ask Philips' discovery
+  service (discovery.meethue.com), which sees your IP address and answers with
+  the bridge addresses on your network; you can type the bridge address in
+  instead.
+- **Calendar** — if you switch it on, the AI Coach can read event titles,
+  times and the name of the calendar each one is in from the calendars already on your phone, to weigh tomorrow's plans
+  against your recovery, and add an event you approve. Those details reach your
+  AI Coach provider like any other coach input. The App asks for calendar
+  access when you turn it on.
+- **Strava** — there is no Strava connection. Sharing a workout to Strava saves
+  a GPX file and opens Strava's own upload page in your browser, where you pick
+  the file. The App sends nothing to Strava.
 
 **What we don't do**
 We do not sell your data. We do not send your health data to WHOOP, Inc. or
@@ -182,14 +267,16 @@ use the App. We do not operate a backend that stores your health data, except an
 report you choose to send with your database attached (see Issue reports).
 
 **Your controls**
-Every one of these is a row in Settings › Privacy, and each takes effect the
-moment you tap it:
+Every one of these is a row in Settings (Live map is under App, the rest are
+under Privacy), and each takes effect the moment you tap it:
 - **Crash reports** — off by default; turning it off stops any further
   collection immediately.
 - **Contribute my health data** — off by default; turning it off stops any
   further upload immediately, and the App tells you when the last one was.
-- **Check for updates** — turning it off stops the App making any network
-  request of its own accord.
+- **Check for updates** — turning it off stops the update request. The
+  live workout map is separate, see "Live map".
+- **Live map** (Settings › App) — on by default; turning it off stops the live screen asking
+  for map tiles, and it draws the route on its own.
 - **Look barcodes up online** — on by default; turning it off stops any
   further lookup immediately, and the food log keeps working by hand.
 

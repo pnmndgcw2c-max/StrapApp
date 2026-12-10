@@ -18,6 +18,7 @@
 
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data' show ByteData;
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -48,6 +49,50 @@ Rect shareOrigin(BuildContext c) {
     return const Rect.fromLTWH(0, 0, 1, 1);
   }
   return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// The plain card (no photo, no basemap) straight to the system share sheet,
+/// without opening [ShareSheet]. The card is drawn once in the overlay, off
+/// screen, read back as a PNG, then removed.
+Future<void> shareCardDirect(BuildContext c, ActivityResult r) async {
+  final origin = shareOrigin(c);
+  final messenger = ScaffoldMessenger.of(c);
+  final failed = AppLocalizations.of(c)?.activityShareOpenFailed ??
+      'Could not open the share sheet.';
+  final key = GlobalKey();
+  final entry = OverlayEntry(
+    builder: (_) => Positioned(
+      left: -10000,
+      top: 0,
+      child: RepaintBoundary(key: key, child: PosterCard(r)),
+    ),
+  );
+  Overlay.of(c).insert(entry);
+  try {
+    final ByteData? png;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary =
+          key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      png = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+    } finally {
+      entry.remove();
+    }
+    if (png == null) return;
+    await Share.shareXFiles(
+      [
+        XFile.fromData(png.buffer.asUint8List(),
+            mimeType: 'image/png', name: '${r.activity.typeKey}.png'),
+      ],
+      sharePositionOrigin: origin,
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
+    debugPrint('share failed: $e');
+  }
 }
 
 class ShareSheet extends StatefulWidget {
@@ -203,7 +248,7 @@ class _ShareSheetState extends State<ShareSheet> {
   }
 
   /// Fetch the basemap once, for a session that went somewhere — and only
-  /// once the user has said openstreetmap.org may be asked for it.
+  /// once the user has said CARTO may be asked for it.
   ///
   /// It used to be deferred until the Poster style was selected, so a session
   /// whose owner never opened it never hit the tile server. There is no style
@@ -351,7 +396,7 @@ class _ShareSheetState extends State<ShareSheet> {
                   // The one thing on this screen that leaves the phone. Off
                   // until it is turned on, in the words of what it does — the
                   // tiles are addressed by where the route is, so asking for
-                  // them tells openstreetmap.org roughly where you were.
+                  // them tells CARTO roughly where you were.
                   if (_hasRoute) ...[
                     const SizedBox(height: S.x6),
                     Text(l?.activityShareBasemapHeader ?? 'BASEMAP',
@@ -364,7 +409,7 @@ class _ShareSheetState extends State<ShareSheet> {
                         r.activity.color,
                         l?.activityShareDrawMap ?? 'Draw the real map',
                         sub: l?.activityShareMapHint ??
-                            'Asks openstreetmap.org for the tiles covering '
+                            'Asks CARTO for the tiles covering '
                                 'this route. Off, the route draws on its own',
                         value: _mapConsent
                             ? (l?.stateOn ?? 'On')

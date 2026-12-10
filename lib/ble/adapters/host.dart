@@ -35,6 +35,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import '../../data/db.dart';
 import '../../data/models.dart';
 import '../../sync/reset_gate.dart';
+import '../sensor_firmware.dart';
 import '_registry.dart' show DeviceCategory, TimeAnchor;
 import 'adapter.dart';
 
@@ -371,6 +372,11 @@ class BandHost {
         if (key == 'battery' && value is int) {
           unawaited(LocalDb.setDeviceBattery(deviceId, value).catchError((_) {}));
         }
+        if (key == 'firmware' &&
+            value is String &&
+            !ResetGate.changedSince(_resetGeneration)) {
+          SensorFirmware.record(deviceId, value, adapterId: adapter.id);
+        }
         if (notesAfterVendorWrites) {
           _vendorWrites = _vendorWrites.then((_) {
             if (_vendorFailed) {
@@ -386,7 +392,21 @@ class BandHost {
       case VendorScalars():
         // Chained, not awaited: best-effort and outside the ACK path, but
         // [stop] waits for it so a read after stop sees the rows.
-        _vendorWrites = _vendorWrites.then((_) => _bankVendorScalars(e));
+        _vendorWrites = _vendorWrites.then((_) async {
+          // A cursor says "everything up to here is banked": the samples it
+          // covers are committed first, or a crash between the two loses them
+          // for good. A failed commit lands the rows and holds the cursor.
+          final covered = e.cursors.isEmpty || await _commit(all: true);
+          if (!covered && notesAfterVendorWrites) {
+            // Running totals must not land without the cursor that tells the
+            // next session where they stand: hold the batch, keep the
+            // checkpoint from confirming, and let the device re-send.
+            _vendorFailed = true;
+            onLog('[${adapter.id}] vendor scalars held back: precommit failed.');
+            return;
+          }
+          await _bankVendorScalars(e, withCursors: covered);
+        });
       case VendorHypnogram(:final source, :final epochs, :final wholeNights):
         // Same chain and same best-effort contract as vendor scalars.
         _vendorWrites = _vendorWrites.then((_) async {
@@ -463,7 +483,8 @@ class BandHost {
   /// `attribution` is the VENDOR'S name and is what the user sees beside the
   /// number. An observation without it is not renderable, so the adapter
   /// supplies it; the host never invents one.
-  Future<int> _bankVendorScalars(VendorScalars e) async {
+  Future<int> _bankVendorScalars(VendorScalars e,
+      {bool withCursors = true}) async {
     // Once a write failed nothing is ACKed, so the device re-sends this
     // session. Later rows may be running totals built over the failed one
     // (Pebble steps): landing them now would count the re-send twice.
@@ -476,7 +497,7 @@ class BandHost {
             for (final o in e.rows)
               if (extra(o.at.millisecondsSinceEpoch ~/ 1000)) o,
           ];
-    final cursors = _vendorFailed
+    final cursors = _vendorFailed || !withCursors
         ? const <String, String>{}
         : {for (final c in e.cursors.entries) '${c.key}:$deviceId': c.value};
     if (rows.isEmpty && cursors.isEmpty) return 0;
@@ -716,7 +737,13 @@ class BandHost {
       // A late sample for a second just committed would replace its row
       // (and delete its beats) on the next flush: fold the snapshot back in.
       _foldBack(batchRows, all: false);
-      _stored = true;
+      // Archive-only frames no decoder reads need no derive. Ultrahuman
+      // records are the exception: `ultrahumanDayBlock` reads them from the
+      // archive even when no neutral sample came out of the batch.
+      if (neutrals.isNotEmpty ||
+          archive.any((a) => a.reason == 'ultrahuman_record')) {
+        _stored = true;
+      }
       return true;
     } catch (e) {
       // Put the snapshot back so the next flush can retry it, same shape as

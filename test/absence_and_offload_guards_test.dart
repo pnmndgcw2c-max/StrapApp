@@ -190,6 +190,7 @@ Substrate _rrSub({
   Set<int> absent = const {},
   String? family = 'gen4',
   int hrBpm = 60,
+  Map<int, int> hrAt = const {},
   double stillAz = 1.005,
 }) {
   final ts = <int>[], hr = <int>[];
@@ -198,7 +199,7 @@ Substrate _rrSub({
   for (var i = 0; i < n; i++) {
     final t = 1780000000 + i;
     ts.add(t);
-    hr.add(hrBpm);
+    hr.add(hrAt[i] ?? hrBpm);
     if (absent.contains(i)) {
       ax.add(0);
       ay.add(0);
@@ -275,6 +276,81 @@ void _respGroups() {
       expect(DerivationEngine.debugRespAttempts, 0);
     });
 
+    test('inside the sleep window a restless stretch is still attempted', () {
+      const t0 = 1780000000;
+      final sub = _rrSub(n: 3600, moving: {for (var i = 0; i < 3600; i += 4) i});
+      final spans = <double>[];
+      DerivationEngine.debugRespGateRejects = 0;
+      DerivationEngine.debugRespAttempts = 0;
+      DerivationEngine.debugRespEstimator = (nn, nnt) {
+        spans.add(nnt.last - nnt.first);
+        return 15.0;
+      };
+      addTearDown(() => DerivationEngine.debugRespEstimator = null);
+
+      final out = DerivationEngine.dayRespCurve(sub,
+          sleepOnsetSec: t0 + 1800, sleepOffsetSec: t0 + 3600);
+
+      expect(DerivationEngine.debugRespGateRejects, greaterThan(0));
+      expect(out, isNotEmpty);
+      for (final p in out) {
+        expect(p['t']!, greaterThanOrEqualTo(t0 + 1800));
+      }
+      for (var k = 1; k < out.length; k++) {
+        expect(out[k]['t']! - out[k - 1]['t']!, greaterThanOrEqualTo(300));
+      }
+      expect(spans.length, out.length);
+      for (var k = 0; k < out.length; k++) {
+        expect(out[k]['t']! * 1000 - spans[k],
+            greaterThanOrEqualTo((t0 + 1800) * 1000 - 1000));
+      }
+      expect(spans.last, greaterThan(590000));
+    });
+
+    test('the sleep window ends at wake, exclusive', () {
+      const t0 = 1780000000;
+      final sub = _rrSub(n: 3600, moving: {for (var i = 0; i < 3600; i += 4) i});
+      DerivationEngine.debugRespEstimator = (nn, nnt) => 15.0;
+      addTearDown(() => DerivationEngine.debugRespEstimator = null);
+
+      final out = DerivationEngine.dayRespCurve(sub,
+          sleepOnsetSec: t0, sleepOffsetSec: t0 + 1800);
+
+      expect(out, isNotEmpty);
+      for (final p in out) {
+        expect(p['t']!, lessThan(t0 + 1800));
+      }
+    });
+
+    test('tonight\'s sleep before midnight is treated as sleep', () {
+      const t0 = 1780000000;
+      final sub = _rrSub(n: 3600, moving: {for (var i = 0; i < 3600; i += 4) i});
+      final spans = <double>[];
+      DerivationEngine.debugRespEstimator = (nn, nnt) {
+        spans.add(nnt.last - nnt.first);
+        return 15.0;
+      };
+      addTearDown(() => DerivationEngine.debugRespEstimator = null);
+
+      final out = DerivationEngine.dayRespCurve(sub,
+          tonightSleepOnsetSec: t0 + 1800);
+
+      expect(out, isNotEmpty);
+      for (var k = 0; k < out.length; k++) {
+        expect(out[k]['t']!, greaterThanOrEqualTo(t0 + 1800));
+        expect(out[k]['t']! * 1000 - spans[k],
+            greaterThanOrEqualTo((t0 + 1800) * 1000 - 1000));
+      }
+    });
+
+    test('a sleep window with no length changes nothing', () {
+      final sub = _rrSub(n: 1800, moving: {for (var i = 0; i < 1800; i += 4) i});
+      DerivationEngine.debugRespAttempts = 0;
+      DerivationEngine.dayRespCurve(sub,
+          sleepOnsetSec: 1780000000 + 900, sleepOffsetSec: 1780000000 + 900);
+      expect(DerivationEngine.debugRespAttempts, 0);
+    });
+
     test('an unstamped strap gets no curve, not gen4\'s cut', () {
       DerivationEngine.debugRespAttempts = 0;
       expect(DerivationEngine.dayRespCurve(_rrSub(n: 1800, family: null)),
@@ -310,6 +386,18 @@ void _respGroups() {
       final stillHigh = _rrSub(n: 60, hrBpm: 170);
       expect(DerivationEngine.dayHrCeiling(stillHigh, session(60))['value'],
           '—');
+    });
+
+    test('the sample at end_ts is outside the session window', () {
+      // 61 samples, the 200 bpm one at t = 60 = end_ts; moving throughout.
+      final s = _rrSub(
+        n: 61,
+        moving: {for (var i = 0; i < 61; i++) i},
+        hrBpm: 170,
+        hrAt: {60: 200},
+      );
+      final out = DerivationEngine.dayHrCeiling(s, session(60));
+      expect((out['value'] as Map)['bpm'], 170);
     });
 
     test('an unstamped strap refuses rather than borrowing gen4\'s gate', () {

@@ -15,8 +15,11 @@
 
 import 'dart:convert';
 
+import '../coach/coach_prompt.dart' show appLanguageCode;
 import '../data/day_label.dart';
 import '../state/prefs.dart';
+import '../state/vitals_only.dart';
+import 'ai_prefs.dart';
 
 enum BriefingPeriod { morning, evening }
 
@@ -71,6 +74,18 @@ class Briefing {
   final String? endpoint;
   final String? model;
 
+  /// Language the text was written in. Null on a note saved before this was
+  /// recorded: those were generated with no language line, so English.
+  final String? lang;
+
+  /// Whether journal-derived reasons were allowed into the prompt. Null on an
+  /// older note: they never were.
+  final bool? journalReasons;
+
+  /// True when written under Settings › Vitals only (scores filtered out). It
+  /// reads as absent once the setting is off, so the scored note is redone.
+  final bool? vitalsOnly;
+
   const Briefing({
     required this.day,
     required this.period,
@@ -80,6 +95,9 @@ class Briefing {
     required this.inputs,
     this.endpoint,
     this.model,
+    this.lang,
+    this.journalReasons,
+    this.vitalsOnly,
   });
 
   /// Whether producing this note involved a model at all.
@@ -101,6 +119,9 @@ class Briefing {
         'inputs': inputs,
         'endpoint': ?endpoint,
         'model': ?model,
+        'lang': ?lang,
+        'journal_reasons': ?journalReasons,
+        if (vitalsOnly == true) 'vitals_only': true,
       };
 
   static Briefing? fromJson(dynamic j) {
@@ -121,9 +142,26 @@ class Briefing {
           : const {},
       endpoint: j['endpoint'] is String ? j['endpoint'] as String : null,
       model: j['model'] is String ? j['model'] as String : null,
+      lang: j['lang'] is String ? j['lang'] as String : null,
+      journalReasons:
+          j['journal_reasons'] is bool ? j['journal_reasons'] as bool : null,
+      vitalsOnly: j['vitals_only'] == true ? true : null,
     );
   }
 }
+
+/// A cached briefing written in another language than the app's now. Treated
+/// as not generated, so it regenerates instead of showing yesterday's language.
+///
+/// Also stale when the journal-reasons toggle differs from what the note was
+/// written under, so a toggle change regenerates.
+///
+/// Only the morning note carries journal reasons, so the evening one never
+/// goes stale on the toggle.
+bool briefingStale(Briefing b, String lang, {bool journalReasons = false}) =>
+    (b.lang ?? 'en') != lang ||
+    (b.period == BriefingPeriod.morning &&
+        (b.journalReasons ?? false) != journalReasons);
 
 /// Resolves which period's briefing an entry point meaning "today's
 /// briefing" (Home's link row, a generic notification tap) should actually
@@ -156,27 +194,63 @@ class BriefingStore {
   /// Synchronous read of the cached briefing for [period]. Returns null when
   /// nothing is cached or the cached slot belongs to a different day than
   /// [day] (default: today, local).
-  static Briefing? read(BriefingPeriod period, {String? day}) {
+  ///
+  /// A note written in another language than [lang] (default: the app's now)
+  /// reads as absent, so no screen shows yesterday's language. Use
+  /// [readAnyLanguage] to see what is really stored.
+  static Briefing? read(BriefingPeriod period,
+      {String? day, String? lang, bool? journalReasons}) {
+    final b = readAnyLanguage(period, day: day);
+    return b == null ||
+            briefingStale(b, lang ?? appLanguageCode(),
+                journalReasons: journalReasons ?? AiPrefs.journalReasonsNow())
+        ? null
+        : b;
+  }
+
+  /// [read] without the language check.
+  static Briefing? readAnyLanguage(BriefingPeriod period, {String? day}) {
     final raw = Prefs.getString(_slotKey(period), '');
     if (raw.isEmpty) return null;
     try {
       final b = Briefing.fromJson(jsonDecode(raw));
       if (b == null) return null;
       if (b.day != (day ?? todayLabel())) return null;
+      // Settings › Vitals only: a briefing written from a score before the
+      // switch is not shown (or re-announced); the next one is written
+      // without. It stays stored, so turning the setting off brings it back.
+      if (VitalsOnlyMode.instance.on && _citesScore(b)) return null;
+      // The other direction: a note filtered for Vitals only (maybe "nothing
+      // stood out" while recovery was low) is not the scored answer.
+      if (!VitalsOnlyMode.instance.on && b.vitalsOnly == true) return null;
       return b;
     } catch (_) {
       return null;
     }
   }
 
+  /// Whether [b] was written from a score: one in its inputs, the bedtime
+  /// worked back from the sleep need, or a sweep finding that names one.
+  static bool _citesScore(Briefing b) =>
+      b.inputs.keys.any(isScoreKey) ||
+      RegExp(r'recover|readiness|strain|stress score', caseSensitive: false)
+          .hasMatch(jsonEncode(b.inputs));
+
   static void write(Briefing b) =>
       Prefs.setString(_slotKey(b.period), jsonEncode(b.toJson()));
 
   // ── journal "done for today" (suppresses tonight's pre-sleep nudge) ─────────
 
-  static void markJournalDone([String? day]) =>
-      Prefs.setString(_kJournalDoneDay, day ?? todayLabel());
+  /// Called by the journal writers (compose screen, coach log_journal). Only
+  /// today counts: the key holds one day, so editing an older entry must not
+  /// wipe tonight's mark.
+  static void markJournalDone([String? day]) {
+    final d = day ?? _logToday();
+    if (d == _logToday()) Prefs.setString(_kJournalDoneDay, d);
+  }
 
   static bool journalDoneToday([String? day]) =>
-      Prefs.getString(_kJournalDoneDay, '') == (day ?? todayLabel());
+      Prefs.getString(_kJournalDoneDay, '') == (day ?? _logToday());
+
+  static String _logToday() => logDayLabel(null, Prefs.logDayRollover);
 }

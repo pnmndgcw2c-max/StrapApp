@@ -19,26 +19,34 @@
 // screen has to be honest about it without falling apart.
 
 import '../../l10n/display_text.dart';
+import '../../state/vitals_only.dart';
 import '../../state/locale_controller.dart';
 import 'package:intl/intl.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/decimal_text.dart';
-import 'dart:convert' show utf8;
-import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../data/db.dart';
+import 'routines.dart';
+import 'dart:convert' show utf8;
+import 'dart:typed_data' show Uint8List;
+
+import 'package:file_picker/file_picker.dart';
+import '../../data/day_label.dart' show dayLabelOf;
 import '../../gps/gpx_export.dart';
+import '../../integrations/intervals_icu.dart';
+import '../../integrations/tcx.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 import '../../state/clock_format.dart' show formatClockOf;
 import '../../state/prefs.dart';
 import '../../state/units_controller.dart';
 import '../charts.dart';
+import '../community_links.dart' show brandGlyph;
 import '../grammar.dart';
 import '../paint_activity.dart';
 import '../profile/profile.dart';
@@ -46,6 +54,8 @@ import '../screens/home_screen.dart' show unitsOf;
 import '../screens/log_workout.dart' show bumpInsights;
 import '../theme.dart';
 import 'catalogue.dart';
+import 'conditions.dart';
+import 'live.dart' show counterButton;
 import 'picker.dart';
 // The share card and this screen describe the same session, so they draw its
 // stats with the same widget and split its values with the same function.
@@ -53,6 +63,7 @@ import 'picker.dart';
 // not a layering mistake.
 import 'poster.dart' show PosterStatRow, posterStatIcon, splitStatUnit;
 import 'share.dart';
+import 'tiles.dart' show workoutMapOn;
 
 /// The defining visual object of an activity. Everything else supports it.
 ///
@@ -306,6 +317,56 @@ double stepStrengthLoad(double kg, double deltaKg, UnitsController? u) {
     return u.weightToKg(next.toString()) ?? kg;
   }
   return double.parse((kg + deltaKg).clamp(0.0, kMaxStrengthKg).toStringAsFixed(2));
+}
+
+/// "35 lb" / "16 kg" — a carried weight in the reader's unit.
+String carriedWeightText(double kg, UnitsController? u) =>
+    '${formatStrengthWeight(kg, u)} ${u?.weightUnit ?? 'kg'}';
+
+/// One row: the weight carried, with a minus and a plus. [kg] null or zero
+/// reads as a dash, because a weight nobody entered is not a weight of zero.
+///
+/// ponytail: a stepper, not a typed field. It moves in the strength log's own
+/// steps ([stepStrengthLoad]: 5 lb, or 2.5 kg) and stops at that log's cap, so
+/// a pack weighed to the odd pound cannot be entered. Swap in a typed field
+/// when someone needs one.
+Widget carriedWeightStepper(P p, AppLocalizations? l, double? kg,
+    UnitsController? u, void Function(double deltaKg) onStep) {
+  final label = l?.activityPackWeight ?? 'Pack weight';
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: S.x3),
+    child: Row(children: [
+      Icon(LucideIcons.backpack, size: 17, color: p.ink2),
+      const SizedBox(width: S.x3),
+      Expanded(child: Text(label, style: F.body.copyWith(color: p.ink))),
+      counterButton(p, LucideIcons.minus, p.ink2,
+          l?.activityLiveDecrease(label) ?? '$label down', () => onStep(-2.5),
+          size: 32),
+      SizedBox(
+          width: 76,
+          child: Text(
+              kg == null || kg <= 0 ? '—' : carriedWeightText(kg, u),
+              textAlign: TextAlign.center,
+              style: F.body.copyWith(color: p.ink))),
+      counterButton(p, LucideIcons.plus, p.ink,
+          l?.activityLiveIncrease(label) ?? '$label up', () => onStep(2.5),
+          size: 32),
+    ]),
+  );
+}
+
+/// The longest distance the field takes: far past any one session, and short
+/// of what a slipped decimal point produces.
+const kMaxEnteredDistanceM = 200000.0;
+
+/// What was typed for a machine's distance, in metres. Zero for an empty
+/// field, which clears it; null for text that is not a distance.
+double? parseEnteredDistance(String text, UnitsController? u) {
+  if (text.trim().isEmpty) return 0;
+  final v = parseTypedNumber(text);
+  if (v == null || v <= 0) return null;
+  final m = v * (u?.distanceUnitMeters ?? 1000);
+  return m <= kMaxEnteredDistanceM ? m : null;
 }
 
 Future<EditSetResult?> showEditSetDialog(
@@ -656,6 +717,17 @@ class ActivityResult {
   /// exists to avoid, so nothing here is ever pre-selected.
   final double? rpe;
 
+  /// The weight carried, and the body weight on file when the session was
+  /// banked (`sessions.load_kg` / `body_kg`). Both are the user's own numbers
+  /// and nothing measures either one: null means it was never entered. Read
+  /// [carriedKg], not [loadKg] — the activity gate lives there.
+  final double? loadKg, bodyKg;
+
+  /// A distance the user read off a machine (`sessions.entered_distance_m`),
+  /// in km. NOT [distanceKm]: that one is measured from a route, and every
+  /// reader of it says so. Read [machineKm], not this.
+  final double? enteredKm;
+
   // measured by the band / phone
   final int? avgHr, maxHr, calories;
 
@@ -725,6 +797,9 @@ class ActivityResult {
   /// basemap wants the globe. Empty when the session had no GPS.
   final List<(double lat, double lng)> geo;
   final List<double>? routePace; // per-point 0…1, colours the route
+  /// Per-point heart rate, 0…1 across the range of the samples fetched for this route. The route
+  /// card can colour the line by it instead of by pace. Null without HR.
+  final List<double>? routeEffort;
   final double? distanceKm;
   final List<double> elevationM;
   final double? gainM, lossM;
@@ -757,6 +832,9 @@ class ActivityResult {
     this.private = false,
     this.sessionId,
     this.rpe,
+    this.loadKg,
+    this.bodyKg,
+    this.enteredKm,
     this.avgHr,
     this.maxHr,
     this.hrr60,
@@ -773,6 +851,7 @@ class ActivityResult {
     this.route = const [],
     this.geo = const [],
     this.routePace,
+    this.routeEffort,
     this.distanceKm,
     this.elevationM = const [],
     this.gainM,
@@ -794,6 +873,9 @@ class ActivityResult {
   ActivityResult copyWith({
     String? sessionId,
     double? rpe,
+    double? loadKg,
+    double? bodyKg,
+    double? enteredKm,
     int? avgHr,
     int? maxHr,
     int? hrr60,
@@ -807,6 +889,7 @@ class ActivityResult {
     List<Offset>? route,
     List<(double lat, double lng)>? geo,
     List<double>? routePace,
+    List<double>? routeEffort,
     double? distanceKm,
     List<double>? elevationM,
     double? gainM,
@@ -821,6 +904,9 @@ class ActivityResult {
         private: private,
         sessionId: sessionId ?? this.sessionId,
         rpe: rpe ?? this.rpe,
+        loadKg: loadKg ?? this.loadKg,
+        bodyKg: bodyKg ?? this.bodyKg,
+        enteredKm: enteredKm ?? this.enteredKm,
         avgHr: avgHr ?? this.avgHr,
         maxHr: maxHr ?? this.maxHr,
         hrr60: hrr60 ?? this.hrr60,
@@ -840,6 +926,7 @@ class ActivityResult {
         route: route ?? this.route,
         geo: geo ?? this.geo,
         routePace: routePace ?? this.routePace,
+        routeEffort: routeEffort ?? this.routeEffort,
         distanceKm: distanceKm ?? this.distanceKm,
         elevationM: elevationM ?? this.elevationM,
         gainM: gainM ?? this.gainM,
@@ -867,6 +954,28 @@ class ActivityResult {
   /// pinned equal by `gait_step_types_test` — so a count banked under one type
   /// can never surface on a screen for another.
   int? get stepsCounted => activity.gait ? steps : null;
+
+  /// [loadKg], but only for an activity that is about carrying weight, and
+  /// only when one was entered. A zero is "not entered": the stepper on the
+  /// summary steps back down to it, and [copyWith] cannot set a null.
+  double? get carriedKg =>
+      loadCarried.contains(activity.name) && (loadKg ?? 0) > 0 ? loadKg : null;
+
+  /// [enteredKm], for an activity whose machine shows a distance, and only
+  /// when one was typed. Zero is "cleared", under the rule [carriedKg] uses.
+  double? get machineKm =>
+      distanceEntered.contains(activity.name) && (enteredKm ?? 0) > 0
+          ? enteredKm
+          : null;
+
+  /// The pack as a whole-number percentage of the body weight banked with this
+  /// session. Null unless both were entered: there is no default body weight.
+  int? get loadSharePct {
+    final load = carriedKg, body = bodyKg;
+    return load == null || body == null || body <= 0
+        ? null
+        : (100 * load / body).round();
+  }
 
   /// Minutes above 80% of max heart rate — Z4 and Z5. Null when the session
   /// banked no zone split, because "0 hard minutes" and "nobody counted" are
@@ -1068,10 +1177,19 @@ List<(String, String)> sessionStats(ActivityResult r, UnitsController? u) {
   add('HR recovery', r.hrr60 == null ? null : '${r.hrr60} bpm in 60 s');
   // ESTIMATE from one completed km split of THIS session's own route + HR —
   // absent on almost every session (indoor, no GPS, no full km) by design.
+  // Not for a session that carries weight: the estimate reads the pace as
+  // unloaded. Decided here from the current type and weight, so a detail read
+  // that raced a retype cannot show a stored one.
   add('VO2max (est.)',
-      r.vo2max == null ? null : '${r.vo2max!.toStringAsFixed(1)} ml/kg/min');
+      r.vo2max == null ||
+              (r.loadKg ?? 0) > 0 ||
+              loadCarried.contains(r.activity.name)
+          ? null
+          : '${r.vo2max!.toStringAsFixed(1)} ml/kg/min');
   add('Calories', r.calories == null ? null : '${grouped(r.calories!)} kcal');
-  add('Strain', r.strain == null ? null : displayFixed(r.strain!, 1));
+  add('Strain', r.strain == null || VitalsOnlyMode.instance.on
+      ? null
+      : displayFixed(r.strain!, 1));
   // TS-09 — last, under the measurements, and named 'Your rating' rather than
   // 'RPE' so the row cannot read as something the band found out. It is not on
   // the share card: `shareStats` is its own list and a self-report is not one
@@ -1150,10 +1268,14 @@ class ActivitySummary extends StatefulWidget {
   /// escalation the spec refuses.
   final bool justFinished;
 
+  /// A card shown first on the Overview (the ghost race result), or null.
+  final Widget? ghost;
+
   const ActivitySummary(this.result,
       {super.key,
       this.weightKg,
       this.onRetrySave,
+      this.ghost,
       this.justFinished = false});
 
   @override
@@ -1176,6 +1298,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   /// retry was handed down, because that is what being handed one means.
   late bool unsaved = widget.onRetrySave != null;
   bool _saving = false;
+  bool _routeByEffort = false;
 
   /// The session as this screen currently knows it.
   ///
@@ -1189,12 +1312,31 @@ class _ActivitySummaryState extends State<ActivitySummary> {
 
   ActivityResult get r => _rated ?? widget.result;
 
+  // Strain and the calorie note read Vitals only at build: a flip while this
+  // route sits under Settings must rebuild it.
+  @override
+  void initState() {
+    super.initState();
+    VitalsOnlyMode.instance.addListener(_modeChanged);
+  }
+
+  @override
+  void dispose() {
+    VitalsOnlyMode.instance.removeListener(_modeChanged);
+    super.dispose();
+  }
+
+  void _modeChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didUpdateWidget(covariant ActivitySummary old) {
     super.didUpdateWidget(old);
     if (!identical(old.result, widget.result)) {
       _rated = null;
       _rpeDismissed = false;
+      _routeByEffort = false;
     }
   }
   Activity get a => r.activity;
@@ -1281,6 +1423,209 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     // being ignored, not because it was once inconvenient.
     Prefs.setInt(_kRpeSkips, 0);
     setState(() => _rated = r.copyWith(rpe: v.toDouble()));
+  }
+
+  // ─────────────────── THE WEIGHT CARRIED ───────────────────
+
+  /// True while a pack-weight write is in flight. The stepper is dimmed and
+  /// takes no press meanwhile, so none steps from a number the row may not
+  /// hold yet and none is dropped without a sign.
+  bool _savingLoad = false;
+
+  /// One stepper press on the pack weight: written first, shown second, so the
+  /// card never prints a weight the row does not have.
+  Future<void> _stepLoad(double deltaKg) async {
+    final id = r.sessionId;
+    if (id == null || _savingLoad) return;
+    final kg = stepStrengthLoad(r.loadKg ?? 0, deltaKg, _u);
+    setState(() => _savingLoad = true);
+    var saved = false;
+    try {
+      await LocalDb.setSessionLoad(id, kg > 0 ? kg : null);
+      saved = true;
+    } catch (_) {
+      // the row is unchanged, and so is the number on screen; say so
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(uiText(context, 'Could not save the pack weight.'))));
+      }
+    } finally {
+      _savingLoad = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      // The weight belongs to the session it was saved on.
+      if (saved && r.sessionId == id) _rated = r.copyWith(loadKg: kg);
+    });
+  }
+
+  /// The pack weight, where it can still be put right: it is typed before the
+  /// ruck starts, and a forgotten or wrong one is only noticed afterwards.
+  Widget _loadCard(P p) {
+    final l = AppLocalizations.of(context);
+    final share = r.loadSharePct;
+    return Surface(
+      pad: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        IgnorePointer(
+          ignoring: _savingLoad,
+          // Faded, not switched: a save that returns inside a frame or two
+          // must not blink the row on every press.
+          child: AnimatedOpacity(
+              opacity: _savingLoad ? .5 : 1,
+              duration: Motion.fast,
+              child: carriedWeightStepper(p, l, r.carriedKg, _u, _stepLoad)),
+        ),
+        if (share != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: S.x3),
+            child: Text(
+                l?.activityLoadShare(share) ?? '$share% of your body weight',
+                style: F.cap.copyWith(color: p.ink3)),
+          ),
+      ]),
+    );
+  }
+
+  // ─────────────────── THE MACHINE'S DISTANCE ───────────────────
+
+  /// Ask for the distance the machine showed, and store what was typed. An
+  /// empty field clears it; text that is not a distance leaves the dialog open
+  /// and says so under the field.
+  Future<void> _enterDistance() async {
+    final id = r.sessionId;
+    if (id == null) return;
+    final l = AppLocalizations.of(context);
+    final u = _u;
+    final shown = _machineDistance;
+    // Not disposed here: the dialog is still animating out with the field
+    // attached when this resumes. It goes with the route.
+    final prefill = shown == null ? '' : displayFixed(shown, 2);
+    final ctrl = TextEditingController(text: prefill);
+    String? error;
+    final meters = await showDialog<double>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(l?.workoutDistanceStatLabel ?? 'Distance'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+                suffixText: _distanceUnit, errorText: error),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(),
+              child: Text(l?.actionCancel ?? 'Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                // Unchanged text saves nothing: the field shows a rounded
+                // value, and saving it back would overwrite the exact distance.
+                if (ctrl.text == prefill) {
+                  Navigator.of(c).pop();
+                  return;
+                }
+                final m = parseEnteredDistance(ctrl.text, u);
+                if (m != null) {
+                  Navigator.of(c).pop(m);
+                } else {
+                  setDialogState(
+                      () => error = uiText(context, 'Invalid number'));
+                }
+              },
+              child: Text(l?.actionSave ?? 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (meters == null) return;
+    try {
+      await LocalDb.setSessionEnteredDistance(id, meters > 0 ? meters : null);
+    } catch (_) {
+      // The row is unchanged, and so is the number on screen.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(uiText(context, 'Could not save the distance.'))));
+      }
+      return;
+    }
+    // The distance belongs to the session it was saved on.
+    if (!mounted || r.sessionId != id) return;
+    setState(() => _rated = r.copyWith(enteredKm: meters / 1000));
+  }
+
+  /// [ActivityResult.machineKm] in the user's unit.
+  double? get _machineDistance {
+    final km = r.machineKm;
+    if (km == null) return null;
+    return _u?.distanceValue(km * 1000) ?? km;
+  }
+
+  /// The typed distance and the pace it gives over the session's own clock.
+  /// One card, so the figure has one place on this screen and its line of
+  /// provenance sits directly under it.
+  Widget _distanceCard(P p) {
+    final l = AppLocalizations.of(context);
+    final label = l?.workoutDistanceStatLabel ?? 'Distance';
+    final shown = _machineDistance;
+    final pace = shown == null
+        ? null
+        : UnitsController.formatPace(r.duration.inSeconds / shown);
+    return Surface(
+      pad: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x2),
+      child: Column(children: [
+        Pressable(
+          semanticLabel:
+              shown == null ? label : '$label ${displayFixed(shown, 2)} $_distanceUnit',
+          onTap: _enterDistance,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: S.x3),
+            child: Row(children: [
+              Icon(LucideIcons.ruler, size: 17, color: p.ink2),
+              const SizedBox(width: S.x3),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: F.body.copyWith(color: p.ink)),
+                      Text(
+                          l?.activityMachineDistanceHint ??
+                              'Read off the treadmill, entered by you',
+                          style: F.over.copyWith(color: p.ink3)),
+                    ]),
+              ),
+              const SizedBox(width: S.x3),
+              Text(
+                  shown == null
+                      ? '—'
+                      : '${displayFixed(shown, 2)} $_distanceUnit',
+                  style: F.body.copyWith(color: p.ink)),
+              const SizedBox(width: S.x2),
+              Icon(LucideIcons.pencil, size: 15, color: p.ink3),
+            ]),
+          ),
+        ),
+        if (pace != null) ...[
+          Divider(color: p.line, height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: S.x3),
+            child: Row(children: [
+              Icon(LucideIcons.gauge, size: 17, color: p.ink2),
+              const SizedBox(width: S.x3),
+              Expanded(
+                  child: Text(l?.activitySummaryRoutePace ?? 'Pace',
+                      style: F.body.copyWith(color: p.ink))),
+              Text('$pace /$_distanceUnit',
+                  style: F.body.copyWith(color: p.ink)),
+            ]),
+          ),
+        ],
+      ]),
+    );
   }
 
   void _skipRpe() {
@@ -1409,50 +1754,89 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     if (c.mounted && picked) Navigator.of(c).pop();
   }
 
-  /// Guards against a double tap firing two competing native share sheets —
-  /// `share_plus` completes the first pending share as `unavailable` the
-  /// moment a second one starts. A plain field, not `setState`: nothing on
-  /// screen needs to repaint over this, it only needs to stay clear through
-  /// every exit (including a thrown error) — see the `finally` below.
-  bool _exportingGpx = false;
+  /// Guards a double tap from posting the same session twice at once. A
+  /// plain field, not `setState`: nothing repaints over it.
+  bool _posting = false;
 
-  /// Scoped export: the GPS route this phone already recorded, as a GPX file
-  /// handed to the OS share sheet — so it can be manually uploaded to Strava
-  /// or anywhere else that reads GPX. There is no Strava account involved:
-  /// no OAuth, no upload call, just a file.
-  Future<void> _exportGpx(BuildContext c) async {
+  /// Saves this session as a file through the system save dialog (Files on
+  /// iOS, any folder on Android). With [strava], then opens Strava's web
+  /// uploader, where the user picks that file: the one route into Strava with
+  /// no API account and no user cap. TCX carries heart rate and the route, so
+  /// it also works for indoor sessions; GPX is the route alone, for map apps.
+  Future<void> _saveFile(BuildContext c, {required bool strava}) async {
     final id = r.sessionId;
-    if (id == null || _exportingGpx) return;
-    _exportingGpx = true;
-    final l = AppLocalizations.of(c);
-    final origin = shareOrigin(c);
+    if (id == null || _posting) return;
+    _posting = true;
     final messenger = ScaffoldMessenger.of(c);
-    try {
-      final route = await c.read<AppState>().repo?.getWorkoutRoute(id);
+    void say(String m) {
+      // After an await the screen may be gone: no context, no snackbar.
       if (!c.mounted) return;
-      if (route == null || route.points.length < 2) {
-        messenger.showSnackBar(SnackBar(
-            content: Text(l?.activitySummaryNoRouteBody ??
-                'Location was off, or this activity was not recorded with '
-                    'GPS.')));
+      messenger.showSnackBar(SnackBar(content: Text(uiText(c, m))));
+    }
+    try {
+      final repo = c.read<AppState>().repo;
+      final String body, name;
+      if (strava) {
+        final act = await tcxActivityForSession(id, routeOf: repo?.getWorkoutRoute);
+        if (act == null) {
+          say('This workout has no heart rate or route left on the phone to send.');
+          return;
+        }
+        body = buildTcx(act);
+        name = '${a.typeKey}-${dayLabelOf(act.start.toLocal())}.tcx';
+      } else {
+        final route = await repo?.getWorkoutRoute(id);
+        if (route == null || route.points.length < 2) {
+          say('Location was off, or this activity was not recorded with GPS.');
+          return;
+        }
+        body = buildGpx(route, name: a.name);
+        name = '${a.typeKey}-${dayLabelOf(DateTime.fromMillisecondsSinceEpoch(route.points.first.tsMs))}.gpx';
+      }
+      final saved = await FilePicker.platform
+          .saveFile(fileName: name, bytes: Uint8List.fromList(utf8.encode(body)));
+      if (saved == null) return; // cancelled
+      if (!strava) {
+        say('Saved $name.');
         return;
       }
-      final gpx = buildGpx(route, name: a.name);
-      await Share.shareXFiles(
-        [
-          XFile.fromData(Uint8List.fromList(utf8.encode(gpx)),
-              mimeType: 'application/gpx+xml', name: '${a.typeKey}.gpx'),
-        ],
-        sharePositionOrigin: origin,
-      );
+      await launchUrl(Uri.parse('https://www.strava.com/upload/select'),
+          mode: LaunchMode.externalApplication);
+      say('Saved. On Strava, tap Choose file and pick $name.');
     } catch (e) {
-      if (!c.mounted) return;
-      messenger.showSnackBar(SnackBar(
-          content: Text(
-              l?.activityShareOpenFailed ?? 'Could not open the share sheet.')));
-      debugPrint('gpx export failed: $e');
+      say('$e');
     } finally {
-      _exportingGpx = false;
+      _posting = false;
+    }
+  }
+
+  /// Sends this session to intervals.icu as a TCX (heart rate, and the route
+  /// when there is one).
+  Future<void> _sendToIntervals(BuildContext c) async {
+    final id = r.sessionId;
+    if (id == null || _posting) return;
+    _posting = true;
+    final messenger = ScaffoldMessenger.of(c);
+    void say(String m) {
+      // After an await the screen may be gone: no context, no snackbar.
+      if (!c.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(uiText(c, m))));
+    }
+    try {
+      final repo = c.read<AppState>().repo;
+      final act = await tcxActivityForSession(id, routeOf: repo?.getWorkoutRoute);
+      if (act == null) {
+        say('This workout has no heart rate or route left on the phone to send.');
+        return;
+      }
+      final sent = await IntervalsIcu.instance.uploadWorkout(id, name: a.name, routeOf: repo?.getWorkoutRoute);
+      say(sent
+          ? 'Sent to intervals.icu.'
+          : 'This workout has no heart rate or route left on the phone to send.');
+    } catch (e) {
+      say('$e');
+    } finally {
+      _posting = false;
     }
   }
 
@@ -1498,16 +1882,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     // for a row that only ever draws one icon would shove the title left on
     // every unsaved-session summary for no reason.
     final canChangeType = r.sessionId != null;
-    // GPX export only makes sense for a session with an actual recorded
-    // route — offering it on a lift or a match would be a button that can
-    // only ever fail. Gated on `geo` (raw lat/lng), not the normalised
-    // `route` used to draw the map: `_normalise` returns empty for a
-    // zero-span route (every fix at the same spot — a stationary GPS lock),
-    // which would hide the export for a session `getWorkoutRoute` can still
-    // export.
-    final canExportGpx = r.sessionId != null &&
-        (arch == Arch.route || arch == Arch.journey) &&
-        r.geo.length >= 2;
+    final canPost = r.sessionId != null;
     final l = AppLocalizations.of(c);
     final iconCount = 1 + (canChangeType ? 1 : 0);
     return Scaffold(
@@ -1552,24 +1927,26 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                 ),
               ),
             ),
-            // A dedicated, plainly-labeled button rather than a bare icon in the
-            // nav bar — this is the one export action worth naming outright.
-            // Text only: no Strava logo/imagery, per the no-brand-assets policy
-            // (the brand name as plain text is fine, brand marks are not).
-          if (canExportGpx)
+          // Plainly labelled rows, text only. Strava and GPX live in the
+          // Share section at the bottom of the overview.
+          for (final (label, onTap) in <(String, VoidCallback)>[
+            if (canPost && IntervalsIcu.instance.signedIn)
+              ('Send to intervals.icu', () => _sendToIntervals(c)),
+          ])
             Padding(
               padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Pressable(
-                  onTap: () => _exportGpx(c),
+                  onTap: onTap,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(LucideIcons.upload, size: 16, color: p.ink2),
                     const SizedBox(width: S.x2),
-                    Text(
-                        l?.activitySummaryShareToStrava ?? 'Share to Strava',
-                        style: F.body.copyWith(
-                            color: p.ink2, fontWeight: FontWeight.w600)),
+                    // Flexible: at large text sizes the label wraps, not overflows.
+                    Flexible(
+                      child: Text(uiText(c, label),
+                          style: F.body.copyWith(color: p.ink2, fontWeight: FontWeight.w600)),
+                    ),
                   ]),
                 ),
               ),
@@ -1614,6 +1991,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     final hero = _hero();
     final l = AppLocalizations.of(c);
     return [
+      if (widget.ghost != null) ...[widget.ghost!, const SizedBox(height: S.x5)],
       if (unsaved) ...[
         StatusCard(
           l?.activitySummaryUnsavedTitle ?? 'This session is not saved yet',
@@ -1662,6 +2040,14 @@ class _ActivitySummaryState extends State<ActivitySummary> {
       ..._definingObject(c, p),
       const SizedBox(height: S.x5),
       SessionStats(r),
+      if (loadCarried.contains(a.name) && r.sessionId != null) ...[
+        const SizedBox(height: S.x3),
+        _loadCard(p),
+      ],
+      if (distanceEntered.contains(a.name) && r.sessionId != null) ...[
+        const SizedBox(height: S.x3),
+        _distanceCard(p),
+      ],
       // TS-09 — directly under the measurements, because that is what it is
       // being asked against, and directly where the answer lands: once rated,
       // this card is gone and 'Your rating' is the last row of the card above.
@@ -1674,8 +2060,55 @@ class _ActivitySummaryState extends State<ActivitySummary> {
       // class have heart-rate zones too.
       ..._zoneSection(p),
       const SizedBox(height: S.x5),
+      ConditionsNote(r),
       _basisNote(p),
+      ..._shareSection(c),
     ];
+  }
+
+  /// Strava and GPX where they apply; the system share sheet always.
+  List<Widget> _shareSection(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    final canPost = r.sessionId != null;
+    // GPX export only makes sense for a session with an actual recorded
+    // route — offering it on a lift or a match would be a button that can
+    // only ever fail. Gated on `geo` (raw lat/lng), not the normalised
+    // `route` used to draw the map: `_normalise` returns empty for a
+    // zero-span route (every fix at the same spot — a stationary GPS lock),
+    // which would hide the export for a session `getWorkoutRoute` can still
+    // export.
+    final canExportGpx = canPost &&
+        (arch == Arch.route || arch == Arch.journey) &&
+        r.geo.length >= 2;
+    return [
+      settingsGroup(c, l?.activityShareTitle ?? 'Share', [
+        // Strava: save the file, then open the web uploader.
+        if (canPost)
+          SetRow.brand(brandGlyph('assets/icons/strava.svg'), C.orange,
+              l?.activitySummaryUploadStrava ?? 'Upload to Strava',
+              chevron: false, onTap: () => _saveFile(c, strava: true)),
+        if (canExportGpx)
+          SetRow(LucideIcons.footprints, C.green,
+              l?.activitySummaryExportGpx ?? 'Export GPX',
+              chevron: false, onTap: () => _saveFile(c, strava: false)),
+        Builder(
+          builder: (rc) => SetRow(LucideIcons.share2, C.blue,
+              l?.activityShareTitle ?? 'Share',
+              chevron: false, onTap: () => _shareCard(rc)),
+        ),
+      ]),
+    ];
+  }
+
+  /// The card image straight to the system share sheet.
+  Future<void> _shareCard(BuildContext rc) async {
+    if (_posting) return;
+    _posting = true;
+    try {
+      await shareCardDirect(rc, r);
+    } finally {
+      _posting = false;
+    }
   }
 
   /// What the numbers on this screen were made of. The calorie sentence is
@@ -1726,7 +2159,8 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     }
     final met = a.met?.toStringAsFixed(1);
     if (r.calories == null) {
-      return r.strain == null
+      // Vitals only has no Strain row for the second message to point at.
+      return r.strain == null || VitalsOnlyMode.instance.on
           ? l?.activitySummaryNoCalorieNoStrain ??
               'No calorie figure for this session. An energy estimate from '
                   'heart rate needs your maximum and resting heart rates, and '
@@ -1797,6 +2231,33 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   }
 
   // ─────────── THE DEFINING VISUAL OBJECT ───────────
+  bool _useEffort(ActivityResult r) =>
+      r.routeEffort != null && (_routeByEffort || r.routePace == null);
+
+  List<double>? _colouring(ActivityResult r) =>
+      _useEffort(r) ? r.routeEffort : r.routePace;
+
+  /// Pace / Effort switch for the route line. Only when both exist.
+  Widget _routeToggle(BuildContext c, ActivityResult r) {
+    final l = AppLocalizations.of(c);
+    Widget opt(String t, bool on, bool effort) => Semantics(
+          selected: on,
+          inMutuallyExclusiveGroup: true,
+          child: Pressable(
+            onTap: () => setState(() {
+              _routeByEffort = effort;
+            }),
+            child: Pill(t, on ? C.blue : C.n500),
+          ),
+        );
+    final byEffort = _useEffort(r);
+    return Row(children: [
+      opt(l?.activitySummaryRoutePace ?? 'Pace', !byEffort, false),
+      const SizedBox(width: S.x2),
+      opt(l?.activitySummaryRouteEffort ?? 'Effort', byEffort, true),
+    ]);
+  }
+
   List<Widget> _definingObject(BuildContext c, P p) {
     final l = AppLocalizations.of(c);
     switch (arch) {
@@ -1815,20 +2276,56 @@ class _ActivitySummaryState extends State<ActivitySummary> {
             ),
           ];
         }
+        // Map off (the default): one pin where the session started, no
+        // line. The switch is in Settings.
+        if (!workoutMapOn) {
+          return [
+            Surface(
+              child: ChartFrame(
+                title: l?.activitySummaryRouteTitle ?? 'Route',
+                unit: _distanceUnit,
+                footnote: _distance == null
+                    ? null
+                    : '${_distance!.$1.toStringAsFixed(2)} ${_distance!.$2}',
+                child: ClipRRect(
+                  borderRadius: R.rLg,
+                  child: Container(
+                    key: const ValueKey('route-start-pin'),
+                    color: p.card2,
+                    alignment: Alignment.center,
+                    child: Icon(LucideIcons.mapPin,
+                        size: 28, color: p.on(C.green)),
+                  ),
+                ),
+              ),
+            ),
+          ];
+        }
         return [
+          if (r.routeEffort != null && r.routePace != null) _routeToggle(c, r),
           Surface(
             child: ChartFrame(
               title: l?.activitySummaryRouteTitle ?? 'Route',
               unit: _distanceUnit,
               height: 200,
-              legend: r.routePace == null
+              legend: _colouring(r) == null
                   ? const []
                   // Blue to orange, not red to green: the classic red/green
                   // pair collapses for the commonest colour-vision deficiency,
                   // and blue/orange stays apart for all of them.
                   : [
-                      (l?.activitySummarySlower ?? 'Slower', p.on(C.blue)),
-                      (l?.activitySummaryFaster ?? 'Faster', p.on(C.orange)),
+                      (
+                        _useEffort(r)
+                            ? (l?.activitySummaryEasier ?? 'Easier')
+                            : (l?.activitySummarySlower ?? 'Slower'),
+                        p.on(C.blue)
+                      ),
+                      (
+                        _useEffort(r)
+                            ? (l?.activitySummaryHarder ?? 'Harder')
+                            : (l?.activitySummaryFaster ?? 'Faster'),
+                        p.on(C.orange)
+                      ),
                     ],
               footnote: _distance == null
                   ? (l?.activitySummaryStartFinishPinned ??
@@ -1844,7 +2341,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                   child: CustomPaint(
                     size: Size.infinite,
                     painter: RouteMap(r.route,
-                        pace: r.routePace,
+                        pace: _colouring(r),
                         slow: p.on(C.blue),
                         fast: p.on(C.orange),
                         pinStart: p.on(C.green),
@@ -2207,7 +2704,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
     final note = [
       if (hard != null)
         l?.activitySummaryHardMinutesNote(hard.round()) ??
-            '${hard.round()} min above 80% of your maximum.',
+            '${hard.round()} min in zones 4 and 5.',
       ?_traceNote,
       ?extra,
     ];
@@ -2297,6 +2794,40 @@ class _ActivitySummaryState extends State<ActivitySummary> {
                       style: F.n17.copyWith(color: p.ink)),
                 ]),
               ),
+            ),
+          if (!r.strength.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: S.x4),
+              child: Builder(builder: (_) {
+                final keys = r.strength.exercises;
+                final saved = hasRoutine(
+                    decodeRoutines(Prefs.getString(Prefs.routines, '')), keys);
+                return Surface(
+                  child: Pressable(
+                    onTap: saved
+                        ? null
+                        : () => setState(() => Prefs.setString(
+                            Prefs.routines,
+                            encodeRoutines(withRoutine(
+                                decodeRoutines(
+                                    Prefs.getString(Prefs.routines, '')),
+                                keys)))),
+                    child: Row(children: [
+                      Icon(saved ? LucideIcons.check : LucideIcons.bookmarkPlus,
+                          size: 17, color: p.ink2),
+                      const SizedBox(width: S.x3),
+                      Expanded(
+                          child: Text(
+                              saved
+                                  ? (l?.activityRoutineSaved ??
+                                      'Saved as a routine')
+                                  : (l?.activityRoutineSave ??
+                                      'Save as routine'),
+                              style: F.body.copyWith(color: p.ink))),
+                    ]),
+                  ),
+                );
+              }),
             ),
           if (r.strength.hasUnloadedSets)
             Padding(
@@ -2843,5 +3374,82 @@ class _ActivitySummaryState extends State<ActivitySummary> {
           ),
         ),
     ];
+  }
+}
+
+/// Heat and altitude, one line each, when the session had them. Context for
+/// reading the heart rate above; it changes no number on this screen.
+class ConditionsNote extends StatefulWidget {
+  final ActivityResult r;
+  const ConditionsNote(this.r, {super.key});
+
+  @override
+  State<ConditionsNote> createState() => _ConditionsNoteState();
+}
+
+class _ConditionsNoteState extends State<ConditionsNote> {
+  Future<Conditions>? _f;
+
+  // A draft summary has no session id yet, and is rebuilt with one once the
+  // save lands: the lookup runs again for the saved workout, not just once.
+  @override
+  void didUpdateWidget(ConditionsNote old) {
+    super.didUpdateWidget(old);
+    if (old.r.sessionId != widget.r.sessionId) _f = null;
+  }
+
+  Future<Conditions> _load() async {
+    final id = widget.r.sessionId;
+    final repo = context.read<AppState>().repo;
+    if (id == null || repo == null) return kNoConditions;
+    try {
+      return await workoutConditions(
+          await repo.getWorkoutRoute(id), widget.r.start);
+    } catch (_) {
+      return kNoConditions; // a note about the weather is never worth an error
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    return FutureBuilder<Conditions>(
+      future: _f ??= _load(),
+      builder: (c, snap) {
+        final cond = snap.data;
+        if (cond == null) return const SizedBox.shrink();
+        final flags = conditionFlags(cond);
+        if (!flags.hot && !flags.high) return const SizedBox.shrink();
+        final l = AppLocalizations.of(c);
+        final u = unitsOf(c);
+        final p = P.of(c);
+        final lines = [
+          if (flags.hot)
+            () {
+              final t = cond.feelsLikeC!;
+              final temp = '${(u?.tempValue(t) ?? t).round()} ${u?.tempUnit ?? '°C'}';
+              return l?.activityConditionsHot(temp) ??
+                  'Hot out: it felt like $temp. Heat can raise your heart rate '
+                      'for the same effort, so this session may read higher '
+                      'than it would on a cool day.';
+            }(),
+          if (flags.high)
+            () {
+              final alt = elevationText(cond.altitudeM!, u);
+              return l?.activityConditionsAltitude(alt) ??
+                  'Up at $alt: thinner air can raise your heart rate for the '
+                      'same effort.';
+            }(),
+        ];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: S.x3),
+          child: Surface(
+            elevation: 0,
+            color: p.card2,
+            child: Text(lines.join(' '),
+                style: F.cap.copyWith(color: p.ink3, height: 1.5)),
+          ),
+        );
+      },
+    );
   }
 }

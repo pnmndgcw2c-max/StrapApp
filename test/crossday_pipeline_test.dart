@@ -327,6 +327,99 @@ void main() {
       expect((load['tsb'] as num).toDouble(), closeTo(ctl - atl, 1e-4));
     });
 
+    group('asOfDay', () {
+      final days = [
+        for (var i = 0; i < 20; i++)
+          {
+            'date': '2024-01-${(i + 1).toString().padLeft(2, '0')}',
+            'rhr': 55.0,
+            'rmssd': 45.0,
+            'trimp': 150.0,
+          },
+      ];
+      Object? loadValue(String? asOf) =>
+          (buildCrossDayBundle(days, const {}, asOfDay: asOf)['load']
+              as Map)['value'];
+      Map<String, double> load(String? asOf) => {
+            for (final e in (loadValue(asOf) as Map).entries)
+              if (e.value is num) e.key as String: (e.value as num).toDouble(),
+          };
+
+      test('days after the newest row decay ctl, atl and tsb', () {
+        final base = load(null);
+        final later = load('2024-01-30'); // 10 rest days after the last row
+        expect(later['atl']!, lessThan(base['atl']! * 0.3));
+        expect(later['ctl']!, lessThan(base['ctl']!));
+        expect(later['tsb']!, closeTo(later['ctl']! - later['atl']!, 1e-4));
+        expect(later['tsb']!, greaterThan(base['tsb']!));
+      });
+
+      test('same day or earlier than the newest row is a no-op', () {
+        final base = load(null);
+        for (final d in ['2024-01-20', '2024-01-05']) {
+          final got = load(d);
+          for (final k in ['ctl', 'atl', 'tsb']) {
+            expect(got[k]!, closeTo(base[k]!, 1e-9), reason: '$d $k');
+          }
+        }
+      });
+
+      test('malformed asOfDay falls back to as-of-newest-row', () {
+        final base = load(null);
+        final got = load('not-a-date');
+        for (final k in ['ctl', 'atl', 'tsb']) {
+          expect(got[k]!, closeTo(base[k]!, 1e-9));
+        }
+      });
+
+      test('sparse history with a far-later asOfDay still declines', () {
+        final sparse = days.sublist(0, 4);
+        final v = (buildCrossDayBundle(sparse, const {},
+            asOfDay: '2024-01-30')['load'] as Map)['value'];
+        expect(v, '—');
+      });
+
+      test('14-day span across a DST change still counts as 14 days', () {
+        // 2024-03-04..17 crosses US spring-forward (03-10)
+        final span = [
+          for (var i = 0; i < 14; i++)
+            {
+              'date': '2024-03-${(i + 4).toString().padLeft(2, '0')}',
+              'rhr': 55.0,
+              'rmssd': 45.0,
+              'trimp': 150.0,
+            },
+        ];
+        Map v(String? a) => (buildCrossDayBundle(span, const {}, asOfDay: a)['load']
+            as Map)['value'] as Map;
+        expect(v('2024-03-27')['atl'] as num, lessThan((v(null)['atl'] as num) * 0.3));
+      });
+
+      test('over 400 days later declines instead of a fabricated 0', () {
+        expect(loadValue('2025-03-01'), '—'); // 406 days after 2024-01-20
+      });
+    });
+
+    test('a row from long before a break does not compress the calendar', () {
+      // The window is the newest N derived rows, not N calendar days, so a user
+      // back after a long break can span more than the densify cap. That must
+      // not fall back to the per-row series (no decay across the gap).
+      final recent = _synthDays(30);
+      final withOld = [
+        {'date': '2022-06-01', 'rhr': 55.0, 'rmssd': 45.0, 'trimp': 900.0},
+        ...recent,
+      ];
+      Map<String, dynamic> loadOf(List<Map<String, dynamic>> d) =>
+          ((buildCrossDayBundle(d, const {})['load'] as Map)['value'] as Map)
+              .cast<String, dynamic>();
+      final a = loadOf(recent);
+      final b = loadOf(withOld);
+      expect((b['ctl'] as num).toDouble(),
+          closeTo((a['ctl'] as num).toDouble(), 1e-6));
+      expect((b['atl'] as num).toDouble(),
+          closeTo((a['atl'] as num).toDouble(), 1e-6));
+    });
+
     test('an every-day-trained series is unchanged by densification', () {
       // No calendar gaps and a TRIMP on every day → the dense series IS the
       // per-row series, so this pins that the fix is a no-op for that case.
@@ -450,12 +543,37 @@ void main() {
     });
   });
 
+  group("today's percentiles and breakdown need a row for today", () {
+    // With no derived row for today the last row is yesterday; ranking it as
+    // tonight showed yesterday's HRV/RHR as today's "percentile of you".
+    test('no is_today stamp → percentiles and breakdown are absent', () {
+      final bundle = buildCrossDayBundle(_synthDays(30), const {});
+      final pct = (bundle['percentiles'] as Map).cast<String, dynamic>();
+      for (final k in ['rmssd', 'rhr', 'readiness']) {
+        expect((pct[k] as Map)['value'], '—', reason: k);
+      }
+      expect((bundle['readiness_glassbox'] as Map)['value'], '—');
+    });
+
+    test('with the stamp → both rank today', () {
+      final days = _synthDays(30);
+      days.last['is_today'] = true;
+      final bundle = buildCrossDayBundle(days, const {});
+      final pct = (bundle['percentiles'] as Map).cast<String, dynamic>();
+      for (final k in ['rmssd', 'rhr', 'readiness']) {
+        expect((pct[k] as Map)['value'], isA<Map>(), reason: k);
+      }
+      expect((bundle['readiness_glassbox'] as Map)['value'], isA<Map>());
+    });
+  });
+
   group('percentile-of-you is oriented', () {
     test('a low resting HR reads as good, not as "among your worst"', () {
       // rhr is LOWER-is-better. Unoriented, the user's lowest resting HR in a
       // month came back labelled by its raw rank — the wrong end of the scale.
       final days = _synthDays(30);
       days.last['rhr'] = 40.0; // well below every other day in the series
+      days.last['is_today'] = true;
       final pct = ((buildCrossDayBundle(days, const {})['percentiles'] as Map)
           ['rhr'] as Map)['value'] as Map;
       expect(pct['label'], anyOf('among your best', 'better than usual'));
@@ -464,6 +582,7 @@ void main() {
     test('a high RMSSD still reads as good (higher-is-better is unchanged)', () {
       final days = _synthDays(30);
       days.last['rmssd'] = 120.0;
+      days.last['is_today'] = true;
       final pct = ((buildCrossDayBundle(days, const {})['percentiles'] as Map)
           ['rmssd'] as Map)['value'] as Map;
       expect(pct['label'], anyOf('among your best', 'better than usual'));
@@ -530,6 +649,7 @@ void main() {
     test('a day just after a start is not', () {
       expect(lutealOn(const ['2024-01-01', '2024-01-29']), isFalse);
     });
+
 
     test('with no cycle log nothing is marked — we do not guess', () {
       expect(lutealOn(const []), isFalse);
@@ -721,6 +841,34 @@ void _wiredFamilies() {
       final qv = ((buildCrossDayBundle(quiet, const {})['overreaching'] as Map)
           ['value'] as Map);
       expect(qv['both_point_same_way'], isFalse);
+    });
+
+    test('recent nights are calendar days: a wear gap does not pull stale rows in',
+        () {
+      final days = _synthDays(45);
+      for (var i = 35; i < 43; i++) {
+        days[i]['rhr'] = 70.0;
+      }
+      // last two rows are re-wear nights 40 days after the rest
+      for (var i = 43; i < 45; i++) {
+        final d = DateTime.parse(days[i]['date'] as String)
+            .add(const Duration(days: 40));
+        days[i]['date'] = d.toIso8601String().substring(0, 10);
+      }
+      final b = buildCrossDayBundle(days, const {});
+      expect((b['overreaching'] as Map)['value'], '—');
+    });
+
+    test('sleep debt: fewer than 3 nights in the last 7 calendar days is absent',
+        () {
+      final days = _synthDays(45);
+      for (var i = 43; i < 45; i++) {
+        final d = DateTime.parse(days[i]['date'] as String)
+            .add(const Duration(days: 40));
+        days[i]['date'] = d.toIso8601String().substring(0, 10);
+      }
+      final b = buildCrossDayBundle(days, const {});
+      expect((b['sleep_debt'] as Map)['value'], '—');
     });
 
     test('it is not a notification: no alert family reads it', () {
@@ -995,6 +1143,7 @@ void _wiredFamilies() {
       // Tonight is the ring's median night, not its worst.
       days.last['rmssd'] = 25.0;
       days.last['rhr'] = 63.0;
+      days.last['is_today'] = true;
       return days;
     }
 
@@ -1037,6 +1186,33 @@ void _wiredFamilies() {
     });
   });
 
+  test('gen4 tonight has no temperature row in the readiness breakdown', () {
+    List<String> labels(String? family) {
+      final days = _synthDays(30);
+      for (final d in days) {
+        if (family == null) {
+          d.remove('skin_temp_family');
+        } else {
+          d['skin_temp_family'] = family;
+        }
+      }
+      days.last['is_today'] = true;
+      days.last['skin_temp_z'] = 1.5;
+      final b = buildCrossDayBundle(days, const {});
+      return [
+        for (final m in (((b['readiness_glassbox'] as Map)['value'] as Map)['breakdown']
+            as List))
+          (m as Map)['label'] as String,
+      ];
+    }
+
+    expect(labels('gen4'), isNot(contains('temp')));
+    // An unstamped night has no settled fraction either, so the headline
+    // refuses it and the breakdown must not show it as a used driver.
+    expect(labels(null), isNot(contains('temp')));
+    expect(labels('gen5'), contains('temp'));
+  });
+
   group('PE-1: a device-HRV night has an HRV row', () {
     const methods = {'helio_strap': 'hr_1min', 'other': 'hr_1min'};
 
@@ -1051,6 +1227,7 @@ void _wiredFamilies() {
         days[i]['rmssd_dev'] = (helio ? 40.0 : 70.0) + ((i % 5) - 2) * 2.0;
       }
       days.last['rmssd_dev'] = 40.0;
+      days.last['is_today'] = true;
       return days;
     }
 

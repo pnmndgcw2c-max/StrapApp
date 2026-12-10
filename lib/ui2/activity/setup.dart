@@ -18,10 +18,16 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../state/prefs.dart';
 import '../grammar.dart';
+import '../screens/home_screen.dart' show unitsOf;
 import '../theme.dart';
 import 'catalogue.dart';
+import 'ghost.dart';
 import 'live.dart';
+import 'routines.dart';
+import 'summary.dart'
+    show Arch, archOf, carriedWeightStepper, stepStrengthLoad;
 
 /// The window the calorie estimate is quoted over — the same one
 /// [ActivityRow] uses in the picker, so a row and this screen agree.
@@ -46,6 +52,25 @@ class ActivitySetup extends StatefulWidget {
   State<ActivitySetup> createState() => _ActivitySetupState();
 }
 
+/// The plans people actually run, as (work s, rest s, rounds).
+const kIntervalPresets = <(int, int, int)>[
+  (20, 10, 8), // the 4-minute classic
+  (30, 30, 10),
+  (60, 60, 10),
+  (240, 180, 4), // four long efforts
+];
+
+/// A stored "work,rest,rounds", or null for anything the steppers could not
+/// have produced (so a corrupt or hand-edited value never opens a 0 s phase).
+(int, int, int)? parseIntervalPlan(String s) {
+  final p = s.split(',').map(int.tryParse).toList();
+  if (p.length != 3 || p.contains(null)) return null;
+  final (w, r, n) = (p[0]!, p[1]!, p[2]!);
+  return w >= 5 && w <= 999 && r >= 5 && r <= 999 && n >= 1 && n <= 99
+      ? (w, r, n)
+      : null;
+}
+
 class _ActivitySetupState extends State<ActivitySetup> {
   late bool private = widget.a.private;
 
@@ -57,13 +82,56 @@ class _ActivitySetupState extends State<ActivitySetup> {
   int _restSec = 30;
   int _rounds = 8;
 
+  /// The past run to race, when the user picked one (route activities only).
+  GhostCandidate? _ghost;
+  bool _ghostBuzz = Prefs.getBool(Prefs.ghostBuzz, true);
+
+  /// Only a measured, routed activity can race a ghost, and only when the
+  /// host can read old routes.
+  bool get _canGhost =>
+      widget.a.gps &&
+      (archOf(widget.a) == Arch.route || archOf(widget.a) == Arch.journey) &&
+      widget.host.ghostCandidates != null;
+
+  Future<void> _pickGhost() async {
+    final load = widget.host.ghostCandidates;
+    if (load == null) return;
+    final r = await pickGhost(context,
+        typeKey: widget.a.typeKey, load: load, selectedId: _ghost?.id);
+    if (r != null && mounted) setState(() => _ghost = r.picked);
+  }
+
+  /// The weight carried, in kg — only read for [loadCarried] activities. Opens
+  /// on the last one used; zero is "not entered" and is never stored.
+  double _packKg =
+      double.tryParse(Prefs.getString(Prefs.loadCarriedLast, '')) ?? 0;
+
+  /// Buzz the band at every work/rest change (see [Prefs.intervalBuzz]).
+  bool _buzz = Prefs.getBool(Prefs.intervalBuzz, true);
+
+  @override
+  void initState() {
+    super.initState();
+    // Open where the last interval session left off.
+    final last = parseIntervalPlan(Prefs.getString(Prefs.intervalLast, ''));
+    if (last != null) {
+      _workSec = last.$1;
+      _restSec = last.$2;
+      _rounds = last.$3;
+    }
+  }
+
   bool _starting = false;
   bool _refused = false;
+
+  late final _routines = archOf(widget.a) == Arch.strength
+      ? decodeRoutines(Prefs.getString(Prefs.routines, ''))
+      : const <List<String>>[];
 
   /// Open the session in the app FIRST, then the screen. The screen used to
   /// be pushed on its own, so a "live" workout ran its own clock while the
   /// app recorded nothing and `sessions` gained no row.
-  Future<void> _start() async {
+  Future<void> _start([List<String>? routine]) async {
     if (_starting) return;
     setState(() => _starting = true);
     final start = widget.host.onStart;
@@ -75,6 +143,9 @@ class _ActivitySetupState extends State<ActivitySetup> {
     });
     if (!ok) return;
     final interval = widget.a.track == Track.interval;
+    if (interval) {
+      Prefs.setString(Prefs.intervalLast, '$_workSec,$_restSec,$_rounds');
+    }
     // The draft opens with the session, not with the screen: everything the
     // user types from here belongs to the session, and has to survive the
     // screen being minimised or the process being killed.
@@ -85,6 +156,14 @@ class _ActivitySetupState extends State<ActivitySetup> {
           workSec: interval ? _workSec : null,
           restSec: interval ? _restSec : null,
           rounds: interval ? _rounds : null);
+      if (_ghost != null) LiveDraft.current?.put('ghost_id', _ghost!.id);
+      // A ruck started on the dash keeps the weight remembered from the last
+      // one that had a pack.
+      if (loadCarried.contains(widget.a.name) && _packKg > 0) {
+        Prefs.setString(Prefs.loadCarriedLast, '$_packKg');
+        LiveDraft.current?.put('load_kg', _packKg);
+      }
+      if (routine != null) LiveDraft.current?.put('exercise_plan', routine);
     }
     await Navigator.of(context).pushReplacement(MaterialPageRoute(
       // Passed straight through too, not just via the draft above: a caller
@@ -97,7 +176,9 @@ class _ActivitySetupState extends State<ActivitySetup> {
           host: widget.host,
           intervalWorkSec: interval ? _workSec : null,
           intervalRestSec: interval ? _restSec : null,
-          intervalRounds: interval ? _rounds : null),
+          intervalRounds: interval ? _rounds : null,
+          intervalBuzz: interval ? _buzz : null,
+          ghostId: _ghost?.id),
     ));
   }
 
@@ -120,6 +201,7 @@ class _ActivitySetupState extends State<ActivitySetup> {
     final l = AppLocalizations.of(c);
     final a = widget.a;
     final est = a.kcal(widget.weightKg, _estimateMin);
+    final units = unitsOf(c);
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -173,6 +255,42 @@ class _ActivitySetupState extends State<ActivitySetup> {
                           null),
                       Divider(color: p.line, height: 1),
                     ],
+                    if (_canGhost) ...[
+                      Pressable(
+                        semanticLabel: _ghost == null
+                            ? (l?.ghostRaceRowTitle ?? 'Race a ghost')
+                            : (l?.ghostRaceRowChosen(
+                                    ghostCandidateLabel(c, _ghost!)) ??
+                                'Ghost: ${ghostCandidateLabel(c, _ghost!)}'),
+                        onTap: _pickGhost,
+                        child: _row(
+                            p,
+                            LucideIcons.ghost,
+                            l?.ghostRaceRowTitle ?? 'Race a ghost',
+                            _ghost == null
+                                ? (l?.ghostRaceRowDetail ??
+                                    'Race a past run on the same route')
+                                : (l?.ghostRaceRowChosen(
+                                        ghostCandidateLabel(c, _ghost!)) ??
+                                    'Ghost: ${ghostCandidateLabel(c, _ghost!)}'),
+                            _ghost == null ? null : true),
+                      ),
+                      if (_ghost != null)
+                        _toggle(
+                            p,
+                            LucideIcons.watch,
+                            l?.ghostBuzzLabel ?? 'Buzz when the lead changes',
+                            l?.ghostBuzzDetail ??
+                                'Your band, only when you pull clearly ahead '
+                                    'or fall behind',
+                            _ghostBuzz,
+                            () => setState(() {
+                                  _ghostBuzz = !_ghostBuzz;
+                                  Prefs.setBool(Prefs.ghostBuzz, _ghostBuzz);
+                                }),
+                            l),
+                      Divider(color: p.line, height: 1),
+                    ],
                     _row(
                         p,
                         LucideIcons.heartPulse,
@@ -198,12 +316,68 @@ class _ActivitySetupState extends State<ActivitySetup> {
                         l),
                   ]),
                 ),
+                if (loadCarried.contains(a.name)) ...[
+                  const SizedBox(height: S.x4),
+                  Surface(
+                    pad: const EdgeInsets.symmetric(horizontal: S.x4),
+                    child: carriedWeightStepper(
+                        p,
+                        l,
+                        _packKg,
+                        units,
+                        (d) => setState(() =>
+                            _packKg = stepStrengthLoad(_packKg, d, units))),
+                  ),
+                ],
+                if (_routines.isNotEmpty) ...[
+                  const SizedBox(height: S.x4),
+                  Surface(
+                    pad: const EdgeInsets.symmetric(horizontal: S.x4),
+                    child: Column(children: [
+                      for (var i = 0; i < _routines.length; i++) ...[
+                        Pressable(
+                          onTap: _starting ? null : () => _start(_routines[i]),
+                          child: _row(
+                              p,
+                              LucideIcons.dumbbell,
+                              [
+                                for (final k in _routines[i])
+                                  exerciseByKey(k)?.labelFor(
+                                          Localizations.localeOf(c)
+                                              .languageCode) ??
+                                      k
+                              ].join(', '),
+                              l?.activityRoutineStart ?? 'Start this routine',
+                              null),
+                        ),
+                        if (i < _routines.length - 1)
+                          Divider(color: p.line, height: 1),
+                      ],
+                    ]),
+                  ),
+                ],
                 if (a.track == Track.interval) ...[
                   const SizedBox(height: S.x4),
                   Surface(
                     pad: const EdgeInsets.symmetric(
                         horizontal: S.x4, vertical: S.x2),
                     child: Column(children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: S.x3),
+                        child: Wrap(spacing: S.x2, runSpacing: S.x2, children: [
+                          for (final (w, r, n) in kIntervalPresets)
+                            _preset(
+                                p,
+                                '${w}s / ${r}s × $n',
+                                _workSec == w && _restSec == r && _rounds == n,
+                                () => setState(() {
+                                      _workSec = w;
+                                      _restSec = r;
+                                      _rounds = n;
+                                    })),
+                        ]),
+                      ),
+                      Divider(color: p.line, height: 1),
                       _stepper(
                           p,
                           l,
@@ -233,6 +407,19 @@ class _ActivitySetupState extends State<ActivitySetup> {
                               () => _rounds = (_rounds - 1).clamp(1, 99)),
                           () => setState(
                               () => _rounds = (_rounds + 1).clamp(1, 99))),
+                      Divider(color: p.line, height: 1),
+                      _toggle(
+                          p,
+                          LucideIcons.watch,
+                          l?.activitySetupBandBuzzLabel ?? 'Buzz my band',
+                          l?.activitySetupBandBuzzDetail ??
+                              'At every work and rest change',
+                          _buzz,
+                          () => setState(() {
+                                _buzz = !_buzz;
+                                Prefs.setBool(Prefs.intervalBuzz, _buzz);
+                              }),
+                          l),
                     ]),
                   ),
                 ],
@@ -322,6 +509,20 @@ class _ActivitySetupState extends State<ActivitySetup> {
             Icon(on ? LucideIcons.circleCheck : LucideIcons.circleSlash,
                 size: 20, color: on ? p.on(C.green) : p.line),
         ]),
+      );
+
+  Widget _preset(P p, String label, bool on, VoidCallback onTap) => Pressable(
+        semanticLabel: label,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: S.x3),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: on ? p.fill(C.green) : p.card2, borderRadius: R.rPill),
+          child: Text(label,
+              style: F.cap.copyWith(color: on ? p.inkOnFill : p.ink)),
+        ),
       );
 
   Widget _stepper(P p, AppLocalizations? l, String label, String value,

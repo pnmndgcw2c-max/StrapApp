@@ -11,10 +11,13 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import '../../ble/adapters/_registry.dart'
     show
+        BandEntry,
         DeviceCategory,
         categoryOf,
         declaredSignals,
@@ -142,15 +145,16 @@ const Map<String, String> kDeviceValueSlot = {
 /// The device chosen as the day's wearable, by `devices.id`, or null.
 const String kActiveWearableCursor = 'active_wearable';
 
-/// Per-adapter enable flag (rule R6): absent = off. A developer setting
-/// writes '1' until a real-hardware sync earns the adapter its default.
+/// Per-adapter enable flag (rule R6). Pairing a wearable writes '1'
+/// ([adoptPairedWearable]); a workout sensor or scale keeps its own switch.
+/// Absent = off.
 String wearableEnabledCursor(String adapterId) => 'wearable_enabled:$adapterId';
 
 /// [kActiveWearableCursor]'s value when the user chose no wearable at all,
 /// so the migration below does not pick one again.
 const String kNoActiveWearable = 'none';
 
-/// Whether [adapterId]'s flag is on (rule R6; default off). A Coros watch
+/// Whether [adapterId]'s flag is on (rule R6; absent = off). A Coros watch
 /// feeds no number and has no toggle, so a flag left on from before reads
 /// off: it would otherwise rank the watch in a signal priority.
 Future<bool> wearableEnabled(String adapterId) async =>
@@ -163,6 +167,30 @@ bool isWearableRow(Map<String, Object?> row) =>
     row['id'] != LocalDb.kPrimaryDeviceId &&
     row['role'] != 'primary' &&
     categoryOf(row['adapter_id'] as String?) == DeviceCategory.wearable;
+
+/// One main device at a time: a band or a wearable. The name of the paired
+/// main device that stops [entry] from being added, or null. Workout sensors
+/// and measurement devices pair beside it, so they are never held. Pairing
+/// the same wearable brand again is a re-pair, not a second device; a band
+/// replaces a band through its own confirm flow ([bandPaired]).
+String? heldByMainDevice(
+  Iterable<Map<String, Object?>> rows,
+  BandEntry entry, {
+  required bool bandPaired,
+  String? bandName,
+}) {
+  if (!entry.isFramed && entry.category != DeviceCategory.wearable) return null;
+  if (bandPaired && !entry.isFramed) return bandName ?? 'your band';
+  for (final r in rows) {
+    if (!isWearableRow(r) || ((r['remote_id'] as String?) ?? '').isEmpty) {
+      continue;
+    }
+    // The same brand is a re-pair; any other wearable row still holds it.
+    if (r['adapter_id'] == entry.id) continue;
+    return (r['label'] as String?) ?? (r['adapter_id'] as String?) ?? 'a device';
+  }
+  return null;
+}
 
 /// The chosen wearable's device id, or null. MIGRATION: an install that never
 /// chose one gets the most recently synced wearable, written back so the
@@ -182,39 +210,9 @@ Future<String?> activeWearableId() async {
   return null;
 }
 
-/// Called after [newId]'s row was written by a pairing: when the active
-/// wearable is another row of the same adapter, [newId] takes its place.
-/// Returns whether the cursor moved.
-///
-/// A notify-class wearable (Colmi, Ultrahuman, Garmin, Pebble) mints its id
-/// from the remote id, so a replacement device gets a second row beside the
-/// old one. Its link syncs the most recently seen row of its adapter, the
-/// new one, while [activeWearableId] only re-picks once the cursor's row is
-/// gone, so derivation would keep reading the old device and every new day
-/// would come up empty.
-///
-/// Only the cursor moves, without [setActiveWearable]'s re-derive: the old
-/// device's days keep what they were derived from, which a re-derive against
-/// the new device (no rows on those days) would clear.
-Future<bool> adoptReplacementWearable(String newId) async {
-  final row = await LocalDb.deviceRow(newId);
-  if (row == null || !isWearableRow(row)) return false;
-  final current = await LocalDb.getCursor(kActiveWearableCursor);
-  if (current == null ||
-      current.isEmpty ||
-      current == kNoActiveWearable ||
-      current == newId) {
-    return false;
-  }
-  final old = await LocalDb.deviceRow(current);
-  if (old == null || old['adapter_id'] != row['adapter_id']) return false;
-  await LocalDb.setCursor(kActiveWearableCursor, newId);
-  return true;
-}
-
 /// The paired row a link for [adapterId] connects to: the active wearable
 /// when it is one of this adapter's rows, otherwise the most recently seen
-/// one. Newest-seen alone could drift away from [adoptReplacementWearable]:
+/// one. Newest-seen alone could drift away from [adoptPairedWearable]:
 /// the replaced device, still connected when its successor was paired,
 /// banks once more and becomes the newest row again, so the link went back
 /// to syncing it while derivation read the new one.
@@ -272,7 +270,7 @@ Future<Set<String>> _rederiveAround(Future<void> Function() change) async {
   final before = await _wearableDays();
   final beforeShaped = await _wearableShapedDays();
   await refreshSessionSensorSources();
-  final sensorsBefore = LocalDb.sessionSensorSources;
+  final sensorsBefore = LocalDb.sessionStampSourcesOn;
   await change();
   // A pass in flight cached the old scope (its strap-session days ride on
   // the sensor flags): drop it so `after` and that pass see the new one.
@@ -314,8 +312,8 @@ Future<Set<String>> _rederiveAround(Future<void> Function() change) async {
     // A day whose derive credited a session a now-toggled sensor scored (the
     // workout-gap calories) follows the flag too.
     ...(await _stampedSessionDays(sensorsBefore
-            .difference(LocalDb.sessionSensorSources)
-            .union(LocalDb.sessionSensorSources.difference(sensorsBefore))))
+            .difference(LocalDb.sessionStampSourcesOn)
+            .union(LocalDb.sessionStampSourcesOn.difference(sensorsBefore))))
         .intersection(band),
   }.difference(cleared);
   if (days.isNotEmpty) await onWearableDaysChanged?.call(days);
@@ -399,7 +397,7 @@ Future<Set<String>> setActiveWearable(String? deviceId) =>
       await refreshSessionSensorSources();
     });
 
-/// Turns [adapterId]'s flag on or off (the developer setting) and re-derives
+/// Turns [adapterId]'s flag on or off (the Developer setting) and re-derives
 /// the days that moves. Workout sensors take effect in their sessions.
 Future<Set<String>> setWearableEnabled(String adapterId, bool on) =>
     _rederiveAround(() async {
@@ -407,7 +405,7 @@ Future<Set<String>> setWearableEnabled(String adapterId, bool on) =>
       await refreshSessionSensorSources();
     });
 
-/// The developer toggle for one paired device: on makes a wearable the
+/// The switch for one paired device: on makes a wearable the
 /// active one with its flag on (a workout sensor: flag on, for its sessions);
 /// off turns its flag off. One re-derive for the whole change.
 Future<Set<String>> useDevice(String deviceId, String adapterId, bool on) =>
@@ -418,6 +416,18 @@ Future<Set<String>> useDevice(String deviceId, String adapterId, bool on) =>
       }
       await refreshSessionSensorSources();
     });
+
+/// A wearable just paired is the one device the scores come from (one main
+/// device at a time, shown as Beta until its signals meet real hardware).
+/// Best effort: the device is paired either way.
+Future<void> adoptPairedWearable(String deviceId, String adapterId) async {
+  if (categoryOf(adapterId) != DeviceCategory.wearable) return;
+  try {
+    await useDevice(deviceId, adapterId, true);
+  } catch (e) {
+    debugPrint('[pair] could not make $adapterId the active wearable: $e');
+  }
+}
 
 /// The workout sensors a workout arms and disarms (`AppState`), so what they
 /// record inside a session is that workout's. A Coros watch is a workout
@@ -760,6 +770,10 @@ Future<Map<String, int>> _scanWearableRecTsMaxByDay(
       in (await _strapSessionRecTsMaxByDay()).entries) {
     out[day] = math.max(out[day] ?? t, t);
   }
+  // A strap's bad fetch date (a 2050 row) is not a real day: it would add a
+  // pending future day to every derive/rescan and drive the raw prune edge.
+  final ceil = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 86400;
+  out.removeWhere((_, t) => t > ceil);
   debugOnWearableDayIndexScan?.call(wearable, out);
   return out;
 }
@@ -796,7 +810,8 @@ Future<int?> wearableLastTs() async {
   final wearable = await activeWearable();
   if (wearable == null) return null;
   final byDay = await wearableRecTsMaxByDay(wearable);
-  return byDay.isEmpty ? null : byDay.values.reduce(math.max);
+  if (byDay.isEmpty) return null;
+  return byDay.values.reduce(math.max);
 }
 
 /// Our own night off a sparse watch's HR, for the day `[dayStart, dayEnd)`
@@ -996,6 +1011,16 @@ final Cell wearableStepsCell = Cell(
   ourMethod: 'steps',
   device: 'steps',
   reason: Why.noDeviceSteps,
+);
+
+/// Steps on a wearable that counts none: the day's steps the phone counted
+/// (`scalars.steps`), as on a band's day; [reason] when it counted none.
+/// Not something the wearable unlocks ([capabilities]).
+Cell phoneStepsCell(Why reason) => Cell(
+  ours: (d, _) => scalar(d, 'steps'),
+  ourMethod: 'steps',
+  best: MetricClass.unavailable,
+  reason: reason,
 );
 
 /// HRV: ours off a strap's beats on a night it was worn at rest.
@@ -1550,7 +1575,7 @@ Future<int?> strapSessionCount(String date) async {
   final rows = await db.rawQuery(
     'SELECT COUNT(*) AS n FROM sessions s WHERE s.start_ts >= ? AND s.start_ts < ? '
     'AND EXISTS (SELECT 1 FROM decoded_onehz d WHERE d.rec_ts >= s.start_ts '
-    'AND d.rec_ts <= COALESCE(s.end_ts, s.start_ts) AND d.hr > 0 '
+    'AND d.rec_ts < COALESCE(s.end_ts, s.start_ts + 1) AND d.hr > 0 '
     'AND d.source IN (${ids.map((s) => "'$s'").join(', ')}))',
     [lo, hi],
   );
@@ -1581,7 +1606,10 @@ Future<Map> crossDayAsOf(String date) async {
   if ((stored['algo_version'] as num?)?.toInt() == kAlgoVersion &&
       stored['zone'] == zone &&
       recent is List && recent.isNotEmpty && recent.last is Map &&
-      (recent.last as Map)['date'] == date) {
+      (recent.last as Map)['date'] == date &&
+      // load is decayed to the day it was built for, so a bundle built on a
+      // later day is not this day's even when its last row is.
+      stored['built_for_day'] == date) {
     return stored;
   }
   final raw = (await LocalDb.baseline('crossday_input'))?['payload_json'];
@@ -1606,7 +1634,7 @@ Future<Map> crossDayAsOf(String date) async {
     ];
     return days.length < 3
         ? const <String, dynamic>{}
-        : buildCrossDayBundle(days, const {});
+        : buildCrossDayBundle(days, const {}, asOfDay: date);
   });
 }
 

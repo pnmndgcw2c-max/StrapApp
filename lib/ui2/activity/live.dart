@@ -23,6 +23,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 // The permission enum only — a pure value type, no geolocator call from this
@@ -30,10 +31,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 // screens describe a session, the caller owns it. Prefs is a synchronous
 // key/value façade, not the app.
 import '../../gps/gps_source.dart' show GpsPermissionStatus;
+import '../../gps/live_splits.dart';
+import '../../gps/route_models.dart' show RoutePoint, RouteVertex;
 import '../../l10n/app_localizations.dart';
 import '../../l10n/display_text.dart';
 import '../../l10n/decimal_text.dart';
+import '../../state/vitals_only.dart';
 import '../../state/prefs.dart';
+import '../../state/warmup_watch.dart' show kWarmupNoteFold;
 import '../../state/units_controller.dart';
 import '../screens/home_screen.dart' show unitsOf;
 import '../charts.dart';
@@ -42,6 +47,9 @@ import '../paint_activity.dart';
 import '../theme.dart';
 import 'catalogue.dart';
 import 'exercise_picker.dart';
+import 'ghost.dart';
+import 'live_map.dart';
+import 'tiles.dart' show liveMapOn;
 import 'summary.dart';
 
 /// What the band and the phone know right now. Read once per tick.
@@ -82,6 +90,22 @@ class LiveFeed {
   final List<double?> hrCurve;
   final List<Offset> route;
 
+  /// Every accepted fix so far, real coordinates and timestamps, for the live
+  /// splits. Empty without a recorder.
+  final List<RoutePoint> points;
+
+  /// The same path with each vertex's HR zone, for the live map.
+  final List<RouteVertex> vertices;
+
+  /// Per fix in [points]: true when the recorder started a new segment there
+  /// (a gap), so the drawn route does not join it to the fix before.
+  final List<bool> routeGaps;
+
+  /// The latest GPS fix, or null before the first one. Real coordinates: the
+  /// ghost race compares them with an old route, which [route] (normalised for
+  /// drawing) can not do.
+  final LatLng? position;
+
   /// Whether a route recorder is actually running and taking fixes. The
   /// catalogue's `gps` flag says an activity DESERVES a route; only this says
   /// one is being recorded.
@@ -102,6 +126,10 @@ class LiveFeed {
   /// dropped ten minutes ago.
   final bool bandConnected;
 
+  /// Set once when the session jumped from rest to zone 4 inside its first
+  /// minutes. The live screen shows a collapsible note while it is true.
+  final bool warmupNudge;
+
   const LiveFeed({
     this.hr,
     this.maxHr,
@@ -116,10 +144,15 @@ class LiveFeed {
     this.zoneLowerBpm,
     this.hrCurve = const [],
     this.route = const [],
+    this.points = const [],
+    this.vertices = const [],
+    this.routeGaps = const [],
+    this.position,
     this.gpsActive = false,
     this.routeIssue,
     this.onFixRoute,
     this.bandConnected = false,
+    this.warmupNudge = false,
   });
 
   static const none = LiveFeed();
@@ -192,6 +225,16 @@ class ActivityHost {
   /// answer; without one, there is no live heart rate to wait for.
   final bool bandPaired;
 
+  /// One buzz on the band, best effort (silent with no band connected).
+  final Future<void> Function()? buzz;
+
+  /// Earlier sessions of an activity type that have a stored route, for the
+  /// ghost picker. Absent means the feature is not offered.
+  final GhostCandidatesLoader? ghostCandidates;
+
+  /// A session's stored route points (the ghost's, or your own after the race).
+  final GhostRouteLoader? ghostRoute;
+
   const ActivityHost({
     this.feed,
     this.onStart,
@@ -200,6 +243,9 @@ class ActivityHost {
     this.history = const {},
     this.bandConnected = false,
     this.bandPaired = true,
+    this.buzz,
+    this.ghostCandidates,
+    this.ghostRoute,
   });
 
   /// No app behind the screens: they still render, nothing is persisted.
@@ -207,6 +253,14 @@ class ActivityHost {
 }
 
 // ══════════════ THE SESSION, ABOVE THE ROUTE ══════════════
+
+/// The clock of [mine] while it is still the live draft (paused or not); null
+/// once it is replaced or cleared.
+@visibleForTesting
+int? Function() ownDraftClock(LiveDraft mine) => () {
+      final d = LiveDraft.current;
+      return identical(d, mine) ? d!.elapsedSec : null;
+    };
 
 /// The running session's own state, held above the screen that draws it.
 ///
@@ -319,15 +373,44 @@ class LiveDraft {
     return v < 0 ? 0 : v;
   }
 
-  void setPaused(bool on) {
+  /// True while the open pause is one the speed policy started. Lives in
+  /// [data] so a relaunch mid-pause still knows whose pause it is.
+  bool get pausedByAuto => pausedAt != null && data['pause_auto'] == true;
+
+  void setPaused(bool on, {bool auto = false}) {
     if (on) {
+      if (pausedAt == null && auto) {
+        data['pause_auto'] = true;
+      } else if (!auto) {
+        // A tap on a stale Pause button after an auto-pause: the pause is the
+        // user's now, the policy must not resume it.
+        data.remove('pause_auto');
+      }
       pausedAt ??= DateTime.now();
     } else if (pausedAt != null) {
-      pausedSec += DateTime.now().difference(pausedAt!).inSeconds;
+      data.remove('pause_auto');
+      final now = DateTime.now();
+      pausedSec += now.difference(pausedAt!).inSeconds;
+      // Closed spans, kept so the ghost summary can take them out of the
+      // route's raw timestamps (the route tracker runs through a pause).
+      data['pauses'] = [
+        ...(data['pauses'] as List? ?? const []),
+        [pausedAt!.millisecondsSinceEpoch, now.millisecondsSinceEpoch],
+      ];
       pausedAt = null;
     }
     _save();
   }
+
+  /// Every pause so far as (start, end) epoch ms, the open one ending now.
+  List<(int, int)> get pauseSpansMs => [
+        for (final v in (data['pauses'] as List? ?? const []))
+          if (v is List && v.length == 2)
+            ((v[0] as num).toInt(), (v[1] as num).toInt()),
+        if (pausedAt != null)
+          (pausedAt!.millisecondsSinceEpoch,
+              DateTime.now().millisecondsSinceEpoch),
+      ];
 
   /// Record one of the archetype's entries. Written straight through — the
   /// point of the draft is that nothing waits for a "save".
@@ -405,6 +488,14 @@ Widget liveFor(
   int? intervalWorkSec,
   int? intervalRestSec,
   int? intervalRounds,
+
+  /// The setup screen's buzz switch for this session. Null (a resume) reads the
+  /// saved preference instead.
+  bool? intervalBuzz,
+
+  /// The session to race, chosen on the setup screen. Null falls back to the
+  /// draft (a resume), then to no ghost.
+  String? ghostId,
 }) {
   final p = private ?? a.private;
   final feed = host.feed;
@@ -432,11 +523,19 @@ Widget liveFor(
         weightKg: weightKg,
         private: p,
         onFinish: onFinish,
+        buzz: host.buzz,
         workSec: intervalWorkSec ?? LiveDraft.current?.workSec ?? 45,
         restSec: intervalRestSec ?? LiveDraft.current?.restSec ?? 30,
-        rounds: intervalRounds ?? LiveDraft.current?.rounds ?? 8),
+        rounds: intervalRounds ?? LiveDraft.current?.rounds ?? 8,
+        buzzOn: intervalBuzz),
     _ => LiveMeasured(a,
-        feed: feed, weightKg: weightKg, private: p, onFinish: onFinish),
+        feed: feed,
+        weightKg: weightKg,
+        private: p,
+        onFinish: onFinish,
+        buzz: host.buzz,
+        ghostRoute: host.ghostRoute,
+        ghostId: ghostId ?? LiveDraft.current?.data['ghost_id'] as String?),
   };
 }
 
@@ -470,6 +569,11 @@ class LiveShell extends StatefulWidget {
   /// whatever the stores can add to it. Absent in tests and previews.
   final SessionFinish? onFinish;
 
+  /// A card for the top of the summary, built from the saved result (the
+  /// ghost race's comparison). Null for every session without one.
+  final Widget? Function(ActivityResult saved, List<(int, int)> pausedMs)?
+      summaryExtra;
+
   const LiveShell(
     this.a, {
     super.key,
@@ -481,6 +585,7 @@ class LiveShell extends StatefulWidget {
     this.weightKg,
     this.footer,
     this.onFinish,
+    this.summaryExtra,
   });
 
   @override
@@ -515,6 +620,11 @@ class LiveShellState extends State<LiveShell> {
       final d = LiveDraft.current;
       if (d != null) {
         clock.value = d.elapsedSec;
+        // The draft owns the pause: an auto-pause from the workout tick has to
+        // reach the button and the chip.
+        if ((d.pausedAt != null) != paused) {
+          setState(() => paused = d.pausedAt != null);
+        }
       } else if (!paused) {
         clock.value++;
       }
@@ -537,6 +647,8 @@ class LiveShellState extends State<LiveShell> {
     _finishing = true;
     _t?.cancel();
     final draft = widget.result(elapsed);
+    // Read now: the draft is cleared before the summary is built.
+    final pausedMs = LiveDraft.current?.pauseSpansMs ?? const <(int, int)>[];
     // The app writes the session, flushes the GPS tail and hands back what it
     // could add. A failure here must still land the user on their summary —
     // losing the screen is worse than losing the enrichment.
@@ -580,6 +692,7 @@ class LiveShellState extends State<LiveShell> {
         builder: (_) => ActivitySummary(result,
             weightKg: widget.weightKg,
             onRetrySave: retrySave,
+            ghost: retrySave == null ? widget.summaryExtra?.call(result, pausedMs) : null,
             justFinished: true),
       ),
       (r) => r.isFirst,
@@ -622,6 +735,9 @@ class LiveShellState extends State<LiveShell> {
                         style: F.over.copyWith(color: p.ink3),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
+                  if (paused && LiveDraft.current?.pausedByAuto == true)
+                    Text(l?.activityLiveAutoPaused ?? 'Auto-paused',
+                        style: F.over.copyWith(color: p.ink3)),
                 ]),
               ),
               if (widget.private)
@@ -825,7 +941,7 @@ class LiveHeart extends StatelessWidget {
     if (feed.hr == null) {
       // One card used to cover both, and it told a user whose band had
       // dropped mid-session to adjust the fit of a band that was not there.
-      return feed.bandConnected
+      final card = feed.bandConnected
           ? StatusCard(
               l?.activityLiveNoHrYetTitle ?? 'No heart rate yet',
               l?.activityLiveNoHrYetBody ??
@@ -840,9 +956,22 @@ class LiveHeart extends StatelessWidget {
                       'this session.',
               icon: LucideIcons.heartPulse,
             );
+      // The latched note outlives a gap in the heart rate, in the same slot
+      // as below, so its folded state is not lost when the reading returns.
+      return Column(children: [
+        if (feed.warmupNudge) ...[
+          const _WarmupNote(),
+          const SizedBox(height: S.x3),
+        ],
+        card,
+      ]);
     }
     final z = feed.zone;
     return Column(children: [
+      if (feed.warmupNudge) ...[
+        const _WarmupNote(),
+        const SizedBox(height: S.x3),
+      ],
       // A Wrap, not a Row: the beat, its unit and the zone pill fit one line
       // at a normal text size and overflowed the live screen by 64 px at an
       // accessibility one. Two lines is the honest answer; a clipped heart
@@ -877,6 +1006,63 @@ class LiveHeart extends StatelessWidget {
     ]);
   }
 
+}
+
+/// "You went straight to a hard effort." Open when it appears, folds itself
+/// away after a few seconds, and a tap opens it again. It is never pinned.
+class _WarmupNote extends StatefulWidget {
+  const _WarmupNote();
+
+  @override
+  State<_WarmupNote> createState() => _WarmupNoteState();
+}
+
+class _WarmupNoteState extends State<_WarmupNote> {
+  bool _open = true;
+  Timer? _fold;
+
+  @override
+  void initState() {
+    super.initState();
+    _fold = Timer(kWarmupNoteFold, () {
+      if (mounted) setState(() => _open = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fold?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final l = AppLocalizations.of(c);
+    final title = l?.activityLiveWarmupTitle ?? 'Heart rate jumped fast';
+    return Surface(
+      color: p.card2,
+      pad: const EdgeInsets.all(S.x3),
+      onTap: () => setState(() => _open = !_open),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(LucideIcons.flame, size: 16, color: p.ink3),
+          const SizedBox(width: S.x2),
+          Expanded(child: Text(title, style: F.cap.copyWith(color: p.ink))),
+          Icon(_open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+              size: 16, color: p.ink3),
+        ]),
+        if (_open) ...[
+          const SizedBox(height: S.x2),
+          Text(
+              l?.activityLiveWarmupBody ??
+                  'You went from rest to a hard zone within minutes. '
+                      'Ease off for a bit and let your heart rate settle.',
+              style: F.cap.copyWith(color: p.ink3, height: 1.5)),
+        ],
+      ]),
+    );
+  }
 }
 
 /// Why this session is being recorded without a route, and the one thing that
@@ -964,6 +1150,70 @@ List<Widget> _distanceStats(BuildContext ctx, P p, LiveFeed f, Activity a,
   ];
 }
 
+/// The split unit in metres: the user's own km or mi.
+double _unitMeters(BuildContext c) {
+  final u = unitsOf(c);
+  return u == null ? 1000 : 1000 / u.distanceValue(1000);
+}
+
+/// Avg HR since the start and the pace of the split in progress. Each tile is
+/// left out when there is nothing real to show, never a placeholder.
+List<Widget> _liveTiles(BuildContext c, P p, LiveFeed f, LiveSplitView sp) {
+  final l = AppLocalizations.of(c);
+  final avg = f.avgHr;
+  final pace = sp.paceSecPerUnit == null
+      ? null
+      : UnitsController.formatPace(sp.paceSecPerUnit!);
+  final items = [
+    if (avg != null)
+      ('$avg', l?.activityLiveAvgHrLabel ?? 'avg bpm since start'),
+    if (pace != null)
+      (
+        pace,
+        l?.activityLiveSplitPaceLabel(_distanceUnit(c)) ??
+            '/${_distanceUnit(c)} this split'
+      ),
+  ];
+  // The gap goes with the row, so an empty row leaves no stray space.
+  return items.isEmpty
+      ? const []
+      : [const SizedBox(height: S.x4), statRow(p, items)];
+}
+
+/// The last three whole splits and the one in progress.
+List<Widget> _splitList(BuildContext c, P p, LiveSplitView sp) {
+  if (sp.completed.isEmpty && sp.currentMeters <= 0) return const [];
+  final l = AppLocalizations.of(c);
+  final u = unitsOf(c);
+  final unit = _distanceUnit(c);
+  final all = sp.completed;
+  final shown = all.length > 3 ? all.sublist(all.length - 3) : all;
+  String sign(int d) => '${d < 0 ? '-' : '+'}${clock(d)}';
+  final style = F.over.copyWith(color: p.ink3);
+  final dist =
+      '${(u == null ? sp.currentMeters / 1000 : u.distanceValue(sp.currentMeters)).toStringAsFixed(2)} $unit';
+  return [
+    const SizedBox(height: S.x4),
+    Text(l?.activityLiveSplitsTitle ?? 'SPLITS', style: style),
+    const SizedBox(height: S.x2),
+    for (var i = all.length - shown.length; i < all.length; i++)
+      Text(
+          () {
+            final s = all[i];
+            final at = '${s.index} $unit', t = clock(s.durationSec);
+            if (i == 0) return '$at · $t';
+            final d = sign(s.durationSec - all[i - 1].durationSec);
+            return '$at · $t · $d';
+          }(),
+          style: F.over.copyWith(color: p.ink)),
+    if (sp.currentMeters > 0)
+      Text(
+          l?.activityLiveCurrentSplit(dist, clock(sp.currentSec)) ??
+              'Current split: $dist in ${clock(sp.currentSec)}',
+          style: style),
+  ];
+}
+
 /// "5.24 km" / "3.25 mi" for a distance already known to exist.
 String _distanceText(BuildContext c, double km) {
   final u = unitsOf(c);
@@ -1014,7 +1264,7 @@ List<(String, String)> _commonStats(
   final kcal = _kcal(a, feed, weightKg, elapsed);
   return [
     if (kcal != null) ('$kcal', l?.activityLiveKcalEstUnit ?? 'kcal · est'),
-    if (feed.strain != null)
+    if (feed.strain != null && !VitalsOnlyMode.instance.on)
       (displayFixed(feed.strain!, 1), l?.activityLiveStrainUnit ?? 'strain'),
     if (feed.steps != null) ('${feed.steps}', l?.activityLiveStepsUnit ?? 'steps'),
   ];
@@ -1047,6 +1297,9 @@ ActivityResult _baseResult(
           DateTime.now().subtract(Motion.tick * elapsed),
       duration: Motion.tick * elapsed,
       private: private,
+      // What the setup screen was told, and the body weight it was told beside.
+      loadKg: (LiveDraft.current?.data['load_kg'] as num?)?.toDouble(),
+      bodyKg: loadCarried.contains(a.name) ? weightKg : null,
       // The AVERAGE, from the per-minute curve. This used to be `feed.hr` —
       // the single instantaneous sample that happened to be on screen when
       // the user pressed stop, labelled "Avg HR" on the summary.
@@ -1084,12 +1337,20 @@ class LiveMeasured extends StatelessWidget {
   final bool private;
   final SessionFinish? onFinish;
 
+  /// Ghost race: the session raced, how to load routes, and the band buzz.
+  final String? ghostId;
+  final GhostRouteLoader? ghostRoute;
+  final Future<void> Function()? buzz;
+
   const LiveMeasured(this.a,
       {super.key,
       this.feed,
       this.weightKg,
       this.private = false,
-      this.onFinish});
+      this.onFinish,
+      this.ghostId,
+      this.ghostRoute,
+      this.buzz});
 
   @override
   Widget build(BuildContext c) {
@@ -1098,6 +1359,16 @@ class LiveMeasured extends StatelessWidget {
       private: private,
       weightKg: weightKg,
       onFinish: onFinish,
+      summaryExtra: ghostId == null
+          ? null
+          : (saved, pausedMs) => saved.sessionId == null
+              ? null
+              : GhostSummary(
+                  ghostId: ghostId!,
+                  sessionId: saved.sessionId!,
+                  loadRoute: ghostRoute,
+                  pausedMs: pausedMs,
+                  startMs: saved.start.millisecondsSinceEpoch),
       result: (elapsed) =>
           _baseResult(a, feed?.call() ?? LiveFeed.none, weightKg, elapsed,
               private),
@@ -1105,6 +1376,13 @@ class LiveMeasured extends StatelessWidget {
         final p = P.of(ctx);
         final l = AppLocalizations.of(ctx);
         final f = feed?.call() ?? LiveFeed.none;
+        // Only with a real path to draw it on; otherwise the painted route.
+        final showMap = liveMapOn && hasMappableRoute(f.vertices);
+        // ponytail: recomputed each second, O(fixes). Cache on the fix count
+        // if a multi-hour ride shows it in a profile.
+        final sp = liveSplits(f.points,
+            unitMeters: _unitMeters(ctx),
+            pausedMs: LiveDraft.current?.pauseSpansMs ?? const []);
         return Column(children: [
           const SizedBox(height: S.x6),
           Text(l?.activityLiveDurationHeader ?? 'DURATION',
@@ -1123,18 +1401,38 @@ class LiveMeasured extends StatelessWidget {
             const SizedBox(height: S.x4),
             card,
           ],
+          if (ghostId != null) ...[
+            const SizedBox(height: S.x5),
+            GhostLive(
+                ghostId: ghostId!,
+                loadRoute: ghostRoute,
+                elapsedSec: elapsed,
+                fix: f.position,
+                buzz: buzz,
+                buzzOn: Prefs.getBool(Prefs.ghostBuzz, true),
+                keep: LiveDraft.current == null
+                    ? null
+                    : GhostKeep(
+                        '$ghostId@${LiveDraft.current!.startedAt.millisecondsSinceEpoch}',
+                        // This session only: a replaced or cleared draft ends
+                        // the timer; a paused one keeps the race, idles.
+                        ownDraftClock(LiveDraft.current!),
+                        () => (feed?.call() ?? LiveFeed.none).position,
+                        paused: () => LiveDraft.current?.pausedAt != null)),
+          ],
           const SizedBox(height: S.x8),
           // The user's own unit system, not km hardcoded. `unitsOf` is null in
           // a golden, and the metric fallback there is what the store holds.
           ..._distanceStats(ctx, p, f, a, weightKg, elapsed),
           const SizedBox(height: S.x8),
           LiveHeart(f),
+          ..._liveTiles(ctx, p, f, sp),
           if (f.route.length > 1) ...[
             const SizedBox(height: S.x5),
             ChartFrame(
               title: l?.activityLiveRouteSoFarTitle ?? 'Route so far',
               unit: _distanceUnit(ctx),
-              height: 150,
+              height: showMap || (liveMapOn && f.gpsActive) ? 240 : 150,
               footnote: f.distanceKm == null
                   ? (l?.activityLiveRouteFootnoteNoDistance ??
                       'Start pinned; distance appears once the fixes settle.')
@@ -1146,17 +1444,25 @@ class LiveMeasured extends StatelessWidget {
                 borderRadius: R.rLg,
                 child: Container(
                   color: p.card2,
-                  child: CustomPaint(
+                  child: showMap
+                      ? LiveRouteMap(vertices: f.vertices, current: f.position)
+                      : CustomPaint(
                       size: Size.infinite,
                       painter: RouteMap(f.route,
                           slow: p.on(a.color),
                           fast: p.on(a.color),
                           pinStart: p.on(C.green),
-                          pinEnd: p.on(C.red),
-                          pinInk: p.card)),
+                          // Dimmed while no fresh fix backs the dot: a stalled
+                          // stream has no position, and the last fix is not
+                          // "now". Never the finish pin on a live screen.
+                          pinEnd: f.position != null ? p.on(C.red) : p.ink3,
+                          pinInk: p.card,
+                          live: true,
+                          gaps: f.routeGaps)),
                 ),
               ),
             ),
+            ..._splitList(ctx, p, sp),
           ],
           if (private) ...[
             const SizedBox(height: S.x5),
@@ -2727,20 +3033,29 @@ class LiveInterval extends StatefulWidget {
   final bool private;
   final SessionFinish? onFinish;
 
+  /// A buzz on the band at every phase change, when [Prefs.intervalBuzz] is on.
+  final Future<void> Function()? buzz;
+
   /// Chosen on the setup screen (defaults match the old hardcoded values —
   /// nothing to migrate for a draft that predates this).
   final int workSec;
   final int restSec;
   final int rounds;
+
+  /// This session's buzz switch, as chosen on setup. Null reads
+  /// [Prefs.intervalBuzz], so the choice never depends on storage having saved.
+  final bool? buzzOn;
   const LiveInterval(this.a,
       {super.key,
       this.feed,
       this.weightKg,
       this.private = false,
       this.onFinish,
+      this.buzz,
       this.workSec = 45,
       this.restSec = 30,
-      this.rounds = 8});
+      this.rounds = 8,
+      this.buzzOn});
 
   @override
   State<LiveInterval> createState() => _LiveIntervalState();
@@ -2803,6 +3118,13 @@ class _LiveIntervalState extends State<LiveInterval> {
         // 45 plus a second parked on 00:00.
         if (--left > 0) return;
         HapticFeedback.mediumImpact();
+        // The phone is in a pocket mid-interval: the band is the cue that
+        // reaches you. Best effort, never awaited, never an error.
+        final buzz = widget.buzz;
+        if (buzz != null &&
+            (widget.buzzOn ?? Prefs.getBool(Prefs.intervalBuzz, true))) {
+          unawaited(buzz().catchError((_) {}));
+        }
         final l = AppLocalizations.of(context);
         say(
             context,

@@ -37,6 +37,10 @@ import '../../coach/coach_engine.dart';
 import '../../state/app_state.dart';
 import '../ui2.dart';
 import 'ai_briefing.dart';
+import '../../integrations/oauth_loopback.dart';
+import '../../integrations/openrouter.dart';
+import '../guides/guide_runner.dart' show GuideRunner;
+import '../../state/vitals_only.dart';
 import 'coach_figures.dart';
 import 'home_screen.dart' show go, pad, repoOf;
 import 'journal_compose.dart' show OsTextField;
@@ -126,14 +130,20 @@ class _CoachScreenState extends State<CoachScreen> {
     final l = AppLocalizations.of(c);
     // Apple's on-device model answers from the last two weeks and cannot
     // chart or log, so it is offered only the questions it can answer.
+    // Settings › Vitals only: the opener asks after the readings, not a score
+    // the model would then have to refuse.
+    final first = VitalsOnlyMode.instance.on
+        ? (l?.coachStarterVitals ??
+            'How do my resting HR and HRV compare with my usual?')
+        : (l?.coachStarterRecovery ?? 'How recovered am I today, and why?');
     if (c.watch<CoachConfig>().usesApple) {
       return [
-        l?.coachStarterRecovery ?? 'How recovered am I today, and why?',
+        first,
         l?.coachStarterSleep ?? 'How has my sleep been this week?',
       ];
     }
     return [
-      l?.coachStarterRecovery ?? 'How recovered am I today, and why?',
+      first,
       l?.coachStarterHrvChart ?? 'Chart my HRV over the last month',
       l?.coachStarterSleep ?? 'How has my sleep been this week?',
       l?.coachStarterAteYesterday ?? 'What did I eat yesterday?',
@@ -921,7 +931,7 @@ class _Preset {
 
 List<_Preset> _presets(BuildContext c) {
   final local = AppLocalizations.of(c)?.coachLocalSub ??
-      'On this network. Nothing leaves your machine.';
+      'On this network.';
   return <_Preset>[
     _Preset('Ollama', local, 'http://localhost:11434/v1', local: true),
     _Preset('LM Studio', local, 'http://localhost:1234/v1', local: true),
@@ -932,7 +942,20 @@ List<_Preset> _presets(BuildContext c) {
 }
 
 class CoachSetup extends StatefulWidget {
+  static const providerDetailsDivider = ValueKey('coach-provider-details');
+
   const CoachSetup({super.key});
+
+  /// The fields Help's coach-setup guide points at (guide_coach_setup.dart).
+  static const baseUrlKey = ValueKey('coach-setup-base-url');
+  static const apiKeyKey = ValueKey('coach-setup-api-key');
+  static const modelKey = ValueKey('coach-setup-model');
+  /// The note under the API key that the guide's local-address step points to.
+  static const localServeNoteKey = ValueKey('coach-setup-local-serve-note');
+  static const modelListKey = ValueKey('coach-setup-model-list');
+  /// "Continue with ChatGPT", which reads "Cancel sign-in" while the browser
+  /// is up: one key for both, so the guide's step holds through the sign-in.
+  static const chatgptSignInKey = ValueKey('coach-setup-chatgpt-sign-in');
 
   @override
   State<CoachSetup> createState() => _CoachSetupState();
@@ -941,6 +964,7 @@ class CoachSetup extends StatefulWidget {
 class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
   late final TextEditingController _base;
   late final TextEditingController _key;
+  LoopbackAuth? _openRouter;
   late final TextEditingController _search;
   late final TextEditingController _timeout;
   late CoachApi _api;
@@ -1067,6 +1091,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _openRouter?.cancel();
     if (_signingIn) _chatgptAuth.cancelSignIn();
     _base.dispose();
     _key.dispose();
@@ -1124,6 +1149,8 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
     }
     final cfg = context.read<CoachConfig>();
     final nav = Navigator.of(context);
+    // A guide on Save finishes once the save went through, not on any leave.
+    final guide = context.read<GuideRunner?>()?.activeRun;
     // The field is hidden for a cloud endpoint (it has no effect there — see
     // CoachConfig.requestTimeout), so its stale text must not overwrite the
     // saved local timeout. Garbage or blank input for a local endpoint leaves
@@ -1133,6 +1160,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
     if (_chatgpt) {
       // The BYOK fields are left exactly as they were, for switching back.
       await cfg.save(useChatGpt: true, model: chosen);
+      guide?.lastActionSucceeded();
       if (mounted && nav.canPop()) nav.pop();
       return;
     }
@@ -1157,6 +1185,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
       return;
     }
     _pendingKeyDelete = false;
+    guide?.lastActionSucceeded();
     if (mounted && nav.canPop()) nav.pop();
   }
 
@@ -1171,6 +1200,33 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
   /// The redirect lands on a loopback listener inside this app, so the page
   /// opens in an in-app browser (SFSafariViewController / Custom Tab): with
   /// the system browser in front, iOS suspends the app and the listener dies.
+  /// Fills the key field with a key the user approves on openrouter.ai, then
+  /// lists models; Save stores it like a pasted key.
+  Future<void> _signInOpenRouter() async {
+    _openRouter?.cancel();
+    final auth = _openRouter = LoopbackAuth(host: 'localhost');
+    final base = _base.text.trim();
+    setState(() => _msg = null);
+    try {
+      final key = await openRouterSignIn(
+          auth, (uri) => launchUrl(uri, mode: LaunchMode.inAppBrowserView));
+      // A newer attempt owns the browser now: leave it alone.
+      if (!identical(_openRouter, auth)) return;
+      await _closeBrowser();
+      // The key belongs to OpenRouter: drop it if the provider was changed
+      // while the browser was open.
+      if (!mounted || !identical(_openRouter, auth) || _base.text.trim() != base) return;
+      setState(() => _key.text = key);
+      await _fetch();
+    } catch (e) {
+      if (!identical(_openRouter, auth)) return;
+      await _closeBrowser();
+      if (mounted && identical(_openRouter, auth)) setState(() => _msg = '$e');
+    } finally {
+      if (identical(_openRouter, auth)) _openRouter = null;
+    }
+  }
+
   Future<void> _signInChatGpt() async {
     final chatgpt = _chatgptAuth;
     if (!await confirmChatGptTerms(context) || !mounted) return;
@@ -1374,6 +1430,7 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
       const SizedBox(height: S.x4),
       if (!chatgpt.sharing)
         BigButton(
+          key: CoachSetup.chatgptSignInKey,
           _signingIn
               ? uiText(c, 'Cancel sign-in')
               : uiText(c, 'Continue with ChatGPT'),
@@ -1522,210 +1579,246 @@ class _CoachSetupState extends State<CoachSetup> with WidgetsBindingObserver {
                   sub: l?.coachSetupNavSub ?? 'Bring your own model'),
             ),
             Expanded(
-              child: ListView(
+              child: SingleChildScrollView(
                 padding: pad,
-                children: [
-                  // Apple's on-device model exists only on iPhone (iOS 26+).
-                  if (defaultTargetPlatform == TargetPlatform.iOS) ...[
-                    _appleCard(c, p),
-                    const SizedBox(height: S.x4),
-                  ],
-                  if (!_apple) Section(
-                    l?.coachWhereModelRuns ?? 'Where the model runs',
-                    Column(
-                      children: [
-                        // After the local presets: they are the only option
-                        // where the data never leaves the user's control.
-                        for (final preset in _presets(c).where((x) => x.local))
-                          _presetTile(c, p, preset),
-                        _chatGptCard(c, p),
-                        for (final preset in _presets(c).where((x) => !x.local))
-                          _presetTile(c, p, preset),
-                      ],
-                    ),
-                  ),
-                  if (_apple)
-                    const SizedBox.shrink()
-                  else if (_chatgpt)
-                    ..._chatGptFields(c, p)
-                  else ...[
-                    const SizedBox(height: S.x2),
-                    OsTextField(
-                      controller: _base,
-                      label: l?.coachBaseUrlLabel ?? 'Base URL',
-                      hint: 'http://localhost:11434/v1',
-                    ),
-                    const SizedBox(height: S.x4),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l?.coachApiFormatLabel ?? 'API',
-                            style: F.over.copyWith(color: p.ink3)),
-                        const SizedBox(height: S.x2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: S.x3),
-                          decoration: BoxDecoration(
-                            color: p.card,
-                            borderRadius: R.rMd,
-                            border: Border.all(color: p.line),
-                          ),
-                          child: Semantics(
-                            label: l?.coachApiFormatLabel ?? 'API',
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<CoachApi>(
-                                value: _api,
-                                isExpanded: true,
-                                dropdownColor: p.card,
-                                style: F.body.copyWith(color: p.ink),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: CoachApi.responses,
-                                    child: Text('Responses'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: CoachApi.chatCompletions,
-                                    child: Text('Chat Completions'),
-                                  ),
-                                ],
-                                onChanged: (api) {
-                                  if (api != null) setState(() => _api = api);
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: S.x2),
-                        Text(
-                          l?.coachApiFormatHelp ??
-                              'Choose the API your endpoint supports. Responses '
-                                  'supports OpenAI reasoning with tools.',
-                          style: F.cap.copyWith(color: p.ink3, height: 1.5),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: S.x4),
-                    OsTextField(
-                      controller: _key,
-                      label: _isLocal
-                          ? (l?.coachApiKeyLocalLabel ?? 'API key (not needed locally)')
-                          : (l?.coachApiKeyLabel ?? 'API key'),
-                      hint: 'sk-…',
-                    ),
-                    const SizedBox(height: S.x3),
-                    // The one sentence that decides whether a cloud key is a
-                    // reasonable choice. It is here, next to the field, and not
-                    // in a settings page nobody opens. Private hosts only: a
-                    // 100.64.0.0/10 address needs no key but may not be yours.
-                    Text(
-                      isPrivateCoachHost(_base.text.trim())
-                          ? (l?.coachLocalDataNote ??
-                              'Your questions and the rows the coach reads stay on '
-                                  'your own machine.')
-                          : (l?.coachCloudDataNote ??
-                              'Your questions and the rows the coach reads are sent '
-                                  'to this endpoint. See exactly what that is on '
-                                  '"What was sent".'),
-                      style: F.cap.copyWith(color: p.ink3, height: 1.5),
-                    ),
-                  ],
-                  // Apple on-device needs no endpoint, model list or Save.
-                  if (!_apple) ...[
-                  const SizedBox(height: S.x4),
-                  BigButton(
-                    _loading ? (l?.coachAsking ?? 'Asking…') : (l?.coachListModels ?? 'List models'),
-                    icon: LucideIcons.refreshCw,
-                    color: kCoachAccent,
-                    soft: true,
-                    onTap: _loading ||
-                            (_chatgpt &&
-                                !context.watch<CoachConfig>().chatgpt.sharing)
-                        ? null
-                        : _fetch,
-                  ),
-                  if (_msg != null) ...[
-                    const SizedBox(height: S.x3),
-                    Text(coachPresentationText(l, _msg!), style: F.cap.copyWith(color: p.ink3)),
-                  ],
-                  const SizedBox(height: S.x4),
-                  OsTextField(
-                    controller: _search,
-                    label: l?.coachModelLabel ?? 'Model',
-                    hint: l?.coachModelHint ?? 'search, or type an id',
-                  ),
-                  if (_model.isNotEmpty) ...[
-                    const SizedBox(height: S.x2),
-                    Text(
-                      l?.coachModelSelected(_model) ?? 'Saving model: $_model',
-                      style: F.cap.copyWith(color: p.ink3),
-                    ),
-                  ],
-                  const SizedBox(height: S.x1),
-                  Builder(
-                    builder: (_) => Padding(
-                      padding: const EdgeInsets.only(top: S.x2),
-                      child: Column(
+                // Keep the picker/form boundary laid out across fast scrolls.
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Apple's on-device model exists only on iPhone (iOS 26+).
+                    if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+                      _appleCard(c, p),
+                      const SizedBox(height: S.x4),
+                    ],
+                    if (!_apple) Section(
+                      l?.coachWhereModelRuns ?? 'Where the model runs',
+                      Column(
                         children: [
-                          for (final m in shown.take(60))
-                            Pressable(
-                              onTap: () => setState(() => _model = m),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: S.x3,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      m == _model
-                                          ? LucideIcons.circleCheck
-                                          : LucideIcons.circle,
-                                      size: 16,
-                                      color: m == _model
-                                          ? p.on(kCoachAccent)
-                                          : p.ink3,
-                                    ),
-                                    const SizedBox(width: S.x3),
-                                    Expanded(
-                                      child: Text(
-                                        m,
-                                        style: F.cap.copyWith(color: p.ink),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          // After the local presets: they are the only option
+                          // where the data never leaves the user's control.
+                          for (final preset in _presets(c).where((x) => x.local))
+                            _presetTile(c, p, preset),
+                          _chatGptCard(c, p),
+                          for (final preset in _presets(c).where((x) => !x.local))
+                            _presetTile(c, p, preset),
                         ],
                       ),
                     ),
-                  ),
-                  if (_isLocal) ...[
+                    const SizedBox(key: CoachSetup.providerDetailsDivider),
+                    if (_apple)
+                      const SizedBox.shrink()
+                    else if (_chatgpt)
+                      ..._chatGptFields(c, p)
+                    else ...[
+                      const SizedBox(height: S.x2),
+                      OsTextField(
+                        fieldKey: CoachSetup.baseUrlKey,
+                        controller: _base,
+                        label: l?.coachBaseUrlLabel ?? 'Base URL',
+                        hint: 'http://localhost:11434/v1',
+                      ),
+                      const SizedBox(height: S.x4),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l?.coachApiFormatLabel ?? 'API',
+                              style: F.over.copyWith(color: p.ink3)),
+                          const SizedBox(height: S.x2),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: S.x3),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: R.rMd,
+                              border: Border.all(color: p.line),
+                            ),
+                            child: Semantics(
+                              label: l?.coachApiFormatLabel ?? 'API',
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<CoachApi>(
+                                  value: _api,
+                                  isExpanded: true,
+                                  dropdownColor: p.card,
+                                  style: F.body.copyWith(color: p.ink),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: CoachApi.responses,
+                                      child: Text('Responses'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: CoachApi.chatCompletions,
+                                      child: Text('Chat Completions'),
+                                    ),
+                                  ],
+                                  onChanged: (api) {
+                                    if (api != null) setState(() => _api = api);
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: S.x2),
+                          Text(
+                            l?.coachApiFormatHelp ??
+                                'Choose the API your endpoint supports. Responses '
+                                    'supports OpenAI reasoning with tools.',
+                            style: F.cap.copyWith(color: p.ink3, height: 1.5),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: S.x4),
+                      OsTextField(
+                        fieldKey: CoachSetup.apiKeyKey,
+                        controller: _key,
+                        label: _isLocal
+                            ? (l?.coachApiKeyLocalLabel ?? 'API key (not needed locally)')
+                            : (l?.coachApiKeyLabel ?? 'API key'),
+                        hint: 'sk-…',
+                      ),
+                      if (coachEndpointOrigin(_base.text.trim()) == 'https://openrouter.ai') ...[
+                        const SizedBox(height: S.x3),
+                        BigButton(
+                          uiText(c, 'Sign in with OpenRouter'),
+                          icon: LucideIcons.logIn,
+                          color: kCoachAccent,
+                          soft: true,
+                          onTap: _loading ? null : _signInOpenRouter,
+                        ),
+                      ],
+                      const SizedBox(height: S.x3),
+                      // The one sentence that decides whether a cloud key is a
+                      // reasonable choice. It is here, next to the field, and not
+                      // in a settings page nobody opens. Private hosts only: a
+                      // shared-network address may be used without a key even if another device owns it.
+                      Text(
+                        isPrivateCoachHost(_base.text.trim())
+                            ? (l?.coachLocalDataNote ??
+                                'Your questions and the rows the coach reads stay on '
+                                    'your own machine, unless Ollama or LM Studio is '
+                                    'running a cloud model there.')
+                            : (l?.coachCloudDataNote ??
+                                'Your questions and the rows the coach reads are sent '
+                                    'to this endpoint. See exactly what that is on '
+                                    '"What was sent".'),
+                        style: F.cap.copyWith(color: p.ink3, height: 1.5),
+                      ),
+                      // The guide's local-address step points here: the computer
+                      // must take requests from the Wi-Fi before any address works.
+                      if (_isLocal) ...[
+                        const SizedBox(height: S.x2),
+                        Text(
+                          key: CoachSetup.localServeNoteKey,
+                          l?.coachLocalServeNote ??
+                              'Out of the box, Ollama and LM Studio only answer the '
+                                  'computer they run on. To reach them from this phone, '
+                                  'on a network you trust: in LM Studio, start the server '
+                                  'and turn on "Serve on Local Network"; for Ollama, set '
+                                  'OLLAMA_HOST=0.0.0.0 and restart it.',
+                          style: F.cap.copyWith(color: p.ink3, height: 1.5),
+                        ),
+                      ],
+                    ],
+                    // Apple on-device needs no endpoint, model list or Save.
+                    if (!_apple) ...[
+                    const SizedBox(height: S.x4),
+                    BigButton(
+                      _loading ? (l?.coachAsking ?? 'Asking…') : (l?.coachListModels ?? 'List models'),
+                      icon: LucideIcons.refreshCw,
+                      color: kCoachAccent,
+                      soft: true,
+                      onTap: _loading ||
+                              (_chatgpt &&
+                                  !context.watch<CoachConfig>().chatgpt.sharing)
+                          ? null
+                          : _fetch,
+                    ),
+                    if (_msg != null) ...[
+                      const SizedBox(height: S.x3),
+                      Text(coachPresentationText(l, _msg!), style: F.cap.copyWith(color: p.ink3)),
+                    ],
                     const SizedBox(height: S.x4),
                     OsTextField(
-                      controller: _timeout,
-                      label: uiText(c, 'Request timeout (seconds)'),
-                      hint: '300',
-                      keyboard: TextInputType.number,
+                      fieldKey: CoachSetup.modelKey,
+                      controller: _search,
+                      label: l?.coachModelLabel ?? 'Model',
+                      hint: l?.coachModelHint ?? 'search, or type an id',
                     ),
-                    const SizedBox(height: S.x3),
-                    Text(
-                      uiText(
-                        c,
-                        'A local model can take a while to load before its first reply. Default is 5 minutes (300s). Cloud providers always use 2 minutes.',
+                    if (_model.isNotEmpty) ...[
+                      const SizedBox(height: S.x2),
+                      Text(
+                        l?.coachModelSelected(_model) ?? 'Saving model: $_model',
+                        style: F.cap.copyWith(color: p.ink3),
                       ),
-                      style: F.cap.copyWith(color: p.ink3, height: 1.5),
+                    ],
+                    const SizedBox(height: S.x1),
+                    Builder(
+                      builder: (_) => Padding(
+                        // Only while it lists something: an empty list is no place to tap.
+                        key: shown.isEmpty ? null : CoachSetup.modelListKey,
+                        padding: const EdgeInsets.only(top: S.x2),
+                        child: Column(
+                          children: [
+                            for (final m in shown.take(60))
+                              Pressable(
+                                onTap: () => setState(() => _model = m),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: S.x3,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        m == _model
+                                            ? LucideIcons.circleCheck
+                                            : LucideIcons.circle,
+                                        size: 16,
+                                        color: m == _model
+                                            ? p.on(kCoachAccent)
+                                            : p.ink3,
+                                      ),
+                                      const SizedBox(width: S.x3),
+                                      Expanded(
+                                        child: Text(
+                                          m,
+                                          style: F.cap.copyWith(color: p.ink),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
+                    if (_isLocal) ...[
+                      const SizedBox(height: S.x4),
+                      OsTextField(
+                        controller: _timeout,
+                        label: uiText(c, 'Request timeout (seconds)'),
+                        hint: '300',
+                        keyboard: TextInputType.number,
+                      ),
+                      const SizedBox(height: S.x3),
+                      Text(
+                        uiText(
+                          c,
+                          'A local model can take a while to load before its first reply. Default is 5 minutes (300s). Cloud providers always use 2 minutes.',
+                        ),
+                        style: F.cap.copyWith(color: p.ink3, height: 1.5),
+                      ),
+                    ],
+                    const SizedBox(height: S.x4),
+                    BigButton(
+                      l?.actionSave ?? 'Save',
+                      icon: LucideIcons.check,
+                      color: kCoachAccent,
+                      onTap: _save,
+                    ),
+                    ], // end of the bring-your-own-model fields
                   ],
-                  const SizedBox(height: S.x4),
-                  BigButton(
-                    l?.actionSave ?? 'Save',
-                    icon: LucideIcons.check,
-                    color: kCoachAccent,
-                    onTap: _save,
-                  ),
-                  ], // end of the bring-your-own-model fields
-                ],
+                ),
               ),
             ),
           ],

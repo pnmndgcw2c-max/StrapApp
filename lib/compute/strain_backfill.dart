@@ -36,12 +36,17 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import '../data/day_label.dart';
 import '../data/db.dart';
-import 'derivation_engine.dart' show kAlgoVersion, rawRetentionDays;
+import 'derivation_engine.dart' show kAlgoVersion, rawRetentionDays, stripLegacyGen4Temp;
 import 'quiet_level.dart';
 
 /// `compute_freshness` key marking the rescale as already applied. Bumped with
 /// the algo version so a future rescale is a new one-shot rather than a no-op.
 const String kStrainRescaleKey = 'strain_rescale_v63';
+
+/// First algo version scored on the new strain scale. A row at or above it is
+/// already on that scale; the marker is local-only, so after a restore it is
+/// gone while newer rows are still there, and those must not be rewritten.
+const int kStrainRescaleAlgo = 65;
 
 class StrainBackfillResult {
   /// Days whose `metric_series` strain was rewritten (trends / v_daily).
@@ -110,10 +115,9 @@ Future<StrainBackfillResult> backfillStrainScale({
   }
 
   final strainRows = await LocalDb.metricSeries('strain');
-  if (strainRows.isEmpty) {
-    await _markDone();
-    return none;
-  }
+  // An empty store is NOT marked: rows a restore or import merges in later
+  // still need the rescale (same as the stress backfill).
+  if (strainRows.isEmpty) return none;
 
   // This user's quiet level, resolved once. Without one there is nothing
   // honest to rescale against, so return WITHOUT marking done: the one-shot
@@ -121,6 +125,8 @@ Future<StrainBackfillResult> backfillStrainScale({
   // rescaled day, deliberately: these days predate any per-day level, so a
   // trailing median per day would mostly be a median of nothing. A live
   // derive prices each day on its own prior days; the difference is small.
+  // The level read is calendar-bounded (28 days), so after a long wear gap or
+  // a restore of old history this waits for fresh levels, same as no level.
   final quiet = await personalQuietLevelBefore(LocalDb.localDayLabelNow());
   final quietHrr = quiet.value?.hrr;
   if (quietHrr == null) return none;
@@ -167,7 +173,7 @@ Future<StrainBackfillResult> backfillStrainScale({
     // A partial/skipped row at the current version is not in `alreadyCurrent`
     // but is still rescaled — same check as before, just reached less often.
     if (row != null &&
-        ((row['algo_version'] as num?)?.toInt() ?? 0) >= kAlgoVersion) {
+        ((row['algo_version'] as num?)?.toInt() ?? 0) >= kStrainRescaleAlgo) {
       continue;
     }
 
@@ -207,6 +213,8 @@ Future<StrainBackfillResult> backfillStrainScale({
       continue;
     }
     scalars['strain'] = next;
+    final legacyTemp =
+        stripLegacyGen4Temp(payload, row['algo_version'] as num?);
 
     // The intraday curve is cumulative strain, one point per wake minute, built
     // from per-sample HR that no longer exists — it cannot be rescaled, and its
@@ -233,6 +241,8 @@ Future<StrainBackfillResult> backfillStrainScale({
       // `putDayResult` skips the series write for a partial row, so only count
       // the trend as rewritten when it actually was.
       series: {'strain': next},
+      dropSeries:
+          legacyTemp ? {'skin_temp_adc', 'skin_temp_z'} : const {},
     );
     bundleDays++;
     if (!partial) seriesDays++;

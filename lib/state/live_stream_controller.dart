@@ -30,7 +30,7 @@ class LiveStreamController {
   //
   // Policy (gen5; `desiredLiveStreams` in ble_state.dart):
   //   HR  ← a mounted live-HR view, any workout, a breathing session or
-  //         window. iOS background is NOT an owner any more: the 1 Hz stream
+  //         window, or a bounded HR-watching feature (hrHold). iOS background is NOT an owner any more: the 1 Hz stream
   //         was held there purely to keep the suspended process schedulable
   //         (~86,400 wakes/day, most of a day's battery). The band's own
   //         HIGH_FREQ_SYNC prompt is the wake source now — see
@@ -65,14 +65,33 @@ class LiveStreamController {
     nudge();
   }
 
-  /// A bounded movement-reminder sampling window is open (IMU-only owner).
+  int _hrHolds = 0;
+
+  /// A feature that watches live HR for a bounded time owns the HR stream
+  /// until it calls [releaseHrHold], in the background too. Always pair them.
+  void retainHrHold() {
+    _hrHolds++;
+    nudge();
+  }
+
+  void releaseHrHold() {
+    if (_hrHolds > 0) _hrHolds--;
+    nudge();
+  }
+
+  /// A bounded movement-sampling window is open (IMU-only owner).
   ///
   /// There is NO scheduler yet, and enabling the movement-reminder preference
   /// must not hold the IMU stream: sampling only inside bounded windows cannot
   /// prove that movement did not happen between them, so a standing owner
   /// would let the reminder claim an uninterrupted stillness it never
   /// observed. A separately validated scheduler that can account for the gaps
-  /// is the only thing that should call this.
+  /// is the only thing that should drive this FOR THE REMINDER. The
+  /// step-calibration screen is the other legitimate caller: a genuinely
+  /// bounded, user-watched routine that makes no stillness claim between
+  /// windows, so the gap concern does not apply to it — it needs the live
+  /// 100 Hz count as feedback while the routine runs and releases it at the
+  /// end (gen5 owns no IMU stream by default since #287).
   void setMovementSamplingWindow(bool active) {
     if (_movementSampling == active) return;
     _movementSampling = active;
@@ -96,6 +115,7 @@ class LiveStreamController {
           !_background() &&
           isGaitStepType(workoutType),
       breathing: _breathing(),
+      hrHold: _hrHolds > 0,
       movementSampling: _movementSampling,
       passiveStrapSteps: _passiveStrapSteps,
       foreground: !_background(),

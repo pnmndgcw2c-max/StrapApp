@@ -20,7 +20,7 @@ import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../data/day_label.dart';
 import '../state/prefs.dart';
-import '../ui2/activity/summary.dart' show LoggedSet;
+import 'opgg_engine.dart' show LoggedSet;
 import 'opgg_charts.dart' show avgOf;
 import 'opgg_data.dart';
 import 'opgg_fitness.dart' show FitSession, FitStore, exName, fmtSet;

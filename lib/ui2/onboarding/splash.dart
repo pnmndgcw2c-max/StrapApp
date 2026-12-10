@@ -14,7 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../state/prefs.dart';
+import '../../opgg/opgg_exit.dart';
 import '../ui2.dart';
 
 class BootSplash extends StatefulWidget {
@@ -78,7 +78,7 @@ class _Cover extends StatelessWidget {
     // OPGG: only the triangle from the app icon, on the OPGG background — the
     // same picture as LaunchScreen.storyboard (OpggMark, 128 pt, centred), so
     // the native launch screen hands over without a jump.
-    if (Prefs.getBool('opgg_ui', true)) {
+    if (opggUiOn.value) {
       return Material(
         color: const Color(0xFF1D1D20),
         child: Center(

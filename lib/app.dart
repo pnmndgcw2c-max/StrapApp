@@ -15,7 +15,9 @@ import 'platform/activity_relaunch.dart';
 import 'state/app_state.dart';
 import 'state/clock_format.dart';
 import 'state/locale_controller.dart';
+import 'opgg/opgg_exit.dart';
 import 'opgg/opgg_shell.dart';
+import 'opgg/opgg_welcome.dart';
 import 'state/prefs.dart';
 import 'state/units_controller.dart';
 import 'telemetry/telemetry_service.dart';
@@ -255,9 +257,13 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
         // OPGG Paket 29c: Delta follows the iPhone text size, but at most
         // 1.3× so tiles with a fixed height don't cut their text. Covers the
         // sheets and dialogs too (they sit above the shell).
-        return Prefs.getBool('opgg_ui', true)
-            ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: scoped)
-            : scoped;
+        // Paket 30d: Delta always; the old UI only after the emergency exit.
+        return ValueListenableBuilder<bool>(
+          valueListenable: opggUiOn,
+          builder: (_, on, _) => on
+              ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: scoped)
+              : scoped,
+        );
       },
       navigatorObservers: [TelemetryNavigatorObserver(), _guideRunner.routes],
       home: const _Gate(),
@@ -344,6 +350,9 @@ AppRoute resolveRoute(AppRoute route,
 const String _kOnboarded = 'onboard.completed';
 
 bool get _onboarded => Prefs.getBool(_kOnboarded, false);
+
+/// OPGG Paket 30c: Delta's first start was finished with "Fertig".
+const String _kOpggWelcomeDone = 'opgg.welcome_done';
 void _markOnboarded() {
   if (!_onboarded) Prefs.setBool(_kOnboarded, true);
 }
@@ -373,6 +382,34 @@ class _Gate extends StatelessWidget {
           _telemetryLastRoute = route;
           TelemetryService.instance.setContext('app_route', route.name);
           TelemetryService.instance.breadcrumb('route: ${route.name}');
+        }
+        // OPGG Paket 30c: a fresh install gets Delta's own first start in
+        // place of OpenStrap's welcome, pairing and profile — and keeps it
+        // until "Fertig", even once the engine would already let it through.
+        // An install that has reached the app before never sees it.
+        final deltaFirstStart = opggUiOn.value &&
+            !_onboarded &&
+            !Prefs.getBool(_kOpggWelcomeDone, false) &&
+            (route == AppRoute.welcome ||
+                route == AppRoute.pairing ||
+                route == AppRoute.profile ||
+                route == AppRoute.shell);
+        if (deltaFirstStart) {
+          return BootSplash(
+            ready: true,
+            child: OpggWelcome(
+              key: const ValueKey('opgg-welcome'),
+              onSkipPairing: () => OnboardingBypass.mark(OnboardingBypass.kPairing),
+              onDone: () {
+                Prefs.setBool(_kOpggWelcomeDone, true);
+                if (!context.read<AppState>().hasSource) {
+                  OnboardingBypass.mark(OnboardingBypass.kPairing);
+                }
+                // Also bumps the gate's revision, so it rebuilds into the app.
+                OnboardingBypass.mark(OnboardingBypass.kProfile);
+              },
+            ),
+          );
         }
         final Widget resolved = switch (route) {
           // Underlay while the boot splash covers the loading phase — and what
@@ -671,7 +708,7 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     if (app == null || !mounted) return;
     // OPGG Paket 21a: Delta's shell takes notification taps itself; the old
     // shell must neither push its screens nor eat the request.
-    if (Prefs.getBool('opgg_ui', true)) return;
+    if (opggUiOn.value) return;
     final s = app.screenRequest.value;
     final tab = app.navRequest.value;
     app.screenRequest.value = null;
@@ -728,8 +765,15 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
     // SELECT, not watch: a bool that flips twice a workout, not the ~1 Hz
     // AppState tick.
     final live = context.select<AppState, bool>((a) => a.activeWorkout != null);
-    // OPGG: Jonas' own UI on the OpenStrap engine (pref lets the old shell back in).
-    if (Prefs.getBool('opgg_ui', true)) return const OpggShell();
+    // OPGG: Jonas' own UI on the OpenStrap engine. Paket 30d: the old shell
+    // only after the emergency exit in Einstellungen → Debug, until restart.
+    return ValueListenableBuilder<bool>(
+      valueListenable: opggUiOn,
+      builder: (context, on, _) => on ? const OpggShell() : _oldShell(live),
+    );
+  }
+
+  Widget _oldShell(bool live) {
     return AppShell(
       initial: _domain,
       selection: _selection,

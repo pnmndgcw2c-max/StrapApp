@@ -19,13 +19,16 @@ import '../coach/coach_config.dart';
 import '../coach/coach_engine.dart';
 import '../notify/notification_prefs.dart' show NotificationPrefs;
 import '../notify/notification_service.dart' show NotificationService;
+import '../data/auto_backup.dart' show BackupCadence;
 import '../data/csv_export.dart';
+import '../data/off_lookup.dart' show offLookupAllowed, setOffLookupAllowed;
 import '../state/app_state.dart';
 import '../sync/file_log.dart';
-import '../ui2/activity/share.dart' show shareOrigin;
-import '../ui2/profile/devices.dart' show RePair;
-import '../ui2/profile/settings.dart' show EditProfile, MoreSettings;
 import 'opgg_ai.dart';
+import 'opgg_engine.dart' show shareOrigin;
+import 'opgg_exit.dart';
+import 'opgg_pair.dart';
+import 'opgg_profile.dart';
 import 'opgg_style.dart';
 import 'opgg_sync.dart';
 import 'opgg_toast.dart';
@@ -179,10 +182,23 @@ class _OpggSettingsState extends State<OpggSettings> {
                   toggle: (app.healthSyncEnabled, (v) => app.setHealthSync(v))),
               _row('Profil',
                   sub: 'Gewicht ${_kg(app.user?['weight_kg'])} · für Kalorien und Belastung',
-                  act: ('Öffnen', () => _push(const EditProfile()))),
+                  act: ('Öffnen', _openProfile)),
               _row('Export',
                   sub: _exported ?? 'Alle Werte als CSV',
                   act: (_exporting ? 'Exportiert …' : 'Exportieren', _exporting ? null : _exportCsv)),
+              // Paket 30a: from OpenStrap's "Weitere Einstellungen".
+              _row('Datensicherung',
+                  sub: _backupSub(app),
+                  act: (_backupLabel(app.backupCadence), () => _cycleBackup(app))),
+              _row('Jetzt sichern',
+                  sub: 'Kopie aller Band-Daten auf diesem iPhone (Dateien-App → Delta → OpenStrap Backups); weg, wenn die App gelöscht wird',
+                  act: (_backingUp ? 'Sichert …' : 'Sichern', _backingUp ? null : () => _backupNow(app))),
+              _row('Open Food Facts',
+                  sub: 'Lebensmittel und Barcodes online nachschlagen (Ernährung)',
+                  toggle: (offLookupAllowed, (v) async {
+                    await setOffLookupAllowed(v);
+                    if (mounted) setState(() {});
+                  })),
             ]),
             const SizedBox(height: 22),
             // ── Meldungen (Paket 25) ──
@@ -271,8 +287,10 @@ class _OpggSettingsState extends State<OpggSettings> {
                         ),
                 ),
               _row('Log teilen', sub: 'als Datei, z. B. für die Fehlersuche', act: ('Teilen', _shareLog)),
-              _row('OpenStrap-Einstellungen',
-                  sub: 'alles Weitere, auch lokale Daten löschen', act: ('Öffnen', () => _push(const MoreSettings()))),
+              // Paket 30d: the only way to the old interface, until the app is closed.
+              _row('Alte Oberfläche (OpenStrap)',
+                  sub: 'Notausgang: zeigt OpenStraps Oberfläche, bis die App geschlossen wird',
+                  act: ('Wechseln', _toOldUi)),
             ]),
             const SizedBox(height: 26),
             const Center(
@@ -669,7 +687,7 @@ class _OpggSettingsState extends State<OpggSettings> {
   /// tap looked dead (F15). Re-pairing = forget the band first, then pair.
   Future<void> _pair(AppState app) async {
     if (!app.isPaired) {
-      _push(const RePair());
+      OpggPairPage.open(context);
       return;
     }
     final ok = await _confirm(
@@ -686,7 +704,75 @@ class _OpggSettingsState extends State<OpggSettings> {
       return;
     }
     NotionStore.instance.addLog('Band', true, 'Getrennt zum Neu-Koppeln');
-    if (mounted) _push(const RePair());
+    if (mounted) OpggPairPage.open(context);
+  }
+
+  // ── Profil, Datensicherung, Notausgang (Paket 30) ──
+
+  void _openProfile() => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (c) => ProfilePage(day: null, startEdit: true, onClose: () => Navigator.of(c).maybePop())));
+
+  bool _backingUp = false;
+
+  static String _backupLabel(BackupCadence c) => switch (c) {
+        BackupCadence.off => 'Aus',
+        BackupCadence.daily => 'Täglich',
+        BackupCadence.weekly => 'Wöchentl.',
+      };
+
+  String _backupSub(AppState app) {
+    final at = app.lastBackupAt;
+    final err = app.lastBackupError;
+    final last = at == null ? 'noch keine' : '${wdDm(at)} ${hhmm(at)}';
+    return err != null ? 'Letzte Sicherung fehlgeschlagen · zuletzt ok: $last' : 'automatisch beim Öffnen · zuletzt: $last';
+  }
+
+  /// Aus → Täglich → Wöchentlich → Aus. Switching on backs up at once
+  /// (OpenStrap's own rule).
+  Future<void> _cycleBackup(AppState app) async {
+    Buzz.pick();
+    final next = switch (app.backupCadence) {
+      BackupCadence.off => BackupCadence.daily,
+      BackupCadence.daily => BackupCadence.weekly,
+      BackupCadence.weekly => BackupCadence.off,
+    };
+    try {
+      await app.setBackupCadence(next);
+    } catch (_) {
+      OToast.instance.show('Sicherung fehlgeschlagen');
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _backupNow(AppState app) async {
+    setState(() => _backingUp = true);
+    try {
+      final r = await app.runBackupNow();
+      if (r.succeeded) {
+        Buzz.done();
+        OToast.instance.show('Gesichert');
+        NotionStore.instance.addLog('Sicherung', true, 'Band-Daten gesichert');
+      } else if (!r.skipped) {
+        Buzz.error();
+        OToast.instance.show('Sicherung fehlgeschlagen');
+        NotionStore.instance.addLog('Sicherung', false, r.error ?? 'fehlgeschlagen');
+      }
+    } catch (_) {
+      OToast.instance.show('Sicherung fehlgeschlagen');
+    } finally {
+      if (mounted) setState(() => _backingUp = false);
+    }
+  }
+
+  Future<void> _toOldUi() async {
+    final ok = await _confirm(
+        'Zur alten Oberfläche wechseln?',
+        'Delta zeigt dann OpenStraps eigene Oberfläche. Band, Daten und Notion bleiben, wie sie sind. '
+            'Zurück zu Delta: App ganz schließen (im App-Umschalter nach oben wischen) und neu öffnen.',
+        'Wechseln');
+    if (!ok) return;
+    NotionStore.instance.addLog('App', true, 'Notausgang: alte Oberfläche bis zum Neustart');
+    opggUiOn.value = false;
   }
 
   // ── Debug ──
@@ -774,7 +860,6 @@ class _OpggSettingsState extends State<OpggSettings> {
   static String _kg(Object? v) =>
       v is num && v > 0 ? '${v.toStringAsFixed(1).replaceAll('.', ',')} kg' : '—';
 
-  void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
 
   Widget _card(List<Widget> rows) => Container(
         decoration: tileDeco(),

@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/off_lookup.dart';
-import '../ui2/screens/scan_barcode.dart' show scanBarcode;
+import 'opgg_scan.dart';
 import 'opgg_body.dart' show BodyStore;
 import 'opgg_charts.dart';
 import 'opgg_data.dart';
@@ -626,7 +626,7 @@ class _MealSheetState extends State<_MealSheet> {
       _note = r == null
           ? (offLookupAllowed
               ? 'Open Food Facts nicht erreichbar. Werte selbst eintragen oder Barcode scannen.'
-              : 'Die Suche bei Open Food Facts ist in OpenStraps Einstellungen ausgeschaltet.')
+              : 'Die Suche bei Open Food Facts ist in den Einstellungen (Daten) ausgeschaltet.')
           : r.isEmpty
               ? 'Nichts gefunden.'
               : null;
@@ -634,7 +634,7 @@ class _MealSheetState extends State<_MealSheet> {
   }
 
   Future<void> _scan() async {
-    final code = await scanBarcode(context);
+    final code = await scanBarcodeDelta(context);
     if (code == null || !mounted) return;
     final own = ownFoods().where((f) => f.code == code).firstOrNull;
     if (own != null) return _pick(own);
@@ -653,7 +653,7 @@ class _MealSheetState extends State<_MealSheet> {
       case OffOutcome.flagged:
         setState(() => _note = 'Open Food Facts hält die Werte dieses Produkts für falsch. Werte selbst eintragen.');
       case OffOutcome.refused:
-        setState(() => _note = 'Die Suche bei Open Food Facts ist in OpenStraps Einstellungen ausgeschaltet.');
+        setState(() => _note = 'Die Suche bei Open Food Facts ist in den Einstellungen (Daten) ausgeschaltet.');
       case OffOutcome.unreachable:
         setState(() => _note = 'Open Food Facts nicht erreichbar.');
     }

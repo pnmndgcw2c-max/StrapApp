@@ -11,7 +11,7 @@ import '../models/activity_suggestion.dart' show ActivityKind;
 import '../state/alarm_schedule.dart' show AlarmScheduleEntry;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
-import '../ui2/profile/alarm.dart' show AlarmArmState, alarmArmOf;
+import 'opgg_engine.dart' show AlarmArmState, alarmArmOf;
 import 'opgg_charts.dart';
 import 'opgg_data.dart';
 import 'opgg_detected.dart';

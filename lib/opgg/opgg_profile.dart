@@ -21,7 +21,10 @@ import 'opgg_toast.dart';
 class ProfilePage extends StatefulWidget {
   final OpggDay? day;
   final VoidCallback onClose;
-  const ProfilePage({super.key, required this.day, required this.onClose});
+
+  /// Paket 30a: opened from Einstellungen → Profil, straight into editing.
+  final bool startEdit;
+  const ProfilePage({super.key, required this.day, required this.onClose, this.startEdit = false});
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
@@ -41,6 +44,11 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
+    if (widget.startEdit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startEdit(context.read<AppState>());
+      });
+    }
     LocalDb.deviceRow().then((r) {
       final s = (r?['first_seen'] as num?)?.toInt();
       if (mounted && s != null && s > 0) {

@@ -33,7 +33,7 @@ import '../notify/tap_router.dart'
         routePath;
 import '../state/app_state.dart';
 import '../state/prefs.dart';
-import '../ui2/profile/devices.dart' show RePair;
+import 'opgg_pair.dart';
 import 'opgg_data.dart';
 import 'opgg_body.dart';
 import 'opgg_detected.dart';
@@ -754,8 +754,7 @@ class _OpggShellState extends State<OpggShell> {
         title: 'Kein Band gekoppelt',
         text: 'Ohne Band wird nichts gemessen.',
         action: 'Band koppeln',
-        onAction: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => const RePair())),
+        onAction: () => OpggPairPage.open(context),
       );
     }
     switch (_tab) {

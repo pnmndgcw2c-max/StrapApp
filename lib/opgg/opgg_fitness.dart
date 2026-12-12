@@ -1043,7 +1043,7 @@ class _FitnessTodayState extends State<FitnessToday> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: tileDeco(),
           child: Row(children: [
-            const Text('EINHEIT', style: O.label),
+            Text('EINHEIT', style: O.label),
             const SizedBox(width: 10),
             Expanded(
                 child: Text(t?.name ?? 'Neue Einheit erstellen',
@@ -1169,7 +1169,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                         width: 52,
                         height: 52,
                         decoration: tileDeco(),
-                        child: const Icon(Icons.expand_less, size: 20, color: O.ink3),
+                        child: Icon(Icons.expand_less, size: 20, color: O.ink3),
                       ),
                     ),
                   ],
@@ -1206,7 +1206,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                             Dot(rColor, size: 6, blink: rState == 'ok' || rState == 'due'),
                             const SizedBox(width: 6),
                             Text(rLabel,
-                                style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+                                style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                             const SizedBox(width: 4),
                             Icon(_restMenu ? Icons.expand_less : Icons.expand_more, size: 14, color: O.ink3),
                           ]),
@@ -1219,7 +1219,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                             fontSize: 64, letterSpacing: -1.3,
                             fontWeight: FontWeight.w200,
                             height: 1,
-                            fontFeatures: O.tabular,
+                            fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                             color: switch (f.phase) {
                               WPhase.running => O.ink,
                               WPhase.paused => O.muted,
@@ -1287,10 +1287,10 @@ class _FitnessTodayState extends State<FitnessToday> {
                     decoration: tileDeco(),
                     child: Column(children: [
                       for (var i = 0; i < t.ex.length; i++) ...[
-                        if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                        if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                         _exercise(app, t.ex[i]),
                       ],
-                      if (t.ex.isNotEmpty) const Divider(height: 1, thickness: 1, color: O.line),
+                      if (t.ex.isNotEmpty) Divider(height: 1, thickness: 1, color: O.line),
                       _addField(),
                       if (_exFocus.hasFocus || _newEx.text.isNotEmpty) _suggestions(t),
                     ]),
@@ -1299,7 +1299,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: tileDeco(),
-                    child: const Text(
+                    child: Text(
                         'Noch keine Einheit. Tipp oben auf „Neue Einheit erstellen“, z. B. „Brust · Bizeps“.',
                         style: O.small),
                   ),
@@ -1383,7 +1383,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                     child: Text('${j + 1} · ${fmtKg(done[j].$2.loadKg)} × ${done[j].$2.reps}',
                         style: TextStyle(
                             fontSize: 12,
-                            fontFeatures: O.tabular,
+                            fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                             color: _selSet == done[j].$1 ? O.ink : O.ink2)),
                   ),
                 ),
@@ -1401,7 +1401,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                         width: 34,
                         height: 34,
                         decoration: const BoxDecoration(color: Color(0x33FF453A), shape: BoxShape.circle),
-                        child: const Icon(Icons.delete_outline, size: 16, color: O.red),
+                        child: Icon(Icons.delete_outline, size: 16, color: O.red),
                       ),
                     ),
                   ),
@@ -1421,7 +1421,7 @@ class _FitnessTodayState extends State<FitnessToday> {
               controller: _newEx,
               focusNode: _exFocus,
               maxLength: 30,
-              style: const TextStyle(color: O.ink, fontSize: 15),
+              style: TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
               textInputAction: TextInputAction.done,
               onSubmitted: (v) => _add(v),
@@ -1429,7 +1429,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                 counterText: '',
                 isDense: true,
                 hintText: 'Übung hinzufügen',
-                hintStyle: const TextStyle(color: O.ink3, fontSize: 15),
+                hintStyle: TextStyle(color: O.ink3, fontSize: 15),
                 filled: true,
                 fillColor: O.well,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -1495,7 +1495,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                 decoration: BoxDecoration(color: O.pill, borderRadius: BorderRadius.circular(999)),
                 child: Text('+ ${s.$2}${f.lastOf(s.$1) == null ? '' : ' · ${fmtSet(f.lastOf(s.$1)!)}'}',
-                    style: const TextStyle(fontSize: 12, color: O.ink2)),
+                    style: TextStyle(fontSize: 12, color: O.ink2)),
               ),
             ),
         ]),
@@ -1508,16 +1508,16 @@ class _FitnessTodayState extends State<FitnessToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: Text('„${e.name}“ entfernen?', style: const TextStyle(fontSize: 17, color: O.ink)),
-        content: const Text('Nur aus dieser Einheit. Gespeicherte Sätze bleiben.',
+        title: Text('„${e.name}“ entfernen?', style: TextStyle(fontSize: 17, color: O.ink)),
+        content: Text('Nur aus dieser Einheit. Gespeicherte Sätze bleiben.',
             style: TextStyle(color: O.ink2)),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(d).pop(false),
-              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
+              child: Text('Abbrechen', style: TextStyle(color: O.ink3))),
           TextButton(
               onPressed: () => Navigator.of(d).pop(true),
-              child: const Text('Entfernen', style: TextStyle(color: O.red))),
+              child: Text('Entfernen', style: TextStyle(color: O.red))),
         ],
       ),
     );
@@ -1531,16 +1531,16 @@ class _FitnessTodayState extends State<FitnessToday> {
         context: context,
         builder: (d) => AlertDialog(
           backgroundColor: O.tile,
-          title: const Text('Ohne Sätze beenden?', style: TextStyle(fontSize: 17, color: O.ink)),
-          content: const Text('Das Training wird mit Zeit und Puls gespeichert.',
+          title: Text('Ohne Sätze beenden?', style: TextStyle(fontSize: 17, color: O.ink)),
+          content: Text('Das Training wird mit Zeit und Puls gespeichert.',
               style: TextStyle(color: O.ink2)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(d).pop(false),
-                child: const Text('Weitertrainieren', style: TextStyle(color: O.ink3))),
+                child: Text('Weitertrainieren', style: TextStyle(color: O.ink3))),
             TextButton(
                 onPressed: () => Navigator.of(d).pop(true),
-                child: const Text('Beenden', style: TextStyle(color: O.ink))),
+                child: Text('Beenden', style: TextStyle(color: O.ink))),
           ],
         ),
       );
@@ -1582,16 +1582,16 @@ class _FitnessTodayState extends State<FitnessToday> {
                             Text('${x.ex.length} ${x.ex.length == 1 ? 'Übung' : 'Übungen'}', style: O.small),
                           ]),
                         ),
-                        if (x.id == t?.id) const Icon(Icons.check, size: 16, color: O.ink),
+                        if (x.id == t?.id) Icon(Icons.check, size: 16, color: O.ink),
                       ]),
                     ),
                   ),
-                if (f.templates.isNotEmpty) const Divider(height: 8, color: O.line),
+                if (f.templates.isNotEmpty) Divider(height: 8, color: O.line),
                 if (!_creating)
                   Press(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(() => _creating = true),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 11),
                       child: Row(children: [
                         Icon(Icons.add, size: 16, color: O.ink),
@@ -1609,14 +1609,14 @@ class _FitnessTodayState extends State<FitnessToday> {
                           controller: _newTpl,
                           autofocus: true,
                           maxLength: 30,
-                          style: const TextStyle(color: O.ink, fontSize: 15),
+                          style: TextStyle(color: O.ink, fontSize: 15),
                           cursorColor: O.ink,
                           onSubmitted: (_) => _createTpl(),
                           decoration: InputDecoration(
                             counterText: '',
                             isDense: true,
                             hintText: 'z. B. Beine',
-                            hintStyle: const TextStyle(color: O.ink3),
+                            hintStyle: TextStyle(color: O.ink3),
                             filled: true,
                             fillColor: O.well,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -1649,16 +1649,16 @@ class _FitnessTodayState extends State<FitnessToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: Text('Einheit „${x.name}“ löschen?', style: const TextStyle(fontSize: 17, color: O.ink)),
-        content: const Text('Nur die Vorlage. Gespeicherte Trainings und Sätze bleiben.',
+        title: Text('Einheit „${x.name}“ löschen?', style: TextStyle(fontSize: 17, color: O.ink)),
+        content: Text('Nur die Vorlage. Gespeicherte Trainings und Sätze bleiben.',
             style: TextStyle(color: O.ink2)),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(d).pop(false),
-              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
+              child: Text('Abbrechen', style: TextStyle(color: O.ink3))),
           TextButton(
               onPressed: () => Navigator.of(d).pop(true),
-              child: const Text('Löschen', style: TextStyle(color: O.red))),
+              child: Text('Löschen', style: TextStyle(color: O.red))),
         ],
       ),
     );
@@ -1683,7 +1683,7 @@ class _FitnessTodayState extends State<FitnessToday> {
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(10, 6, 10, 4),
                   child: Text('PAUSE ZWISCHEN SÄTZEN', style: O.label),
                 ),
@@ -1698,7 +1698,7 @@ class _FitnessTodayState extends State<FitnessToday> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                       child: Row(children: [
                         Expanded(child: Text(v == 0 ? 'Aus' : _secTxt(v), style: O.body)),
-                        if (f.restSel == v) const Icon(Icons.check, size: 16, color: O.ink),
+                        if (f.restSel == v) Icon(Icons.check, size: 16, color: O.ink),
                       ]),
                     ),
                   ),
@@ -1723,7 +1723,7 @@ class _Mini extends StatelessWidget {
             Text(label, style: O.small),
           ]),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink, fontFeatures: O.tabular)),
+          Text(value, style: TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           const SizedBox(height: 2),
           Text(sub, style: O.small, maxLines: 1, overflow: TextOverflow.ellipsis),
         ]),
@@ -1744,7 +1744,7 @@ class _Stepper extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 46),
             child: Text(text,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: O.ink, fontFeatures: O.tabular)),
+                style: TextStyle(fontSize: 13, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           ),
           _b(Icons.add, onInc, '$label mehr'),
         ]),
@@ -1896,7 +1896,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                   const ChartTitle('Fortschritt je Übung'),
                   const Spacer(),
                   if (keys.isNotEmpty)
-                    Text('${keys.length}', style: const TextStyle(fontSize: 12, color: O.ink2)),
+                    Text('${keys.length}', style: TextStyle(fontSize: 12, color: O.ink2)),
                 ]),
               ),
               const SizedBox(height: 10),
@@ -1904,14 +1904,14 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: tileDeco(),
-                  child: const Text('Noch keine Übungen. Leg im Tab „Heute“ eine Einheit an.', style: O.small),
+                  child: Text('Noch keine Übungen. Leg im Tab „Heute“ eine Einheit an.', style: O.small),
                 )
               else
                 Container(
                   decoration: tileDeco(),
                   child: Column(children: [
                     for (var i = 0; i < keys.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                      if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                       _row(keys[i]),
                     ],
                   ]),
@@ -1979,7 +1979,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
       ),
       if (open && h != null && h.isNotEmpty) _detail(h, vals, bw, fm),
       if (open && h != null && h.isEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(14, 0, 14, 14),
           child: Align(
               alignment: Alignment.centerLeft,
@@ -2024,7 +2024,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
                   style: TextStyle(
                       fontSize: 11,
                       color: recShown[i] ? O.fitness : O.ink3,
-                      fontFeatures: O.tabular)),
+                      fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             ),
         ]),
         const SizedBox(height: 4),
@@ -2051,7 +2051,7 @@ class _FitnessExercisesState extends State<FitnessExercises> {
           for (final x in shown)
             Expanded(
                 child: Text('${x.$1.day}.${x.$1.month}.',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: O.ink3))),
         ]),
         const SizedBox(height: 10),
         for (final x in h.reversed.take(3))
@@ -2062,11 +2062,11 @@ class _FitnessExercisesState extends State<FitnessExercises> {
               Expanded(
                   child: Text(
                       x.$2.map((s) => bw ? '${s.reps} Wdh.' : '${de(s.loadKg ?? 0, (s.loadKg ?? 0) % 1 == 0 ? 0 : 1)}×${s.reps}').join(' · '),
-                      style: const TextStyle(fontSize: 12, color: O.ink2))),
+                      style: TextStyle(fontSize: 12, color: O.ink2))),
             ]),
           ),
         if (rec.contains(true))
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text('Orange = neuer Rekord', style: TextStyle(fontSize: 11, color: O.fitness)),
           ),

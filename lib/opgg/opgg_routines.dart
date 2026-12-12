@@ -439,7 +439,7 @@ class RoutinesToday extends StatelessWidget {
             children: [
               if (!n.configured) ...[
                 _note('Routinen stehen in Notion. Verbinde Notion in den Einstellungen, '
-                    'dann legt Delta die Tabellen „Routinen“ und „Routinen-Log“ an.'),
+                    'dann legt Phylax die Tabellen „Routinen“ und „Routinen-Log“ an.'),
                 const SizedBox(height: 12),
               ],
               _Card(
@@ -475,7 +475,7 @@ class RoutinesToday extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(children: [
-                          Expanded(child: Text(r.name, style: const TextStyle(fontSize: 15, color: O.muted))),
+                          Expanded(child: Text(r.name, style: TextStyle(fontSize: 15, color: O.muted))),
                           Text(r.rhythmText, style: O.small),
                         ]),
                       ),
@@ -580,7 +580,7 @@ class RoutinesToday extends StatelessWidget {
               controller: c,
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: O.ink, fontSize: 20, letterSpacing: -0.3, fontFeatures: O.tabular),
+              style: TextStyle(color: O.ink, fontSize: 20, letterSpacing: -0.3, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
               cursorColor: O.ink,
               decoration: InputDecoration(
                 suffixText: m.unit,
@@ -628,7 +628,7 @@ class _Card extends StatelessWidget {
           Row(children: [
             ChartTitle(title),
             const Spacer(),
-            if (hint != null) Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
+            if (hint != null) Text(hint!, style: TextStyle(fontSize: 12, color: O.ink2)),
           ]),
           const SizedBox(height: 4),
           ...children,
@@ -669,7 +669,7 @@ class _TodayRow extends StatelessWidget {
                   color: s.doneToday ? a : null,
                   border: s.doneToday ? null : Border.all(color: O.gray2, width: 2),
                 ),
-                child: s.doneToday ? const Icon(Icons.check, size: 16, color: O.black) : null,
+                child: s.doneToday ? Icon(Icons.check, size: 16, color: O.black) : null,
               ),
             ),
           ),
@@ -686,7 +686,7 @@ class _TodayRow extends StatelessWidget {
               Text.rich(TextSpan(children: [
                 TextSpan(text: '● ', style: TextStyle(color: kindColor(r.kind), fontSize: 11)),
                 TextSpan(text: sub),
-              ]), style: const TextStyle(fontSize: 11, color: O.ink3), maxLines: 2),
+              ]), style: TextStyle(fontSize: 11, color: O.ink3), maxLines: 2),
             ]),
           ),
         ]),
@@ -716,7 +716,7 @@ class _WeekRow extends StatelessWidget {
               Text(r.name, style: O.body),
               const SizedBox(height: 2),
               Text([r.rhythmText, if (s.note.isNotEmpty && !s.due) s.note].join(' · '),
-                  style: const TextStyle(fontSize: 11, color: O.ink3)),
+                  style: TextStyle(fontSize: 11, color: O.ink3)),
               const SizedBox(height: 6),
               Row(children: [
                 for (var i = 0; i < 7; i++) ...[
@@ -739,7 +739,7 @@ class _WeekRow extends StatelessWidget {
             ]),
           ),
           Text(s.target == 0 ? '—' : '${math.min(s.got, s.target)}/${s.target}',
-              style: TextStyle(fontSize: 15, color: met ? O.green : O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(fontSize: 15, color: met ? O.green : O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       ),
     );
@@ -891,7 +891,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
   InputDecoration _deco(String hint) => InputDecoration(
         isDense: true,
         hintText: hint,
-        hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+        hintStyle: TextStyle(color: O.ink3, fontSize: 13),
         filled: true,
         fillColor: O.well,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -981,7 +981,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
                   if (opts.isEmpty && _kind != 'Mahlzeit')
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Text(_emptyHint, style: const TextStyle(fontSize: 12, color: O.ink3)),
+                      child: Text(_emptyHint, style: TextStyle(fontSize: 12, color: O.ink3)),
                     ),
                 ]);
               }),
@@ -990,7 +990,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
             TextField(
               controller: _name,
               autofocus: !edit && !_picks,
-              style: const TextStyle(color: O.ink, fontSize: 15),
+              style: TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
               decoration: _deco(_picks ? 'füllt sich aus der Auswahl' : 'z. B. Dehnen'),
             ),
@@ -1012,7 +1012,7 @@ class _RoutineSheetState extends State<_RoutineSheet> {
                     TextField(
                       controller: _count,
                       keyboardType: TextInputType.number,
-                      style: const TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular),
+                      style: TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
                       cursorColor: O.ink,
                       decoration: _deco('3'),
                     ),
@@ -1047,14 +1047,14 @@ class _RoutineSheetState extends State<_RoutineSheet> {
               _label(_kind == 'Aufgabe' ? 'BEZUG' : 'NOTIZ'),
               TextField(
                 controller: _ref,
-                style: const TextStyle(color: O.ink, fontSize: 15),
+                style: TextStyle(color: O.ink, fontSize: 15),
                 cursorColor: O.ink,
                 decoration: _deco(_refHint),
               ),
             ],
             if (_err != null) ...[
               const SizedBox(height: 10),
-              Text(_err!, style: const TextStyle(fontSize: 12, color: O.red), textAlign: TextAlign.center),
+              Text(_err!, style: TextStyle(fontSize: 12, color: O.red), textAlign: TextAlign.center),
             ],
             const SizedBox(height: 16),
             OButton(edit ? 'Speichern' : 'Anlegen', height: 50, onTap: _save),
@@ -1130,9 +1130,9 @@ class RoutinesPeriod extends StatelessWidget {
                     TextSpan(children: [
                       TextSpan(text: due == 0 ? '—' : '${(done / due * 100).round()}'),
                       if (due > 0)
-                        const TextSpan(text: ' % der fälligen', style: TextStyle(fontSize: 13, color: O.ink3)),
+                        TextSpan(text: ' % der fälligen', style: TextStyle(fontSize: 13, color: O.ink3)),
                     ]),
-                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+                    style: TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
                   ),
                   const SizedBox(height: 10),
                   Row(children: [
@@ -1154,7 +1154,7 @@ class RoutinesPeriod extends StatelessWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(r.name, style: O.body),
-                          Text(r.rhythmText, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                          Text(r.rhythmText, style: TextStyle(fontSize: 11, color: O.ink3)),
                           const SizedBox(height: 5),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(2),
@@ -1169,7 +1169,7 @@ class RoutinesPeriod extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(sc[r.lid]!.due == 0 ? '—' : '${(sc[r.lid]!.done / sc[r.lid]!.due * 100).round()} %',
-                          style: const TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular)),
+                          style: TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                     ]),
                   ),
               ]),
@@ -1194,10 +1194,10 @@ class _Stat extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(12)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text(label, style: TextStyle(fontSize: 11, color: O.ink3)),
           const SizedBox(height: 2),
           Text(value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 }
@@ -1224,14 +1224,14 @@ Future<String?> pickVibrationTime(BuildContext context, String? now) {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Band vibriert um', style: O.body, textAlign: TextAlign.center),
+            Text('Band vibriert um', style: O.body, textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            const Text('nur wenn die Routine dann noch offen ist', style: O.small, textAlign: TextAlign.center),
+            Text('nur wenn die Routine dann noch offen ist', style: O.small, textAlign: TextAlign.center),
             SizedBox(
               height: 200,
               child: CupertinoTheme(
-                data: const CupertinoThemeData(
-                  brightness: Brightness.dark,
+                data: CupertinoThemeData(
+                  brightness: O.brightness,
                   textTheme: CupertinoTextThemeData(
                       dateTimePickerTextStyle: TextStyle(fontSize: 22, letterSpacing: -0.4, color: O.ink)),
                 ),

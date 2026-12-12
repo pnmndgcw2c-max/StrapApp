@@ -158,13 +158,13 @@ class LastTrainings extends StatelessWidget {
             Container(
               decoration: tileDeco(),
               child: list.isEmpty
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(14),
                       child: Text('Noch keine Trainings.', style: O.small),
                     )
                   : Column(children: [
                       for (var i = 0; i < list.length; i++) ...[
-                        if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                        if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                         _row(context, list[i]),
                       ],
                     ]),
@@ -194,7 +194,7 @@ class LastTrainings extends StatelessWidget {
               Text('${wdDm(s.start)} · ${hhmm(s.start)} · ${bits.join(' · ')}', style: O.small),
             ]),
           ),
-          const Icon(Icons.chevron_right, size: 18, color: O.ink3),
+          Icon(Icons.chevron_right, size: 18, color: O.ink3),
         ]),
       ),
     );
@@ -236,11 +236,11 @@ class _TrainingViewState extends State<TrainingView> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(_titleOf(s),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: O.ink)),
                       const SizedBox(height: 2),
                       Text('${wdDm(s.start)} · ${hhmm(s.start)}–${hhmm(DateTime.fromMillisecondsSinceEpoch(_endMs(s)))}',
-                          style: const TextStyle(fontSize: 15, color: O.ink2)),
+                          style: TextStyle(fontSize: 15, color: O.ink2)),
                     ]),
                   ),
                   const SizedBox(width: 8),
@@ -291,9 +291,9 @@ class _TrainingViewState extends State<TrainingView> {
       final lo = t.hr.map((e) => e.$2).reduce(math.min), hi = t.hr.map((e) => e.$2).reduce(math.max);
       body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('$hi', style: const TextStyle(fontSize: 11, color: O.ink3, fontFeatures: O.tabular)),
+          Text('$hi', style: TextStyle(fontSize: 11, color: O.ink3, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           const Spacer(),
-          Text('Max $hi · Min $lo', style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text('Max $hi · Min $lo', style: TextStyle(fontSize: 11, color: O.ink3)),
         ]),
         const SizedBox(height: 4),
         SizedBox(
@@ -329,14 +329,14 @@ class _TrainingViewState extends State<TrainingView> {
     return Container(padding: const EdgeInsets.all(14), decoration: tileDeco(), child: body);
   }
 
-  static const _zoneColors = [O.gray2, O.blue, O.green, O.orange, O.red];
+  static final _zoneColors = [O.gray2, O.blue, O.green, O.orange, O.red];
 
   Widget _zonesTile(List<double>? z) {
     if (z == null) {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: tileDeco(),
-        child: const Text('—', style: O.body),
+        child: Text('—', style: O.body),
       );
     }
     final total = z.fold<double>(0, (a, b) => a + b);
@@ -365,7 +365,7 @@ class _TrainingViewState extends State<TrainingView> {
               Container(width: 8, height: 8, decoration: BoxDecoration(color: _zoneColors[i], shape: BoxShape.circle)),
               const SizedBox(width: 5),
               Text('Z${i + 1} ${z[i].round()} min',
-                  style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+                  style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             ]),
         ]),
       ]),
@@ -406,8 +406,8 @@ class _TrainingViewState extends State<TrainingView> {
                 Text(items[i].$2,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w400, color: O.ink, fontFeatures: O.tabular)),
+                    style: TextStyle(
+                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w400, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
               ]),
             ),
           ),
@@ -419,7 +419,7 @@ class _TrainingViewState extends State<TrainingView> {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: tileDeco(),
-        child: const Text('Keine Sätze eingetragen.', style: O.small),
+        child: Text('Keine Sätze eingetragen.', style: O.small),
       );
     }
     final rec = recordSets(s, FitStore.instance.recent);
@@ -434,11 +434,11 @@ class _TrainingViewState extends State<TrainingView> {
       decoration: tileDeco(),
       child: Column(children: [
         for (var j = 0; j < order.length; j++) ...[
-          if (j > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+          if (j > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
           _exercise(s, order[j], by[order[j]]!, rec),
         ],
         if (rec.isNotEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(14, 0, 14, 12),
             child: Align(
                 alignment: Alignment.centerLeft,
@@ -464,14 +464,14 @@ class _TrainingViewState extends State<TrainingView> {
         Row(children: [
           Expanded(child: Text(exName(key), style: O.body.copyWith(fontWeight: FontWeight.w600))),
           Text(anyKg ? '${de(vol, 0)} kg' : '${idx.length} ${idx.length == 1 ? 'Satz' : 'Sätze'}',
-              style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+              style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
         const SizedBox(height: 4),
         Wrap(spacing: 10, runSpacing: 2, children: [
           for (final i in idx)
             Text(_setTxt(s.sets[i]),
                 style: TextStyle(
-                    fontSize: 13, color: rec.contains(i) ? O.fitness : O.ink2, fontFeatures: O.tabular)),
+                    fontSize: 13, color: rec.contains(i) ? O.fitness : O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       ]),
     );

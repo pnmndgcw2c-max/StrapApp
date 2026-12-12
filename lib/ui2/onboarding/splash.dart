@@ -75,12 +75,15 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    // OPGG: only the triangle from the app icon, on the OPGG background — the
-    // same picture as LaunchScreen.storyboard (OpggMark, 128 pt, centred), so
-    // the native launch screen hands over without a jump.
+    // OPGG: the app icon (Paket 32: Phylax, Φ on green) on the page colour,
+    // light or dark like the iPhone — the same picture as
+    // LaunchScreen.storyboard (OpggMark, 128 pt, centred; OpggLaunchBackground
+    // has a light and a dark colour), so the launch screen hands over without
+    // a jump.
     if (opggUiOn.value) {
+      final dark = MediaQuery.platformBrightnessOf(c) == Brightness.dark;
       return Material(
-        color: const Color(0xFF1D1D20),
+        color: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
         child: Center(
           child: Image.asset('assets/images/opgg_mark.png',
               width: 128, height: 128, excludeFromSemantics: true),

@@ -137,7 +137,7 @@ class _TasksPageState extends State<TasksPage> {
                 child: Text(t.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: O.ink2))),
+                    style: TextStyle(fontSize: 12, color: O.ink2))),
           ]),
         ),
       );
@@ -171,7 +171,7 @@ class _TasksPageState extends State<TasksPage> {
               decoration: BoxDecoration(
                   border: i == 0 || (i == 1 && rows[0].$2.isEmpty)
                       ? null
-                      : const Border(top: BorderSide(color: O.line))),
+                      : Border(top: BorderSide(color: O.line))),
               child: Builder(builder: (context) {
                 final (label, ts, hot) = rows[i];
                 final m = _mins(ts);
@@ -209,7 +209,7 @@ class _TasksPageState extends State<TasksPage> {
                         width: 70,
                         child: Text(ts.isEmpty ? '—' : '${ts.length} · ${hMin(m)}',
                             textAlign: TextAlign.right,
-                            style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular))),
+                            style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback))),
                   ]),
                   if (ts.isNotEmpty) ...[
                     const SizedBox(height: 6),
@@ -261,9 +261,9 @@ class _TasksPageState extends State<TasksPage> {
                       const SizedBox(width: 10),
                       Expanded(
                           child: Text(a,
-                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink))),
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink))),
                       Text(ts.isEmpty ? 'nichts offen' : '${ts.length} offen · ~${hMin(_mins(ts))}',
-                          style: const TextStyle(fontSize: 13, color: O.ink2)),
+                          style: TextStyle(fontSize: 13, color: O.ink2)),
                       const SizedBox(width: 6),
                       Icon(isOpen ? Icons.expand_less : Icons.expand_more, size: 18, color: O.ink3),
                     ]),
@@ -322,11 +322,11 @@ class _TasksPageState extends State<TasksPage> {
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(name,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
                   Text('${ts.length}', style: O.small),
                 ]),
                 const SizedBox(height: 8),
-                if (ts.isEmpty) const Text('—', style: O.small),
+                if (ts.isEmpty) Text('—', style: O.small),
                 for (final t in ts.take(12))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -339,7 +339,7 @@ class _TasksPageState extends State<TasksPage> {
                           Text(t.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, color: O.ink)),
+                              style: TextStyle(fontSize: 15, color: O.ink)),
                           const SizedBox(height: 4),
                           Text(meta(t), style: O.small),
                           if (t.started && t.progress > 0) ...[
@@ -364,7 +364,7 @@ class _TasksPageState extends State<TasksPage> {
         ]),
       ),
       const SizedBox(height: 6),
-      const Text('Wischen für weitere Spalten · Antippen öffnet die Aufgabe', style: O.small),
+      Text('Wischen für weitere Spalten · Antippen öffnet die Aufgabe', style: O.small),
     ]);
   }
 
@@ -414,13 +414,13 @@ class _TasksPageState extends State<TasksPage> {
             child: Padding(
               padding: const EdgeInsets.all(32),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.check_box_outlined, size: 40, color: O.ink3),
+                Icon(Icons.check_box_outlined, size: 40, color: O.ink3),
                 const SizedBox(height: 14),
-                const Text('Notion verbinden',
+                Text('Notion verbinden',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
                 const SizedBox(height: 6),
-                const Text('Deine Aufgaben kommen aus Notion. Einmal verbinden, '
-                    'dann legt Delta die Tabellen selbst an.',
+                Text('Deine Aufgaben kommen aus Notion. Einmal verbinden, '
+                    'dann legt Phylax die Tabellen selbst an.',
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: O.ink3)),
                 const SizedBox(height: 18),
                 SizedBox(width: 240, child: OButton('Einrichten', onTap: widget.onSettings, height: 46)),
@@ -485,7 +485,7 @@ class _TasksPageState extends State<TasksPage> {
                       : 'PASST ZU ENERGIE ${widget.energy!.round()}',
                   style: O.label),
               const Spacer(),
-              const Text('aus Notion', style: O.small),
+              Text('aus Notion', style: O.small),
             ]),
             // Paket 25: when today is low or high, from the alertness forecast.
             const AlertHint(),
@@ -494,7 +494,7 @@ class _TasksPageState extends State<TasksPage> {
             list(fitting.take(3).toList(), 'Gerade passt keine offene Aufgabe zur Energie.'),
             const SizedBox(height: 16),
             Row(children: [
-              const Text('ANSICHT', style: O.label),
+              Text('ANSICHT', style: O.label),
               const Spacer(),
               Text('${open.length} offen', style: O.small),
             ]),
@@ -645,7 +645,7 @@ class TaskRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: first ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+        decoration: first ? null : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
         child: Row(children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -663,7 +663,7 @@ class TaskRow extends StatelessWidget {
                     border: done ? null : Border.all(color: O.ink3, width: 1.5),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: done ? const Icon(Icons.check, size: 14, color: O.ink) : null,
+                  child: done ? Icon(Icons.check, size: 14, color: O.ink) : null,
                 ),
               ),
             ),
@@ -681,8 +681,8 @@ class TaskRow extends StatelessWidget {
                           color: done ? O.muted : (dim ? O.ink3 : O.ink),
                           decoration: done ? TextDecoration.lineThrough : null)),
                 ),
-                if (running) ...[const SizedBox(width: 8), const Dot(O.green)],
-                if (!running && t.started && !done) ...[const SizedBox(width: 8), const Dot(O.orange)],
+                if (running) ...[const SizedBox(width: 8), Dot(O.green)],
+                if (!running && t.started && !done) ...[const SizedBox(width: 8), Dot(O.orange)],
               ]),
               const SizedBox(height: 4),
               Text(meta, style: TextStyle(fontSize: 12, color: overdue ? O.brown : O.ink3)),
@@ -699,14 +699,14 @@ class TaskRow extends StatelessWidget {
                 const SizedBox(width: 5),
                 if (t.energy != null)
                   Text(t.energy!.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .5, color: O.ink2)),
                 if (tracked.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(tracked,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: O.ink3, fontFeatures: O.tabular)),
+                        style: TextStyle(fontSize: 11, color: O.ink3, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                   ),
                 ],
               ]),
@@ -741,8 +741,8 @@ class _Tile extends StatelessWidget {
           Text(label, style: O.small),
           const SizedBox(height: 4),
           Text(value,
-              style: const TextStyle(
-                  fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(
+                  fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           const SizedBox(height: 4),
           Text(sub, style: O.small),
         ]),
@@ -774,7 +774,7 @@ class _RunCard extends StatelessWidget {
               Dot(paused ? O.orange : O.green),
               const SizedBox(width: 7),
               Text(paused ? 'Pause' : 'Im Fokus',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
             ]),
           ),
           const SizedBox(width: 7),
@@ -782,13 +782,13 @@ class _RunCard extends StatelessWidget {
             child: Text(task.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: O.ink2)),
+                style: TextStyle(fontSize: 13, color: O.ink2)),
           ),
         ]),
         const SizedBox(height: 8),
         Text(clock,
-            style: const TextStyle(
-                fontSize: 48, letterSpacing: -1.0, fontWeight: FontWeight.w300, height: 1, color: O.ink, fontFeatures: O.tabular)),
+            style: TextStyle(
+                fontSize: 48, letterSpacing: -1.0, fontWeight: FontWeight.w300, height: 1, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         const SizedBox(height: 8),
         Text(
             '${paused ? 'Pause' : 'Im Fokus'} · '
@@ -841,16 +841,16 @@ class _AddTaskState extends State<_AddTask> {
       child: SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Neue Aufgabe', style: O.body, textAlign: TextAlign.center),
+          Text('Neue Aufgabe', style: O.body, textAlign: TextAlign.center),
           const SizedBox(height: 12),
           TextField(
             controller: _name,
             autofocus: true,
-            style: const TextStyle(color: O.ink, fontSize: 17),
+            style: TextStyle(color: O.ink, fontSize: 17),
             cursorColor: O.ink,
             decoration: InputDecoration(
               hintText: 'Was ist zu tun?',
-              hintStyle: const TextStyle(color: O.ink3),
+              hintStyle: TextStyle(color: O.ink3),
               filled: true,
               fillColor: O.well,
               border: OutlineInputBorder(
@@ -889,7 +889,7 @@ class _AddTaskState extends State<_AddTask> {
                   height: 34)),
           if (_err != null) ...[
             const SizedBox(height: 12),
-            Text(_err!, style: const TextStyle(fontSize: 12, color: O.red), textAlign: TextAlign.center),
+            Text(_err!, style: TextStyle(fontSize: 12, color: O.red), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 16),
           OButton(_busy ? 'Speichere …' : 'Anlegen', height: 50, onTap: _busy ? null : _save),
@@ -1066,7 +1066,7 @@ Widget _legend(BuildContext context, List<String?> areas) => Wrap(spacing: 14, r
               height: 8,
               decoration: BoxDecoration(color: _areaShade(context, a), borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 6),
-          Text(a ?? 'Ohne Bereich', style: const TextStyle(fontSize: 12, color: O.ink2)),
+          Text(a ?? 'Ohne Bereich', style: TextStyle(fontSize: 12, color: O.ink2)),
         ]),
     ]);
 
@@ -1097,14 +1097,14 @@ class _AreaDaysState extends State<_AreaDays> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: tileDeco(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Erledigt je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+        Text('Erledigt je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
         const SizedBox(height: 2),
         Text(daily ? 'je Tag, gestapelt · Antippen zeigt die Aufgaben' : 'im Zeitraum', style: O.small),
         const SizedBox(height: 10),
         _legend(context, areas),
         const SizedBox(height: 12),
         if (done.isEmpty)
-          const Text('noch nichts erledigt', style: O.small)
+          Text('noch nichts erledigt', style: O.small)
         else if (daily) ...[
           SizedBox(
             height: 130,
@@ -1120,7 +1120,7 @@ class _AreaDaysState extends State<_AreaDays> {
                         padding: EdgeInsets.symmetric(horizontal: days.length > 14 ? 1 : 4),
                         child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                           if (days.length <= 14 && perDay[i].isNotEmpty)
-                            Text('${perDay[i].length}', style: const TextStyle(fontSize: 11, color: O.ink2)),
+                            Text('${perDay[i].length}', style: TextStyle(fontSize: 11, color: O.ink2)),
                           for (final a in areas.reversed)
                             if (perDay[i].where((t) => key(t) == a).isNotEmpty)
                               Container(
@@ -1142,7 +1142,7 @@ class _AreaDaysState extends State<_AreaDays> {
               for (final d in days)
                 Expanded(
                     child: Text(kWd[d.weekday - 1],
-                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
+                        textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: O.ink3))),
             ]),
           ],
           if (sel != null) ...[
@@ -1153,7 +1153,7 @@ class _AreaDaysState extends State<_AreaDays> {
                 perDay[sel].isEmpty
                     ? '${wdDm(days[sel])}: nichts erledigt'
                     : '${wdDm(days[sel])}: ${perDay[sel].map((t) => t.name).join(', ')}',
-                style: const TextStyle(fontSize: 13, color: O.ink2)),
+                style: TextStyle(fontSize: 13, color: O.ink2)),
           ],
         ] else
           for (final a in areas)
@@ -1168,8 +1168,8 @@ Widget _bar(BuildContext context, String label, num v, num max, String text, Col
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 15, color: O.ink))),
-          Text(text, style: const TextStyle(fontSize: 15, color: O.ink2, fontFeatures: O.tabular)),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: O.ink))),
+          Text(text, style: TextStyle(fontSize: 15, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
         const SizedBox(height: 5),
         ClipRRect(
@@ -1211,17 +1211,17 @@ class _Punctual extends StatelessWidget {
       decoration: tileDeco(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(
+          Expanded(
               child: Text('Pünktlichkeit',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
           Text(n == 0 ? '—' : '${((early + onDay) / n * 100).round()} % pünktlich',
-              style: const TextStyle(fontSize: 13, color: O.ink2)),
+              style: TextStyle(fontSize: 13, color: O.ink2)),
         ]),
         const SizedBox(height: 2),
-        const Text('erledigte Aufgaben mit Fälligkeit', style: O.small),
+        Text('erledigte Aufgaben mit Fälligkeit', style: O.small),
         const SizedBox(height: 10),
         if (n == 0)
-          const Text('noch keine erledigte Aufgabe mit Datum', style: O.small)
+          Text('noch keine erledigte Aufgabe mit Datum', style: O.small)
         else ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
@@ -1237,7 +1237,7 @@ class _Punctual extends StatelessWidget {
           Row(children: [
             for (final (v, _, label) in parts)
               Expanded(
-                  child: Text('$v $label', style: const TextStyle(fontSize: 12, color: O.ink2))),
+                  child: Text('$v $label', style: TextStyle(fontSize: 12, color: O.ink2))),
           ]),
         ],
       ]),
@@ -1269,7 +1269,7 @@ class _FocusByArea extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: tileDeco(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Fokuszeit je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+        Text('Fokuszeit je Bereich', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
         const SizedBox(height: 2),
         Text(total == 0 ? 'noch keine Fokuszeit an Aufgaben' : 'gesamt ${hMin(total / 60000)}', style: O.small),
         if (total > 0) ...[

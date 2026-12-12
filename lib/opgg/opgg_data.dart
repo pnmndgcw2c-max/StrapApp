@@ -200,6 +200,17 @@ Future<OpggDay> loadOpggDay(LocalRepository? repo) async {
       if (span != null) night = span;
     }
   } catch (_) {}
+  // F30/F33: when the newest stored window is an older night (this
+  // morning's is not stored yet), take this morning's night from today's
+  // stages, so "Puls heute" and the night card show it.
+  final mid = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/ 1000;
+  if (night == null || night.wake < mid) {
+    try {
+      final ymd = '${now.year}-${'${now.month}'.padLeft(2, '0')}-${'${now.day}'.padLeft(2, '0')}';
+      final span = sleepSpan((await repo.getDaySleepV2(ymd))['hypnogram']);
+      if (span != null && span.wake >= mid) night = span;
+    } catch (_) {}
+  }
   List<Map<String, dynamic>> workouts = const [];
   try {
     final from = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch ~/ 1000;

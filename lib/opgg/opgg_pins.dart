@@ -192,9 +192,9 @@ class _OverviewTodayState extends State<OverviewToday> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(children: [
-              const Text('ANGEPINNT', style: O.label),
+              Text('ANGEPINNT', style: O.label),
               const Spacer(),
-              Text(wdDm(DateTime.now()), style: const TextStyle(fontSize: 12, color: O.ink2)),
+              Text(wdDm(DateTime.now()), style: TextStyle(fontSize: 12, color: O.ink2)),
               const SizedBox(width: 10),
               Press(
                 onTap: () => setState(() => _edit = !_edit),
@@ -221,7 +221,7 @@ class _OverviewTodayState extends State<OverviewToday> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: tileDeco(),
-                child: const Text('Nichts angepinnt. Über „Anpassen“ Karten aus allen Tabs hinzufügen.',
+                child: Text('Nichts angepinnt. Über „Anpassen“ Karten aus allen Tabs hinzufügen.',
                     style: O.small),
               )
             else
@@ -236,7 +236,7 @@ class _OverviewTodayState extends State<OverviewToday> {
                 ]);
               }),
             const SizedBox(height: 14),
-            const Text('Karte antippen öffnet den Tab.',
+            Text('Karte antippen öffnet den Tab.',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: O.ink3)),
           ] else ...[
             // Edit: the pinned cards as a list (hold and drag to reorder).
@@ -266,12 +266,12 @@ class _OverviewTodayState extends State<OverviewToday> {
               ),
             ),
             const SizedBox(height: 6),
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(horizontal: 4),
               child: Text('Halten und ziehen ändert die Reihenfolge.', style: O.small),
             ),
             const SizedBox(height: 18),
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(horizontal: 4),
               child: Text('HINZUFÜGEN · AUS ALLEN TABS', style: O.label),
             ),
@@ -286,7 +286,7 @@ class _OverviewTodayState extends State<OverviewToday> {
                       child: Row(children: [
                         Dot(O.accentOf(tab.name), size: 8, blink: false),
                         const SizedBox(width: 8),
-                        Text(tab.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
+                        Text(tab.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
                       ]),
                     ),
                     for (final p in kPins)
@@ -325,11 +325,11 @@ class _Card extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
             child: Text(OTab.values.byName(p.tab).label,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: O.ink3)),
           ),
         ]),
         const SizedBox(height: 6),
-        Text(p.name, style: const TextStyle(fontSize: 13, color: O.ink2)),
+        Text(p.name, style: TextStyle(fontSize: 13, color: O.ink2)),
         const SizedBox(height: 2),
         if (v.value.isNotEmpty)
         Text.rich(
@@ -340,8 +340,8 @@ class _Card extends StatelessWidget {
                     fontSize: p.wide && v.unit.isEmpty ? 20 : 28,
                     fontWeight: p.wide && v.unit.isEmpty ? FontWeight.w500 : FontWeight.w300,
                     color: O.ink,
-                    fontFeatures: O.tabular)),
-            if (v.unit.isNotEmpty) TextSpan(text: ' ${v.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
+                    fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+            if (v.unit.isNotEmpty) TextSpan(text: ' ${v.unit}', style: TextStyle(fontSize: 13, color: O.ink3)),
           ]),
           maxLines: g == null ? 2 : 1,
           overflow: TextOverflow.ellipsis,
@@ -361,7 +361,7 @@ class _Card extends StatelessWidget {
         ],
         if (v.sub.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(v.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text(v.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: O.ink3)),
         ],
       ]),
     );
@@ -378,7 +378,7 @@ class _EditRow extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: first ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+        decoration: first ? null : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
         child: Row(children: [
           if (!plus) ...[
             Dot(O.accentOf(p.tab), size: 8, blink: false),
@@ -406,7 +406,7 @@ class _EditRow extends StatelessWidget {
           ),
           if (!plus) ...[
             const SizedBox(width: 6),
-            const Icon(Icons.drag_handle, size: 20, color: O.ink3),
+            Icon(Icons.drag_handle, size: 20, color: O.ink3),
           ],
         ]),
       );

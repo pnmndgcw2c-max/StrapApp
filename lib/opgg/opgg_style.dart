@@ -1,4 +1,4 @@
-// OPGG design tokens — Apple's dark system colours (Paket 11).
+// OPGG design tokens — Apple's system colours, light and dark (Paket 11, Paket 32).
 //
 // Kept separate from `ui2/theme.dart` on purpose: OPGG is its own surface and
 // should not shift when upstream retunes its palette.
@@ -14,51 +14,67 @@ export 'opgg_motion.dart' show Buzz, Press, Reveal, SlideIn, reducedMotion, from
 
 class O {
   O._();
-  // Apple system greys, "Default (Dark)" (Paket 11).
-  static const gray = Color(0xFF8E8E93);
-  static const gray2 = Color(0xFF636366);
-  static const gray3 = Color(0xFF48484A);
-  static const gray4 = Color(0xFF3A3A3C);
-  static const gray5 = Color(0xFF2C2C2E);
-  static const gray6 = Color(0xFF1C1C1E);
 
-  static const bg = gray6; // sheets, text on white
-  static const black = Color(0xFF000000); // page background (Paket 12, like Health)
-  static const well = Color(0xFF000000); // input fields: systemBackground
-  static const tile = gray5;
-  static const pill = gray5;
-  static const line = Color(0xFF38383A); // separator, Health (Paket 12)
-  static const raised = gray4;
-  static const raised2 = gray5;
-  static const ink = Color(0xFFFFFFFF);
-  static const ink2 = Color(0xFFD1D1D6);
-  static const ink3 = gray;
-  static const inkLight = Color(0xFFE5E5EA); // light Gray5, end of white gradients
-  static const dim = gray3; // empty boxes, idle dots
-  static const muted = gray2; // done / paused text
+  /// Paket 32 (Phylax): light or dark, following the iPhone. Set by app.dart
+  /// before the first frame and on every change (then the whole tree is
+  /// rebuilt, see [rebuildAll]). All colours below read it.
+  static bool dark = true;
+  static Color _c(int d, int l) => Color(dark ? d : l);
 
-  // Signal colours, Apple "Default (Dark)".
-  static const green = Color(0xFF30D158);
-  static const orange = Color(0xFFFF9F0A);
-  static const red = Color(0xFFFF453A);
-  static const grey = gray2;
-  static const bar = gray2;
-  static const barEmpty = gray5;
+  // Apple system greys. Dark: "Default (Dark)" (Paket 11). Light: Apple's
+  // light greys; Gray6 is the card (white on the grouped background).
+  static Color get gray => _c(0xFF8E8E93, 0xFF8E8E93);
+  static Color get gray2 => _c(0xFF636366, 0xFFAEAEB2);
+  static Color get gray3 => _c(0xFF48484A, 0xFFC7C7CC);
+  static Color get gray4 => _c(0xFF3A3A3C, 0xFFD1D1D6);
+  static Color get gray5 => _c(0xFF2C2C2E, 0xFFE5E5EA);
+  static Color get gray6 => _c(0xFF1C1C1E, 0xFFFFFFFF);
+
+  static Color get bg => gray6; // sheets, text on white
+  static Color get black => _c(0xFF000000, 0xFFF2F2F7); // page background (grouped)
+  static Color get well => _c(0xFF000000, 0xFFF2F2F7); // input fields
+  static Color get tile => gray5;
+  static Color get pill => gray5;
+  static Color get line => _c(0xFF38383A, 0xFFC6C6C8); // separator
+  static Color get raised => gray4;
+  static Color get raised2 => gray5;
+  static Color get ink => _c(0xFFFFFFFF, 0xFF000000);
+  static Color get ink2 => _c(0xFFD1D1D6, 0xFF3C3C43);
+  static Color get ink3 => _c(0xFF8E8E93, 0xFF6C6C70);
+  static Color get inkLight => _c(0xFFE5E5EA, 0xFF48484A);
+  static Color get dim => gray3; // empty boxes, idle dots
+  static Color get muted => gray2; // done / paused text
+
+  // Signal colours, Apple system colours.
+  static Color get green => _c(0xFF30D158, 0xFF34C759);
+  static Color get orange => _c(0xFFFF9F0A, 0xFFFF9500);
+  static Color get red => _c(0xFFFF453A, 0xFFFF3B30);
+  static Color get grey => gray2;
+  static Color get bar => gray2;
+  static Color get barEmpty => gray5;
+
+  /// Paket 32: the app colour of Phylax (Kallipolis), green; [accentText]
+  /// is the better readable green for coloured text.
+  static Color get accent => green;
+  static Color get accentText => _c(0xFF30DB5B, 0xFF248A3D);
+
+  /// Paket 32: Claude's colour, for the spark on the Orakel button.
+  static const claude = Color(0xFFD97757);
 
   // Tab colours (Paket 11, Jonas 02.12.). The overview stays neutral.
-  static const purple = Color(0xFFBF5AF2); // (Aufgaben until Paket 14)
-  static const brown = Color(0xFFAC8E68); // Aufgaben (Jonas, Paket 14)
-  static const cyan = Color(0xFF64D2FF); // (Fitness until Paket 13)
-  static const fitness = orange; // Fitness (Jonas, Paket 13)
-  static const blue = Color(0xFF0A84FF); // Fokus
-  static const mint = Color(0xFF66D4CF); // Körper
-  static const indigo = Color(0xFF5E5CE6); // Schlaf
-  static const yellow = Color(0xFFFFD60A); // Routinen (Jonas, Paket 17)
-  static const nutrition = green; // Ernährung (Jonas, Paket 16)
-  static const diary = cyan; // Tagebuch (Jonas, Paket 27)
-  static const health = Color(0xFFFF375F); // Gesundheit, Apple Pink (Jonas, Paket 27)
+  static Color get purple => _c(0xFFBF5AF2, 0xFFAF52DE); // (Aufgaben until Paket 14)
+  static Color get brown => _c(0xFFAC8E68, 0xFFA2845E); // Aufgaben (Jonas, Paket 14)
+  static Color get cyan => _c(0xFF64D2FF, 0xFF32ADE6); // (Fitness until Paket 13)
+  static Color get fitness => orange; // Fitness (Jonas, Paket 13)
+  static Color get blue => _c(0xFF0A84FF, 0xFF007AFF); // Fokus
+  static Color get mint => _c(0xFF66D4CF, 0xFF00C7BE); // Körper
+  static Color get indigo => _c(0xFF5E5CE6, 0xFF5856D6); // Schlaf
+  static Color get yellow => _c(0xFFFFD60A, 0xFFFFCC00); // Routinen (Jonas, Paket 17)
+  static Color get nutrition => green; // Ernährung (Jonas, Paket 16)
+  static Color get diary => cyan; // Tagebuch (Jonas, Paket 27)
+  static Color get health => _c(0xFFFF375F, 0xFFFF2D55); // Gesundheit, Apple Pink (Jonas, Paket 27)
 
-  /// Colour of a tab by its id (`OTab.name`); overview/settings → white.
+  /// Colour of a tab by its id (`OTab.name`); overview/settings → [ink].
   static Color accentOf(String tab) => switch (tab) {
         'tasks' => brown,
         'fitness' => fitness,
@@ -74,17 +90,35 @@ class O {
 
   /// Paket 14: colour for what used to be a white surface (bars, sliders,
   /// curves, filled boxes). The tab colour; neutral tabs (Übersicht,
-  /// Einstellungen) get the light system grey instead of white.
+  /// Einstellungen) get the system grey instead.
   static Color tone(Color accent) => accent == ink ? gray : accent;
 
-  /// Paket 14: the selected part of a segmented control or chip row, like
-  /// Apple's dark segmented control (Gray2 with white text).
-  static const sel = gray2;
+  /// Paket 14: the selected part of a segmented control or chip row (dark:
+  /// Gray2 with white text; light: white thumb like Apple's control).
+  static Color get sel => _c(0xFF636366, 0xFFFFFFFF);
 
-  /// Paket 14: tab colour of the top gradient, darkened like Apple Health;
-  /// neutral tabs get Gray5.
-  static Color glow(Color accent) =>
-      accent == ink ? gray5 : Color.lerp(black, accent, .55)!;
+  /// Paket 14: tab colour of the top gradient. Paket 32: the gradient is gone
+  /// (F31); kept for callers, the plain page colour.
+  static Color glow(Color accent) => black;
+
+  /// Paket 32: Apple's serif "New York" for large titles and the rounded
+  /// system font for numbers, as in the Kallipolis mockup. Flutter reaches
+  /// the system fonts by name; where a name is unknown the next one is taken,
+  /// in the end the normal system font.
+  static const serif = '.New York';
+  static const serifFallback = ['New York', 'Iowan Old Style', 'Georgia'];
+  static const rounded = '.SF UI Rounded';
+  static const roundedFallback = ['SF Pro Rounded', '.SF Pro Rounded', '.AppleSystemUIFontRounded'];
+
+  /// Large title (34 pt, New York), as on top of every page in the mockup.
+  static TextStyle get largeTitle => TextStyle(
+      fontFamily: serif,
+      fontFamilyFallback: serifFallback,
+      fontSize: 34,
+      letterSpacing: -0.7,
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+      color: ink);
 
   /// Paket 29a: the only font sizes Delta uses, after Apple's text styles —
   /// Caption 2 11 · Caption 12 · Footnote 13 · Subheadline 15 · Body/Headline
@@ -109,11 +143,28 @@ class O {
         _ => -1.3,
       };
 
-  static const label = TextStyle(
+  static TextStyle get label => TextStyle(
       fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: ink3);
-  static const small = TextStyle(fontSize: 12, color: ink3);
-  static const body = TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: ink);
+  static TextStyle get small => TextStyle(fontSize: 12, color: ink3);
+  static TextStyle get body => TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: ink);
   static const tabular = [FontFeature.tabularFigures()];
+
+  /// Paket 32: body of the floating glass (mockup: light white 62 %, dark
+  /// Gray5 58 %), the shadow under floating pieces, and Material brightness.
+  static Color get glassBody => _c(0x942C2C2E, 0x9EFFFFFF);
+  static Color get shadow => _c(0x99000000, 0x26000000);
+  static Brightness get brightness => dark ? Brightness.dark : Brightness.light;
+}
+
+/// Paket 32: after a light/dark switch every element is built again, so the
+/// colours in [O] are read anew (they are plain getters, no theme lookup).
+void rebuildAll() {
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
 /// The colour of the tab a page belongs to (Paket 11). The shell puts one
@@ -182,7 +233,7 @@ class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key});
   @override
   Widget build(BuildContext context) =>
-      const IgnorePointer(child: ColoredBox(color: O.black));
+      IgnorePointer(child: ColoredBox(color: O.black));
 }
 
 /// A small round status dot.
@@ -253,7 +304,7 @@ class SectionHead extends StatelessWidget {
           Text(label, style: O.label),
           const Spacer(),
           if (hint != null)
-            Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
+            Text(hint!, style: TextStyle(fontSize: 12, color: O.ink2)),
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ]),
       );
@@ -362,7 +413,7 @@ class OButton extends StatelessWidget {
                 : null,
             gradient: primary
                 ? null
-                : const LinearGradient(
+                : LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [O.raised, O.pill],

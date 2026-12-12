@@ -219,19 +219,19 @@ class _OpggWelcomeState extends State<OpggWelcome> {
   Widget _title(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(t,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: O.ink)),
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: O.ink)),
       );
 
   Widget _sub(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 18),
-        child: Text(t, style: const TextStyle(fontSize: 15, height: 1.4, color: O.ink2)),
+        child: Text(t, style: TextStyle(fontSize: 15, height: 1.4, color: O.ink2)),
       );
 
   Widget _link(String t, VoidCallback onTap) => Press(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Center(child: Text(t, style: const TextStyle(fontSize: 15, color: O.ink3))),
+          child: Center(child: Text(t, style: TextStyle(fontSize: 15, color: O.ink3))),
         ),
       );
 
@@ -241,11 +241,11 @@ class _OpggWelcomeState extends State<OpggWelcome> {
           child: Image.asset('assets/images/opgg_mark.png', width: 96, height: 96, excludeFromSemantics: true),
         ),
         const SizedBox(height: 26),
-        const Text('Willkommen bei Delta',
+        Text('Willkommen bei Phylax',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: O.ink)),
         const SizedBox(height: 8),
-        const Text(
+        Text(
             'Deine App für das WHOOP-Band. Ohne Abo; die Daten bleiben auf deinem iPhone und in deinem Notion.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 15, height: 1.4, color: O.ink2)),
@@ -253,7 +253,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: tileDeco(),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('In drei Schritten', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
             SizedBox(height: 4),
             Text('Band koppeln · Profil · Notion und KI (freiwillig)', style: TextStyle(fontSize: 13, color: O.ink3)),
@@ -278,7 +278,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
         Expanded(
           child: ListView(children: [
             _title('Über dich'),
-            const Text(
+            Text(
                 'Für Kalorien, Belastung und Pulszonen. Leer lassen geht, dann steht dort „—“ '
                 'und die Werte, die es braucht, fehlen.',
                 style: TextStyle(fontSize: 13, height: 1.4, color: O.ink3)),
@@ -288,7 +288,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
             _field('Größe', _height, hint: '—', unit: 'cm', number: true, maxLen: 3),
             _field('Gewicht', _weight, hint: '—', unit: 'kg', decimal: true, maxLen: 5),
             const SizedBox(height: 6),
-            const Text('Geschlecht', style: TextStyle(fontSize: 13, color: O.ink3)),
+            Text('Geschlecht', style: TextStyle(fontSize: 13, color: O.ink3)),
             const SizedBox(height: 6),
             Row(children: [
               for (final (v, l) in const [('m', 'Mann'), ('f', 'Frau'), ('other', 'Keine Angabe')])
@@ -319,7 +319,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
                 ),
             ]),
             if (_sex == 'other')
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                     'OpenStrap rechnet Kalorien dann mit dem Mittel, die Belastung wie bei einem Mann.',
@@ -327,7 +327,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
               ),
             if (_profileErr != null) ...[
               const SizedBox(height: 12),
-              Text(_profileErr!, style: const TextStyle(fontSize: 13, color: O.red)),
+              Text(_profileErr!, style: TextStyle(fontSize: 13, color: O.red)),
             ],
           ]),
         ),
@@ -341,10 +341,10 @@ class _OpggWelcomeState extends State<OpggWelcome> {
             _title('Notion und KI'),
             _sub('Beides freiwillig und jederzeit in den Einstellungen nachholbar.'),
             _box([
-              const Text('Notion', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+              Text('Notion', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
               const SizedBox(height: 4),
-              const Text(
-                  'Interne Integration „Delta“ anlegen, eine leere Seite „Delta“ mit ihr verbinden, '
+              Text(
+                  'Interne Integration „Phylax“ anlegen, eine leere Seite „Kallipolis“ mit ihr verbinden, '
                   'dann den Schlüssel hier einfügen.',
                   style: TextStyle(fontSize: 13, height: 1.4, color: O.ink3)),
               const SizedBox(height: 10),
@@ -356,7 +356,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
             ]),
             const SizedBox(height: 12),
             _box([
-              const Text('KI-Berichte', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+              Text('KI-Berichte', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
               const SizedBox(height: 8),
               Seg(
                   labels: [for (final x in kAiPresets) x.label],
@@ -375,7 +375,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
                   primary: false, height: 44, onTap: _aiBusy || _aiOk ? null : _saveAi),
             ]),
             const SizedBox(height: 8),
-            const Text('Die Schlüssel bleiben im Schlüsselbund dieses iPhones.',
+            Text('Die Schlüssel bleiben im Schlüsselbund dieses iPhones.',
                 style: TextStyle(fontSize: 12, color: O.ink3)),
           ]),
         ),
@@ -403,7 +403,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         hintText: hint,
-        hintStyle: const TextStyle(color: O.ink3, fontSize: 15),
+        hintStyle: TextStyle(color: O.ink3, fontSize: 15),
         filled: true,
         fillColor: O.well,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -414,7 +414,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
         obscureText: true,
         autocorrect: false,
         enableSuggestions: false,
-        style: const TextStyle(color: O.ink, fontSize: 15),
+        style: TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         decoration: _deco(hint),
       );
@@ -428,7 +428,7 @@ class _OpggWelcomeState extends State<OpggWelcome> {
         height: 50,
         decoration: tileDeco(r: 12),
         child: Row(children: [
-          Text(label, style: const TextStyle(fontSize: 15, color: O.ink)),
+          Text(label, style: TextStyle(fontSize: 15, color: O.ink)),
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
@@ -445,19 +445,19 @@ class _OpggWelcomeState extends State<OpggWelcome> {
                 if (decimal) FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                 if (maxLen != null) LengthLimitingTextInputFormatter(maxLen),
               ],
-              style: const TextStyle(color: O.ink, fontSize: 15),
+              style: TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: const TextStyle(color: O.ink3, fontSize: 15),
+                hintStyle: TextStyle(color: O.ink3, fontSize: 15),
               ),
             ),
           ),
           if (unit != null) ...[
             const SizedBox(width: 6),
-            Text(unit, style: const TextStyle(fontSize: 15, color: O.ink3)),
+            Text(unit, style: TextStyle(fontSize: 15, color: O.ink3)),
           ],
         ]),
       );

@@ -191,7 +191,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                   sub: _backupSub(app),
                   act: (_backupLabel(app.backupCadence), () => _cycleBackup(app))),
               _row('Jetzt sichern',
-                  sub: 'Kopie aller Band-Daten auf diesem iPhone (Dateien-App → Delta → OpenStrap Backups); weg, wenn die App gelöscht wird',
+                  sub: 'Kopie aller Band-Daten auf diesem iPhone (Dateien-App → Phylax → OpenStrap Backups); weg, wenn die App gelöscht wird',
                   act: (_backingUp ? 'Sichert …' : 'Sichern', _backingUp ? null : () => _backupNow(app))),
               _row('Open Food Facts',
                   sub: 'Lebensmittel und Barcodes online nachschlagen (Ernährung)',
@@ -242,7 +242,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                           : 'jeder Eintrag landet in „$kLogTitle“',
                   toggle: (n.logToNotion, n.configured ? (v) => n.logToNotion = v : null)),
               if (n.log.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(14),
                   child: Text('Noch keine Syncs.', style: O.small),
                 )
@@ -274,14 +274,14 @@ class _OpggSettingsState extends State<OpggSettings> {
                   constraints: const BoxConstraints(maxHeight: 280),
                   decoration: BoxDecoration(color: O.well, borderRadius: BorderRadius.circular(10)),
                   child: _logLines!.isEmpty
-                      ? const Text('Noch keine Einträge.', style: O.small)
+                      ? Text('Noch keine Einträge.', style: O.small)
                       : ListView(
                           reverse: true,
                           shrinkWrap: true,
                           children: [
                             for (final l in _logLines!.reversed)
                               Text(l,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 11, height: 1.35, color: O.ink3, fontFamily: 'Menlo')),
                           ],
                         ),
@@ -293,8 +293,8 @@ class _OpggSettingsState extends State<OpggSettings> {
                   act: ('Wechseln', _toOldUi)),
             ]),
             const SizedBox(height: 26),
-            const Center(
-              child: Text('Delta · nicht mit WHOOP verbunden oder verwandt',
+            Center(
+              child: Text('Phylax · nicht mit WHOOP verbunden oder verwandt',
                   style: TextStyle(fontSize: 11, color: O.ink3)),
             ),
           ],
@@ -316,9 +316,9 @@ class _OpggSettingsState extends State<OpggSettings> {
         padding: const EdgeInsets.all(14),
         decoration: tileDeco(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text(
-              '1. Auf notion.so/profile/integrations eine interne Integration „Delta“ anlegen.\n'
-              '2. In Notion eine leere Seite „Delta“ anlegen und über „…“ → Verbindungen '
+          Text(
+              '1. Auf notion.so/profile/integrations eine interne Integration „Phylax“ anlegen.\n'
+              '2. In Notion eine leere Seite „Kallipolis“ anlegen und über „…“ → Verbindungen '
               'mit der Integration verbinden.\n'
               '3. Den „Secret“-Schlüssel hier einfügen.',
               style: TextStyle(fontSize: 13, color: O.ink2, height: 1.45)),
@@ -326,7 +326,7 @@ class _OpggSettingsState extends State<OpggSettings> {
           _field(_key, 'ntn_… oder secret_…', obscure: true),
           if (_err != null) ...[
             const SizedBox(height: 10),
-            Text(_err!, style: const TextStyle(fontSize: 12, color: O.red)),
+            Text(_err!, style: TextStyle(fontSize: 12, color: O.red)),
           ],
           const SizedBox(height: 12),
           OButton(_busy ? 'Verbinde …' : 'Verbinden & Tabellen anlegen',
@@ -356,7 +356,7 @@ class _OpggSettingsState extends State<OpggSettings> {
       );
 
   Widget _connected(NotionStore n, SyncState s) => _card([
-        _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'Delta'}“', syncLabel(s, n)),
+        _line(Dot(syncColor(s)), 'Verbunden mit „${n.pageTitle ?? 'Phylax'}“', syncLabel(s, n)),
         // Paket 8a: the tables one below the other; tapping opens the table in
         // Notion. A table that does not exist yet shows "—".
         for (final (title, ds, sub) in [
@@ -423,7 +423,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                     : other
                         ? 'In OpenStrap ist ein anderer Anbieter eingestellt'
                         : 'Noch kein Schlüssel',
-                style: const TextStyle(fontSize: 13, color: O.ink)),
+                style: TextStyle(fontSize: 13, color: O.ink)),
           ),
         ]),
         const SizedBox(height: 12),
@@ -450,7 +450,7 @@ class _OpggSettingsState extends State<OpggSettings> {
               child: OButton('Modelle', primary: false, height: 48, onTap: _aiBusy ? null : () => _pickModel(cfg))),
         ]),
         const SizedBox(height: 6),
-        const Text(
+        Text(
             'Alle Anbieter bekommen dieselbe Vorlage mit deinen Werten. Der Schlüssel bleibt im '
             'Schlüsselbund dieses iPhones. Ein Bericht wird nur geschrieben, wenn du auf den Stift tippst.',
             style: TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
@@ -473,7 +473,7 @@ class _OpggSettingsState extends State<OpggSettings> {
                         ? null
                         : () async {
                             if (!await _confirm('Schlüssel löschen?',
-                                'Danach schreibt Delta keine Berichte mehr, bis du einen neuen einträgst.', 'Löschen')) {
+                                'Danach schreibt Phylax keine Berichte mehr, bis du einen neuen einträgst.', 'Löschen')) {
                               return;
                             }
                             try {
@@ -529,8 +529,8 @@ class _OpggSettingsState extends State<OpggSettings> {
         child: ListView(children: [
           for (final id in ids)
             ListTile(
-              title: Text(id, style: const TextStyle(fontSize: 15, color: O.ink)),
-              trailing: id == _aiModel.text ? const Icon(Icons.check, size: 18, color: O.ink2) : null,
+              title: Text(id, style: TextStyle(fontSize: 15, color: O.ink)),
+              trailing: id == _aiModel.text ? Icon(Icons.check, size: 18, color: O.ink2) : null,
               onTap: () => Navigator.of(c).pop(id),
             ),
         ]),
@@ -590,7 +590,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         _exported = res.hasFailures ? 'Export fehlgeschlagen' : 'Noch nichts zu exportieren';
       } else {
         await Share.shareXFiles([for (final p in res.paths) XFile(p)],
-            subject: 'Delta Export', sharePositionOrigin: origin);
+            subject: 'Phylax Export', sharePositionOrigin: origin);
         _exported = '${res.paths.length} CSV-Dateien um ${hhmm(DateTime.now())}'
             '${res.hasFailures ? ' (${res.failed.length} fehlgeschlagen)' : ''}';
       }
@@ -767,8 +767,8 @@ class _OpggSettingsState extends State<OpggSettings> {
   Future<void> _toOldUi() async {
     final ok = await _confirm(
         'Zur alten Oberfläche wechseln?',
-        'Delta zeigt dann OpenStraps eigene Oberfläche. Band, Daten und Notion bleiben, wie sie sind. '
-            'Zurück zu Delta: App ganz schließen (im App-Umschalter nach oben wischen) und neu öffnen.',
+        'Phylax zeigt dann OpenStraps eigene Oberfläche. Band, Daten und Notion bleiben, wie sie sind. '
+            'Zurück zu Phylax: App ganz schließen (im App-Umschalter nach oben wischen) und neu öffnen.',
         'Wechseln');
     if (!ok) return;
     NotionStore.instance.addLog('App', true, 'Notausgang: alte Oberfläche bis zum Neustart');
@@ -816,7 +816,7 @@ class _OpggSettingsState extends State<OpggSettings> {
       OToast.instance.show('Noch kein Log vorhanden');
       return;
     }
-    await Share.shareXFiles([XFile(path)], subject: 'Delta Log', sharePositionOrigin: origin);
+    await Share.shareXFiles([XFile(path)], subject: 'Phylax Log', sharePositionOrigin: origin);
   }
 
   // ── building blocks ──
@@ -826,13 +826,13 @@ class _OpggSettingsState extends State<OpggSettings> {
         context: context,
         builder: (d) => AlertDialog(
           backgroundColor: O.tile,
-          title: Text(title, style: const TextStyle(fontSize: 17, color: O.ink)),
-          content: Text(body, style: const TextStyle(color: O.ink2)),
+          title: Text(title, style: TextStyle(fontSize: 17, color: O.ink)),
+          content: Text(body, style: TextStyle(color: O.ink2)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(d).pop(false),
-                child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
-            TextButton(onPressed: () => Navigator.of(d).pop(true), child: Text(yes, style: const TextStyle(color: O.red))),
+                child: Text('Abbrechen', style: TextStyle(color: O.ink3))),
+            TextButton(onPressed: () => Navigator.of(d).pop(true), child: Text(yes, style: TextStyle(color: O.red))),
           ],
         ),
       ) ==
@@ -843,13 +843,13 @@ class _OpggSettingsState extends State<OpggSettings> {
         obscureText: obscure,
         autocorrect: false,
         enableSuggestions: false,
-        style: const TextStyle(color: O.ink, fontSize: 15),
+        style: TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         decoration: InputDecoration(
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           hintText: hint,
-          hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+          hintStyle: TextStyle(color: O.ink3, fontSize: 13),
           filled: true,
           fillColor: O.well,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -865,7 +865,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         decoration: tileDeco(),
         child: Column(children: [
           for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+            if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
             rows[i],
           ],
         ]),
@@ -876,7 +876,7 @@ class _OpggSettingsState extends State<OpggSettings> {
         child: Row(children: [
           lead,
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: O.ink))),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 13, color: O.ink))),
           if (trailing != null)
             Padding(
               padding: const EdgeInsets.only(left: 8),
@@ -898,10 +898,10 @@ class _OpggSettingsState extends State<OpggSettings> {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: O.ink)),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: O.ink)),
               if (sub != null) ...[
                 const SizedBox(height: 2),
-                Text(sub, style: const TextStyle(fontSize: 11, height: 1.35, color: O.ink3)),
+                Text(sub, style: TextStyle(fontSize: 11, height: 1.35, color: O.ink3)),
               ],
             ]),
           ),
@@ -959,7 +959,7 @@ class _Switch extends StatelessWidget {
                 child: Container(
                   width: 20,
                   height: 20,
-                  decoration: const BoxDecoration(color: O.ink, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: O.ink, shape: BoxShape.circle),
                 ),
               ),
             ),

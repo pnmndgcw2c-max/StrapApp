@@ -193,15 +193,15 @@ class _Bio extends StatelessWidget {
       arrow = r.v > u * 1.03 ? '↑' : r.v < u * .97 ? '↓' : '→';
     }
     return Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-      SizedBox(width: 74, child: Text(label, style: const TextStyle(fontSize: 12, color: O.ink3))),
+      SizedBox(width: 74, child: Text(label, style: TextStyle(fontSize: 12, color: O.ink3))),
       Text(r == null ? '—' : '${r.v.round()}',
-          style: const TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
-      Text(' $unit $arrow', style: const TextStyle(fontSize: 12, color: O.ink2)),
+          style: TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+      Text(' $unit $arrow', style: TextStyle(fontSize: 12, color: O.ink2)),
       const Spacer(),
       if (u != null)
         Flexible(
           child: Text('üblich ${u.round()}',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: O.ink3)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: O.ink3)),
         ),
     ]);
   }
@@ -258,7 +258,7 @@ Widget _bars(List<double?> vs, Color color, {double? goal}) => Column(children: 
         for (final d in _days(vs.length))
           Expanded(
               child: Text(kWd[d.weekday - 1].substring(0, 1),
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: O.ink3))),
       ]),
     ]);
 
@@ -363,14 +363,14 @@ Widget _ring(double? part, Color color, String inner, String label) => Column(ch
             child: Center(
               child: Text(inner,
                   maxLines: 1,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             ),
           ),
         ),
       ),
       if (label.isNotEmpty) ...[
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: O.ink3)),
+        Text(label, style: TextStyle(fontSize: 11, color: O.ink3)),
       ],
     ]);
 
@@ -387,7 +387,7 @@ class _WeekRing extends StatelessWidget {
       const SizedBox(width: 12),
       Expanded(
         child: Text(goal == null ? '$n diese Woche' : '$n von ${goal.round()}',
-            style: const TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
+            style: TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
       ),
     ]);
   }
@@ -442,7 +442,7 @@ class _MoodWeek extends StatelessWidget {
         for (final d in _days(7))
           Expanded(
               child: Text(kWd[d.weekday - 1].substring(0, 1),
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: O.ink3))),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: O.ink3))),
       ]),
     ]);
   }
@@ -490,7 +490,7 @@ class _DueToday extends StatelessWidget {
     final due = [for (final t in n.tasks) if (t.due != null && t.due!.isBefore(end)) t]
       ..sort((a, b) => a.due!.compareTo(b.due!));
     if (!n.configured || due.isEmpty) {
-      return const Align(
+      return Align(
           alignment: Alignment.topLeft,
           child: Text('Heute ist nichts fällig.', style: TextStyle(fontSize: 13, color: O.ink2)));
     }
@@ -519,13 +519,13 @@ class _DueToday extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
                 child: Text(t.name,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, color: O.ink))),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: O.ink))),
             if (t.due!.isBefore(_today()))
-              const Text('überfällig', style: TextStyle(fontSize: 11, color: O.ink3)),
+              Text('überfällig', style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
         ),
       if (due.length > 3)
-        Text('+${due.length - 3} weitere', style: const TextStyle(fontSize: 11, color: O.ink3)),
+        Text('+${due.length - 3} weitere', style: TextStyle(fontSize: 11, color: O.ink3)),
     ]);
   }
 }
@@ -604,19 +604,19 @@ class _RunningTrainingCardState extends State<RunningTrainingCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Training läuft · $n ${n == 1 ? 'Satz' : 'Sätze'}',
-                              style: const TextStyle(fontSize: 13, color: O.ink2)),
+                              style: TextStyle(fontSize: 13, color: O.ink2)),
                           const SizedBox(height: 2),
                           Text(big,
                               style: TextStyle(
                                   fontSize: 28, letterSpacing: -0.5,
                                   fontWeight: FontWeight.w300,
                                   color: left != null && left <= 0 ? c : O.ink,
-                                  fontFeatures: O.tabular)),
+                                  fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                         ]),
                   ),
                   Text(small, style: O.small),
                   const SizedBox(width: 6),
-                  const Icon(Icons.chevron_right, size: 18, color: O.ink3),
+                  Icon(Icons.chevron_right, size: 18, color: O.ink3),
                 ]),
               ),
             ),

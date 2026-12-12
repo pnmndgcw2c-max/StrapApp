@@ -37,7 +37,7 @@ class _ScanSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Expanded(
+              Expanded(
                 child: Text('Barcode scannen',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: O.ink)),
               ),
@@ -50,8 +50,8 @@ class _ScanSheet extends StatelessWidget {
                   child: Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(color: O.raised, shape: BoxShape.circle),
-                    child: const Icon(Icons.close_rounded, size: 18, color: O.ink2),
+                    decoration: BoxDecoration(color: O.raised, shape: BoxShape.circle),
+                    child: Icon(Icons.close_rounded, size: 18, color: O.ink2),
                   ),
                 ),
               ),
@@ -86,7 +86,7 @@ class _ScanSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
                 'Den Strichcode in den Rahmen halten. Gespeichert wird nichts, gelesen werden nur die Ziffern.',
                 style: TextStyle(fontSize: 13, height: 1.4, color: O.ink3)),
           ]),
@@ -107,18 +107,18 @@ class _CameraProblem extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Icon(Icons.no_photography_outlined, size: 34, color: O.ink3),
+          Icon(Icons.no_photography_outlined, size: 34, color: O.ink3),
           const SizedBox(height: 12),
           Text(denied ? 'Kein Zugriff auf die Kamera' : 'Die Kamera startet nicht',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
           const SizedBox(height: 6),
           Text(
               denied
-                  ? 'Zum Scannen braucht Delta die Kamera. Erlauben in den iPhone-Einstellungen → Delta → Kamera.'
+                  ? 'Zum Scannen braucht Phylax die Kamera. Erlauben in den iPhone-Einstellungen → Phylax → Kamera.'
                   : 'Dieses iPhone hat die Kamera für den Scanner nicht geöffnet.',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, height: 1.4, color: O.ink3)),
+              style: TextStyle(fontSize: 13, height: 1.4, color: O.ink3)),
           const SizedBox(height: 16),
           SizedBox(
             width: 200,

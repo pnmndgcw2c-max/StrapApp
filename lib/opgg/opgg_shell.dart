@@ -197,6 +197,7 @@ class _OpggShellState extends State<OpggShell> {
       setState(() {
         _closePops();
         _menu = true;
+        _set = true;
         _bandPop = true;
       });
     }
@@ -342,7 +343,6 @@ class _OpggShellState extends State<OpggShell> {
         _set = true;
       });
 
-  void _toggleSettings() => setState(() => _set = !_set);
 
   /// Paket 8 (13): at midnight the pages are built again, so tasks finished
   /// yesterday leave the list even when nothing else changes.
@@ -518,10 +518,8 @@ class _OpggShellState extends State<OpggShell> {
                 : const ['Heute', 'Verlauf'];
     final todos = _todos(app);
     final mq = MediaQuery.of(context);
-    final head = mq.padding.top + 48;
-    final glyph = _set
-        ? 'settings'
-            : _tab.name;
+    // Paket 32: taller header for the serif title and the Notion button.
+    final head = mq.padding.top + 56;
 
     return Scaffold(
       backgroundColor: O.black,
@@ -538,13 +536,13 @@ class _OpggShellState extends State<OpggShell> {
             removeBottom: true,
             child: PageInsets(
             top: head,
-            bottom: 80,
+            bottom: 150, // Paket 32: room for the tab bar and the page dots
             child: FutureBuilder<OpggDay>(
               future: _data,
               builder: (c, snap) {
                 final d = snap.data;
                 if (d == null) {
-                  return const Center(
+                  return Center(
                       child: CircularProgressIndicator(color: O.ink3, strokeWidth: 2));
                 }
                 return _body(d, app);
@@ -555,12 +553,15 @@ class _OpggShellState extends State<OpggShell> {
         ),
         // Paket 29b: soft edges where the page runs under the header and the
         // bottom buttons (iOS scroll edge), only while something is there.
-        Positioned.fill(child: ScrollEdges(top: head, scrolled: _glowY, after: _after)),
+        Positioned.fill(child: ScrollEdges(top: head, scrolled: _glowY, after: _after, bottom: 150)),
         _TopBar(
           settings: false,
           title: _tab.label,
           app: app,
           onProfile: _profile,
+          // Paket 32: the Notion button opens the settings with Band and Sync.
+          onNotion: _settings,
+          sync: _notion.state,
         ),
         if (_focus.reminderDue && !_menu && !_prof)
           Positioned(
@@ -579,7 +580,7 @@ class _OpggShellState extends State<OpggShell> {
           ),
         if (pages.length > 1 && !_menu && !_prof && !_dictOpen)
           Positioned(
-            bottom: 30,
+            bottom: 98, // Paket 32: above the tab bar
             left: 0,
             right: 0,
             child: Center(
@@ -598,9 +599,10 @@ class _OpggShellState extends State<OpggShell> {
             child: _TabList(
                     key: const ValueKey('tabs'),
                     current: _tab,
-                    settingsOpen: _set,
+                    settingsOpen: true,
                     onPick: _go,
-                    onSettings: _toggleSettings,
+                    // Paket 32: the tab list is only the settings now; × closes.
+                    onSettings: () => setState(_closePops),
                     focus: _focus.phase,
                     todos: todos,
                     // Paket 13: Band and Sync live only here now, top left.
@@ -623,8 +625,8 @@ class _OpggShellState extends State<OpggShell> {
                           Dot(_holdBand ? O.orange : bandState(app).color),
                           const SizedBox(width: 6),
                           Text('Band${battShort(_batt) == null ? '' : ' · ${battShort(_batt)}'}',
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2, fontFeatures: O.tabular)),
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                         ],
                       ),
                       const SizedBox(width: 8),
@@ -644,7 +646,7 @@ class _OpggShellState extends State<OpggShell> {
                         children: [
                           Dot(_holdSync ? O.orange : syncColor(_notion.state)),
                           const SizedBox(width: 6),
-                          const Text('Sync',
+                          Text('Sync',
                               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink2)),
                           // Paket 8a: while an entry can still be taken back,
                           // the pill carries the undo mark; its popover offers
@@ -652,7 +654,7 @@ class _OpggShellState extends State<OpggShell> {
                           ListenableBuilder(
                             listenable: OToast.instance,
                             builder: (_, __) => OToast.instance.canUndo
-                                ? const Padding(
+                                ? Padding(
                                     padding: EdgeInsets.only(left: 6),
                                     child: Icon(Icons.undo_rounded, size: 14, color: O.orange),
                                   )
@@ -698,38 +700,19 @@ class _OpggShellState extends State<OpggShell> {
                 : const SizedBox.shrink(key: ValueKey('none')),
           ),
         ),
-        // Paket 10: in the settings both buttons below go away; the × at the
-        // top leads back to the tab list.
-        // Paket 13: no mic in the tab list.
+        // Paket 32: tab bar and Orakel button at the bottom, instead of the
+        // mic (left) and the round button (right). Hidden in the settings.
         if (!_menu)
-        Positioned(
-          left: 20,
-          bottom: 24,
-          child: _MicButton(
-              open: _micOn, onDown: _micDown, onUp: _micUp, accent: O.accentOf(_tab.name)),
-        ),
-        if (!(_menu && _set))
-        Positioned(
-          right: 20,
-          bottom: 24,
-          child: _NavButton(
-            glyph: glyph,
-            accent: _set ? O.ink : O.accentOf(_tab.name),
-            open: _menu,
-            todo: todos.isNotEmpty,
-            label: _menu
-                ? 'Tab-Liste schließen'
-                : '${_tab.label} – Tabs zeigen'
-                    '${todos.isEmpty ? '' : ', ${todos.length} offen'}',
-            onTap: () => setState(() {
-              final v = !_menu;
-              // × leads back to the last tab, also from the settings (8a/11).
-              _set = false;
-              _closePops();
-              _menu = v;
-            }),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 24,
+            child: Row(children: [
+              Expanded(child: _TabBar(current: _tab, onPick: _go, todos: todos)),
+              const SizedBox(width: 10),
+              _Orakel(open: _micOn, onDown: _micDown, onUp: _micUp),
+            ]),
           ),
-        ),
         // Paket 20a: the profile grows out of the profile button top left.
         Positioned.fill(
           child: Reveal(
@@ -790,12 +773,9 @@ class _OpggShellState extends State<OpggShell> {
           child: TabAccent(
           color: O.accentOf(_tab.name),
           tab: _tab.name,
-          // Paket 14: gradient in the tab colour at the top, like Apple
-          // Health; it moves up with the page being scrolled.
+          // Paket 32 (F31): no gradient at the top any more — it jumped on
+          // a swipe, and the Kallipolis look has plain pages.
           child: Stack(children: [
-          Positioned.fill(
-            child: _TopGlow(color: O.glow(O.accentOf(_tab.name)), offset: _glowY),
-          ),
           // Paket 29b: page length changes (data arriving, cards folding
           // open) update the bottom edge without a scroll.
           NotificationListener<ScrollMetricsNotification>(
@@ -910,40 +890,6 @@ class ScrollEdges extends StatelessWidget {
       );
 }
 
-/// Paket 14: gradient at the top of a tab like Apple Health — the darkened tab
-/// colour behind the status bar and the tab name, running out into black. It
-/// belongs to the page: scrolled down, it moves up out of sight, and comes
-/// back when scrolled up again.
-class _TopGlow extends StatelessWidget {
-  final Color color;
-  final ValueListenable<double> offset;
-  const _TopGlow({required this.color, required this.offset});
-  static const _h = 300.0;
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: ValueListenableBuilder<double>(
-          valueListenable: offset,
-          builder: (_, y, child) {
-            final up = y.clamp(0.0, _h);
-            if (up >= _h) return const SizedBox.shrink();
-            return Stack(children: [
-              Positioned(top: -up, left: 0, right: 0, height: _h, child: child!),
-            ]);
-          },
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [color, color.withValues(alpha: .55), color.withValues(alpha: 0)],
-                stops: const [0, .45, 1],
-              ),
-            ),
-          ),
-        ),
-      );
-}
-
 /// A freshly picked tab fades in over 160 ms instead of popping in (F20).
 class _FadeIn extends StatefulWidget {
   final Widget child;
@@ -1037,17 +983,23 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
 }
 
 /// Floating, see-through header (Paket 7a): profile button and the tab name
-/// on the left, Band and Sync on the right. Nothing else.
+/// on the left. Paket 32: the name in New York like the Kallipolis mockup,
+/// and on the right the glass Notion button (opens the settings with Band
+/// and Sync; its dot shows the sync state, orange while an entry can still
+/// be taken back).
 class _TopBar extends StatelessWidget {
   final bool settings; // settings page: title only, no profile
   final String title;
   final AppState app;
-  final VoidCallback onProfile;
+  final VoidCallback onProfile, onNotion;
+  final SyncState sync;
   const _TopBar({
     required this.settings,
     required this.title,
     required this.app,
     required this.onProfile,
+    required this.onNotion,
+    required this.sync,
   });
 
   @override
@@ -1061,9 +1013,9 @@ class _TopBar extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 48,
+          height: 56,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
             child: Row(children: [
               if (!settings) ...[
               Semantics(
@@ -1078,11 +1030,11 @@ class _TopBar extends StatelessWidget {
                     width: 40,
                     height: 40,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: O.gray5, shape: BoxShape.circle),
                     child: initial == null
-                        ? const Icon(Icons.person_rounded, size: 20, color: O.ink)
+                        ? Icon(Icons.person_rounded, size: 20, color: O.ink)
                         : Text(initial,
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
                   ),
                 ),
               ),
@@ -1092,12 +1044,53 @@ class _TopBar extends StatelessWidget {
                 child: Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 20,
+                    style: TextStyle(
+                        fontFamily: O.serif,
+                        fontFamilyFallback: O.serifFallback,
+                        fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        color: O.ink,
-                        shadows: [Shadow(color: Color(0x73000000), blurRadius: 10, offset: Offset(0, 2))])),
+                        letterSpacing: O.trackOf(28),
+                        color: O.ink)),
+              ),
+              Semantics(
+                button: true,
+                label: 'Notion, Band und Einstellungen',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: onNotion,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Glass(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: Text('N',
+                            style: TextStyle(
+                                fontFamily: O.serif,
+                                fontFamilyFallback: O.serifFallback,
+                                fontSize: 20,
+                                letterSpacing: O.trackOf(20),
+                                fontWeight: FontWeight.w700,
+                                color: O.ink)),
+                      ),
+                    ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: ListenableBuilder(
+                        listenable: OToast.instance,
+                        builder: (_, __) => Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: OToast.instance.canUndo ? O.orange : syncColor(sync),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: O.black, width: 2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
               ),
             ]),
           ),
@@ -1155,98 +1148,138 @@ class _Dots extends StatelessWidget {
       );
 }
 
-/// Round button at the bottom right: the current tab's symbol (× while the
-/// tab list is open), orange dot when something is open (to-dos).
-class _NavButton extends StatelessWidget {
-  final String glyph, label;
-  final Color accent; // Paket 12: only the to-do dot in the open tab's colour, symbol white
-  final bool open, todo;
-  final VoidCallback onTap;
-  const _NavButton(
-      {required this.glyph, required this.accent, required this.label, required this.open, required this.todo, required this.onTap});
+/// Paket 32 (Phylax): tab bar at the bottom, as in the Kallipolis mockup —
+/// one glass capsule with symbol over name. More tabs than fit, so for now it
+/// scrolls sideways (Jonas, 12.12.); the open tab sits on a light fill in its
+/// colour and is scrolled into view. It replaces the round button and the tab
+/// list.
+class _TabBar extends StatefulWidget {
+  final OTab current;
+  final ValueChanged<OTab> onPick;
+  final Map<OTab, String> todos;
+  const _TabBar({required this.current, required this.onPick, required this.todos});
   @override
-  Widget build(BuildContext context) {
-    final inner = Stack(children: [
-              Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  child: open
-                      ? const Icon(Icons.close_rounded, key: ValueKey('x'), size: 22, color: O.ink)
-                      : Glyph(glyph, key: ValueKey(glyph), size: 22, color: O.ink),
-                ),
-              ),
-            ]);
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        // Paket 13: as × (tab list open) solid grey instead of glass.
-        // Paket 14: the to-do dot sits on the edge of the button (top right,
-        // half over the rim), like a badge on iOS — no longer inside.
-        child: Stack(clipBehavior: Clip.none, children: [
-          open
-              ? Container(
-                  width: 56,
-                  height: 56,
-                  decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
-                  child: inner)
-              : Glass(width: 56, height: 56, child: inner),
-          if (todo && !open)
-            Positioned(
-              top: 1,
-              right: 1,
-              child: Container(
-                width: 13,
-                height: 13,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: O.black, width: 2),
-                ),
-              ),
-            ),
-        ]),
-      ),
-    );
-  }
+  State<_TabBar> createState() => _TabBarState();
 }
 
-/// Mic button at the bottom left (Paket 7c): Milchglas, light while dictating.
-class _MicButton extends StatelessWidget {
-  final bool open;
-  final VoidCallback onDown, onUp; // Paket 13: hold to speak
-  final Color accent; // Paket 14: lights up in the tab colour instead of white
-  const _MicButton({required this.open, required this.onDown, required this.onUp, required this.accent});
+class _TabBarState extends State<_TabBar> {
+  final _keys = {for (final t in OTab.values) t: GlobalKey()};
+
   @override
-  Widget build(BuildContext context) {
-    const stroke = '#ffffff';
+  void initState() {
+    super.initState();
+    _show();
+  }
+
+  @override
+  void didUpdateWidget(_TabBar old) {
+    super.didUpdateWidget(old);
+    if (old.current != widget.current) _show();
+  }
+
+  void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _keys[widget.current]?.currentContext;
+        if (c != null && mounted) {
+          Scrollable.ensureVisible(c,
+              alignment: .5, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+        }
+      });
+
+  @override
+  Widget build(BuildContext context) => Glass(
+        height: 62,
+        press: false,
+        padding: const EdgeInsets.all(4),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(27),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [for (final t in OTab.values) _item(t)]),
+          ),
+        ),
+      );
+
+  Widget _item(OTab t) {
+    final sel = t == widget.current;
+    final todo = widget.todos[t];
+    final col = sel ? O.tone(O.accentOf(t.name)) : O.ink;
     return Semantics(
+      key: _keys[t],
       button: true,
-      toggled: open,
-      label: open ? 'Diktat schließen' : 'Zum Diktieren gedrückt halten',
-      // Paket 13: press and hold to speak, let go to see what was heard.
-      child: Listener(
-        onPointerDown: (_) => onDown(),
-        onPointerUp: (_) => onUp(),
-        onPointerCancel: (_) => onUp(),
-        child: Glass(
-          width: 56,
-          height: 56,
-          color: open ? O.tone(accent).withValues(alpha: .85) : const Color(0x14FFFFFF),
-          child: Center(
-            child: SvgPicture.string(
-              '<svg viewBox="0 0 24 24" fill="none" stroke="$stroke" stroke-width="2" stroke-linecap="round" '
-              'stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/>'
-              '<path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
-              width: 22,
-              height: 22,
-            ),
+      selected: sel,
+      label: todo == null ? t.label : '${t.label}, $todo',
+      excludeSemantics: true,
+      child: Press(
+        shrink: true,
+        onTap: () => widget.onPick(t),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 72,
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          decoration: BoxDecoration(
+            color: sel ? O.gray.withValues(alpha: O.dark ? .32 : .16) : O.gray.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(27),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                Glyph(t.name, size: 24, color: col),
+                // To-dos: a small dot in the tab colour, like a badge.
+                if (todo != null)
+                  Positioned(
+                    top: -2,
+                    right: -5,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(color: O.accentOf(t.name), shape: BoxShape.circle),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 2),
+              Text(t.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: sel ? FontWeight.w700 : FontWeight.w500, color: col)),
+            ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// Paket 32: the Orakel button (Kallipolis: KI and dictation in every app),
+/// round glass with the Claude spark, bottom right. Hold to speak, let go to
+/// see what was heard (the mic button of Paket 13, moved and renamed).
+class _Orakel extends StatelessWidget {
+  final bool open;
+  final VoidCallback onDown, onUp;
+  const _Orakel({required this.open, required this.onDown, required this.onUp});
+  static String _spark(String c) =>
+      '<svg viewBox="0 0 24 24" fill="none" stroke="$c" stroke-width="2.6" stroke-linecap="round">'
+      '<path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3 5.3 18.7"/></svg>';
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        toggled: open,
+        label: open ? 'Diktat schließen' : 'Orakel: zum Diktieren gedrückt halten',
+        child: Listener(
+          onPointerDown: (_) => onDown(),
+          onPointerUp: (_) => onUp(),
+          onPointerCancel: (_) => onUp(),
+          child: Glass(
+            width: 62,
+            height: 62,
+            color: open ? O.claude.withValues(alpha: .9) : null,
+            child: Center(
+              child: SvgPicture.string(_spark(open ? '#FFFFFF' : '#D97757'), width: 26, height: 26),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Tab list (full screen over the open tab, Paket 12): gear → settings, then one card per tab.
@@ -1338,19 +1371,15 @@ class _TabList extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
-                      child: settingsOpen
-                          ? const Text('Einstellungen',
-                              key: ValueKey('t'),
-                              style: TextStyle(
-                                  fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: O.ink))
-                          : KeyedSubtree(key: const ValueKey('p'), child: pills),
+                      // Paket 32: Band and Sync stay on top of the settings.
+                      child: KeyedSubtree(key: const ValueKey('p'), child: pills),
                     ),
                   ),
                 ),
                 Semantics(
                   button: true,
                   selected: settingsOpen,
-                  label: settingsOpen ? 'Einstellungen schließen, zurück zur Tab-Liste' : 'Einstellungen',
+                  label: settingsOpen ? 'Einstellungen schließen' : 'Einstellungen',
                   child: Press(
                     shrink: true, // Paket 20b
                     onTap: onSettings,
@@ -1359,10 +1388,10 @@ class _TabList extends StatelessWidget {
                     child: Container(
                       width: 44,
                       height: 44,
-                      decoration: const BoxDecoration(color: O.gray5, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: O.gray5, shape: BoxShape.circle),
                       child: Center(
                           child: settingsOpen
-                              ? const Icon(Icons.close, size: 20, color: O.ink)
+                              ? Icon(Icons.close, size: 20, color: O.ink)
                               : const Glyph('settings', size: 18)),
                     ),
                   ),
@@ -1411,7 +1440,7 @@ class _TabList extends StatelessWidget {
             Text(t.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
           ]),
         ),
       ),
@@ -1465,7 +1494,7 @@ class _BandPopover extends StatelessWidget {
               Dot(band.color, size: 8),
               const SizedBox(width: 7),
               Text('Band ${band.label}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
             ]),
             const SizedBox(height: 8),
             Row(children: [
@@ -1476,9 +1505,9 @@ class _BandPopover extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             // Paket 21b: OpenStrap's forecast from the battery readings.
-            Text(battLong(batt), style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+            Text(battLong(batt), style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             const SizedBox(height: 6),
-            const Text('Gedrückt halten: Daten jetzt abholen',
+            Text('Gedrückt halten: Daten jetzt abholen',
                 style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
         ),
@@ -1488,10 +1517,10 @@ class _BandPopover extends StatelessWidget {
 
   Widget _stat(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text(l, style: TextStyle(fontSize: 11, color: O.ink3)),
           Text(v,
-              style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 }
@@ -1520,14 +1549,14 @@ class _SyncPopover extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(st == SyncState.off ? 'Notion nicht verbunden' : 'Notion ${syncLabel(st, n)}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
               ),
             ]),
             const SizedBox(height: 8),
             Text('Letzter Sync ${agoLabel(n.lastOk)} · ${n.queue.length} ausstehend',
-                style: const TextStyle(fontSize: 12, color: O.ink2)),
+                style: TextStyle(fontSize: 12, color: O.ink2)),
             const SizedBox(height: 8),
-            const Text('Gedrückt halten: Band und Notion jetzt abgleichen · automatisch alle 15 min',
+            Text('Gedrückt halten: Band und Notion jetzt abgleichen · automatisch alle 15 min',
                 style: TextStyle(fontSize: 11, color: O.ink3)),
             ListenableBuilder(
               listenable: OToast.instance,
@@ -1541,7 +1570,7 @@ class _SyncPopover extends StatelessWidget {
                         child: Text(t.msg ?? '',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: O.ink2))),
+                            style: TextStyle(fontSize: 12, color: O.ink2))),
                     const SizedBox(width: 8),
                     GestureDetector(
                       onTap: onUndo,
@@ -1551,8 +1580,8 @@ class _SyncPopover extends StatelessWidget {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(9)), // Paket 14: grey, not white
                         child: Text('Rückgängig ${t.secondsLeft} s',
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                       ),
                     ),
                   ]),
@@ -1582,9 +1611,9 @@ class _Placeholder extends StatelessWidget {
             const SizedBox(height: 14),
             Text(title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
             const SizedBox(height: 6),
-            Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: O.ink3)),
+            Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: O.ink3)),
             if (action != null) ...[
               const SizedBox(height: 18),
               SizedBox(width: 240, child: OButton(action!, onTap: onAction, primary: false, height: 46)),

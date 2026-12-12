@@ -21,7 +21,7 @@ class NotionError implements Exception {
         0 => 'Keine Verbindung zu Notion',
         401 => 'Schlüssel ungültig',
         403 => 'Integration hat keinen Zugriff',
-        404 => 'Nicht gefunden – ist die Seite mit Delta verbunden?',
+        404 => 'Nicht gefunden – ist die Seite mit Phylax verbunden?',
         409 => 'Notion war beschäftigt, nächster Versuch folgt',
         429 => 'Zu viele Anfragen, kurz warten',
         // Paket 27 (F-Meldung "Fehler 400"): Notion's own sentence says

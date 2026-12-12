@@ -159,7 +159,7 @@ List<FoodItem> ownFoods() {
 
 // ── Open Food Facts search (online, by name) ─────────────────────────────────
 
-const _ua = 'Delta/1.0 (private app; one food search per user request)';
+const _ua = 'Phylax/1.0 (private app; one food search per user request)';
 const _offFields = 'code,product_name,product_name_de,brands,serving_quantity,serving_size,'
     'nutriments,data_quality_errors_tags';
 
@@ -281,9 +281,9 @@ class NutritionToday extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: tileDeco(),
-                  child: const Text(
+                  child: Text(
                       'Mahlzeiten stehen in Notion. Verbinde Notion in den Einstellungen, '
-                      'dann legt Delta die Tabellen „Mahlzeiten“ und „Lebensmittel“ an.',
+                      'dann legt Phylax die Tabellen „Mahlzeiten“ und „Lebensmittel“ an.',
                       style: O.small),
                 ),
                 const SizedBox(height: 12),
@@ -313,10 +313,10 @@ class NutritionToday extends StatelessWidget {
                         child: Center(
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             Text(left == null ? '—' : _k(left.abs()),
-                                style: const TextStyle(
-                                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                                style: TextStyle(
+                                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                             Text(left != null && left < 0 ? 'kcal drüber' : 'kcal übrig',
-                                style: const TextStyle(fontSize: 11, color: O.ink3)),
+                                style: TextStyle(fontSize: 11, color: O.ink3)),
                           ]),
                         ),
                       ),
@@ -324,13 +324,13 @@ class NutritionToday extends StatelessWidget {
                     const SizedBox(width: 18),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Text('Gegessen', style: O.small),
+                        Text('Gegessen', style: O.small),
                         _big(eaten),
                         const SizedBox(height: 8),
-                        const Text('Ziel', style: O.small),
+                        Text('Ziel', style: O.small),
                         _big(goal),
                         Text('verbraucht bisher ${burned == null ? '—' : _k(burned)} kcal (Schätzung)',
-                            style: const TextStyle(fontSize: 11, color: O.ink3)),
+                            style: TextStyle(fontSize: 11, color: O.ink3)),
                       ]),
                     ),
                   ]),
@@ -362,12 +362,12 @@ class NutritionToday extends StatelessWidget {
                     child: Row(children: [
                       const ChartTitle('Mahlzeiten'),
                       const Spacer(),
-                      Text('${ms.length}', style: const TextStyle(fontSize: 12, color: O.ink2)),
+                      Text('${ms.length}', style: TextStyle(fontSize: 12, color: O.ink2)),
                     ]),
                   ),
                   const SizedBox(height: 4),
                   if (ms.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
                       child: Text('Noch nichts eingetragen.', style: O.small),
                     ),
@@ -397,9 +397,9 @@ class NutritionToday extends StatelessWidget {
   static Widget _big(double? v) => Text.rich(
         TextSpan(children: [
           TextSpan(text: v == null ? '—' : _k(v)),
-          if (v != null) const TextSpan(text: ' kcal', style: TextStyle(fontSize: 12, color: O.ink3)),
+          if (v != null) TextSpan(text: ' kcal', style: TextStyle(fontSize: 12, color: O.ink3)),
         ]),
-        style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+        style: TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
       );
 }
 
@@ -430,10 +430,10 @@ class _Macro extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: O.ink3)),
+        Text(label, style: TextStyle(fontSize: 11, color: O.ink3)),
         const SizedBox(height: 2),
         Text(v == null ? '—' : '${_g(v)} g',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(2),
@@ -445,7 +445,7 @@ class _Macro extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text('${_g(v)} von ${_g(goal)} g', style: const TextStyle(fontSize: 11, color: O.ink3)),
+        Text('${_g(v)} von ${_g(goal)} g', style: TextStyle(fontSize: 11, color: O.ink3)),
       ]),
     );
   }
@@ -494,20 +494,20 @@ class _MealRow extends StatelessWidget {
       child: Row(children: [
         SizedBox(
           width: 44,
-          child: Text(hhmm(m.at), style: const TextStyle(fontSize: 12, color: O.ink3, fontFeatures: O.tabular)),
+          child: Text(hhmm(m.at), style: TextStyle(fontSize: 12, color: O.ink3, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(m.name, style: O.body, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (sub.isNotEmpty) Text(sub, style: const TextStyle(fontSize: 11, color: O.ink3)),
+            if (sub.isNotEmpty) Text(sub, style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
         ),
         Text(m.kcal == null ? '—' : _k(m.kcal!),
-            style: const TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular)),
+            style: TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: 'Mahlzeit entfernen', // Paket 29c
-          icon: const Icon(Icons.close, size: 16, color: O.ink3),
+          icon: Icon(Icons.close, size: 16, color: O.ink3),
           onPressed: () => _remove(m),
         ),
       ]),
@@ -701,7 +701,7 @@ class _MealSheetState extends State<_MealSheet> {
   InputDecoration _deco(String hint, {Widget? suffix}) => InputDecoration(
         isDense: true,
         hintText: hint,
-        hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+        hintStyle: TextStyle(color: O.ink3, fontSize: 13),
         filled: true,
         fillColor: O.well,
         suffixIcon: suffix,
@@ -716,7 +716,7 @@ class _MealSheetState extends State<_MealSheet> {
         TextField(
           controller: c,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular),
+          style: TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
           cursorColor: O.ink,
           onChanged: onChanged,
           decoration: _deco('—'),
@@ -739,26 +739,26 @@ class _MealSheetState extends State<_MealSheet> {
         top: false,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Mahlzeit eintragen', style: O.body, textAlign: TextAlign.center),
+            Text('Mahlzeit eintragen', style: O.body, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
                 child: TextField(
                   controller: _q,
-                  style: const TextStyle(color: O.ink, fontSize: 15),
+                  style: TextStyle(color: O.ink, fontSize: 15),
                   cursorColor: O.ink,
                   textInputAction: TextInputAction.search,
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) => _search(),
                   decoration: _deco('Lebensmittel suchen',
                       suffix: _searching
-                          ? const Padding(
+                          ? Padding(
                               padding: EdgeInsets.all(12),
                               child: SizedBox(
                                   width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: O.ink3)))
                           : IconButton(
                               tooltip: 'Suchen', // Paket 29c
-                              icon: const Icon(Icons.search, size: 18, color: O.ink3), onPressed: _search)),
+                              icon: Icon(Icons.search, size: 18, color: O.ink3), onPressed: _search)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -777,14 +777,14 @@ class _MealSheetState extends State<_MealSheet> {
             for (final f in _online ?? const <FoodItem>[]) _FoodRow(f, onTap: () => _pick(f)),
             if (_note != null) ...[
               const SizedBox(height: 8),
-              Text(_note!, style: const TextStyle(fontSize: 12, color: O.orange), textAlign: TextAlign.center),
+              Text(_note!, style: TextStyle(fontSize: 12, color: O.orange), textAlign: TextAlign.center),
             ],
             const SizedBox(height: 14),
             Text('WAS', style: O.label),
             const SizedBox(height: 4),
             TextField(
               controller: _name,
-              style: const TextStyle(color: O.ink, fontSize: 15),
+              style: TextStyle(color: O.ink, fontSize: 15),
               cursorColor: O.ink,
               onChanged: (_) {
                 // Typing a name of its own ends the link to the food.
@@ -816,7 +816,7 @@ class _MealSheetState extends State<_MealSheet> {
             ]),
             if (showOff) ...[
               const SizedBox(height: 8),
-              const Text('Daten: Open Food Facts (Open Database License), ohne Gewähr.',
+              Text('Daten: Open Food Facts (Open Database License), ohne Gewähr.',
                   style: TextStyle(fontSize: 11, color: O.ink3), textAlign: TextAlign.center),
             ],
             const SizedBox(height: 14),
@@ -848,14 +848,14 @@ class _FoodRow extends StatelessWidget {
                       if (f.brand.isNotEmpty) f.brand,
                       if (f.protein != null) '${_g(f.protein)} g Eiweiß',
                     ].join(' · '),
-                    style: const TextStyle(fontSize: 11, color: O.ink3),
+                    style: TextStyle(fontSize: 11, color: O.ink3),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
               ]),
             ),
             Text(f.kcal == null ? '— kcal' : '${_k(f.kcal!)} kcal',
-                style: const TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular)),
-            const Text(' /100 g', style: TextStyle(fontSize: 11, color: O.ink3)),
+                style: TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+            Text(' /100 g', style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
         ),
       );
@@ -905,9 +905,9 @@ class NutritionPeriod extends StatelessWidget {
                     TextSpan(children: [
                       TextSpan(text: aBal == null ? '—' : '${aBal > 0 ? '+' : aBal < 0 ? '−' : ''}${_k(aBal.abs())}'),
                       if (aBal != null)
-                        const TextSpan(text: ' kcal / Tag', style: TextStyle(fontSize: 13, color: O.ink3)),
+                        TextSpan(text: ' kcal / Tag', style: TextStyle(fontSize: 13, color: O.ink3)),
                     ]),
-                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+                    style: TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
                   ),
                   Text(aBal == null ? 'braucht Tage mit Mahlzeiten und Verbrauch' : 'gegessen − verbraucht, ohne heute',
                       style: O.small),
@@ -957,10 +957,10 @@ class _Stat extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(12)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text(label, style: TextStyle(fontSize: 11, color: O.ink3)),
           const SizedBox(height: 2),
           Text(value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 }
@@ -1018,8 +1018,8 @@ class _GoalsSheetState extends State<_GoalsSheet> {
         isDense: true,
         hintText: hint,
         suffixText: unit,
-        hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
-        suffixStyle: const TextStyle(color: O.ink3, fontSize: 12),
+        hintStyle: TextStyle(color: O.ink3, fontSize: 13),
+        suffixStyle: TextStyle(color: O.ink3, fontSize: 12),
         filled: true,
         fillColor: O.well,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -1033,7 +1033,7 @@ class _GoalsSheetState extends State<_GoalsSheet> {
         TextField(
           controller: c,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-          style: const TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular),
+          style: TextStyle(color: O.ink, fontSize: 15, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
           cursorColor: O.ink,
           onChanged: (_) => setState(() {}),
           decoration: _deco(hint, unit),
@@ -1063,7 +1063,7 @@ class _GoalsSheetState extends State<_GoalsSheet> {
         top: false,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Ernährungsziele', style: O.body, textAlign: TextAlign.center),
+            Text('Ernährungsziele', style: O.body, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Seg(
                 labels: kGoals,
@@ -1085,14 +1085,14 @@ class _GoalsSheetState extends State<_GoalsSheet> {
               decoration: BoxDecoration(color: O.gray5, borderRadius: BorderRadius.circular(12)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Schätzung Verbrauch: ${est == null ? '—' : '${_k(est)} kcal'}',
-                    style: const TextStyle(fontSize: 13, color: O.ink)),
-                const Text('Ø der letzten 14 vollen Tage vom Band (Grundumsatz + Puls)',
+                    style: TextStyle(fontSize: 13, color: O.ink)),
+                Text('Ø der letzten 14 vollen Tage vom Band (Grundumsatz + Puls)',
                     style: TextStyle(fontSize: 11, color: O.ink3)),
                 const SizedBox(height: 6),
                 Row(children: [
                   Expanded(
                     child: Text('Vorschlag: ${prop == null ? '—' : '${_k(prop)} kcal'}',
-                        style: const TextStyle(fontSize: 13, color: O.ink)),
+                        style: TextStyle(fontSize: 13, color: O.ink)),
                   ),
                   if (prop != null)
                     GestureDetector(
@@ -1114,7 +1114,7 @@ class _GoalsSheetState extends State<_GoalsSheet> {
               Expanded(child: _field('FETT', _fat, '—', 'g')),
             ]),
             const SizedBox(height: 6),
-            const Text('Leer = kein Ziel (Eiweiß: 1,6 g pro kg Körpergewicht).',
+            Text('Leer = kein Ziel (Eiweiß: 1,6 g pro kg Körpergewicht).',
                 style: TextStyle(fontSize: 11, color: O.ink3)),
             const SizedBox(height: 14),
             OButton('Speichern', height: 50, onTap: n.configured ? _save : null),

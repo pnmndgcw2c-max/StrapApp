@@ -238,7 +238,7 @@ class _HealthTodayState extends State<HealthToday> {
         initialDate: init,
         firstDate: DateTime.now().subtract(const Duration(days: 730)),
         lastDate: DateTime.now(),
-        builder: (c, w) => Theme(data: ThemeData.dark(), child: w!),
+        builder: (c, w) => Theme(data: O.dark ? ThemeData.dark() : ThemeData.light(), child: w!),
       );
 
   @override
@@ -252,7 +252,7 @@ class _HealthTodayState extends State<HealthToday> {
                 padding: const EdgeInsets.all(18),
                 decoration: wellDeco(),
                 child: Column(children: [
-                  const Text('Gesundheit speichert Krankheiten und Ziele in Notion. Einmal verbinden, dann legt Delta die Tabellen selbst an.',
+                  Text('Gesundheit speichert Krankheiten und Ziele in Notion. Einmal verbinden, dann legt Phylax die Tabellen selbst an.',
                       textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: O.ink3)),
                   const SizedBox(height: 14),
                   SizedBox(width: 240, child: OButton('Einrichten', onTap: widget.onSettings, height: 46)),
@@ -277,9 +277,9 @@ class _HealthTodayState extends State<HealthToday> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(children: [
-                  const Text('HEUTE', style: O.label),
+                  Text('HEUTE', style: O.label),
                   const Spacer(),
-                  Text(wdDm(now), style: const TextStyle(fontSize: 12, color: O.ink2)),
+                  Text(wdDm(now), style: TextStyle(fontSize: 12, color: O.ink2)),
                 ]),
               ),
               const SizedBox(height: 10),
@@ -295,11 +295,11 @@ class _HealthTodayState extends State<HealthToday> {
                   ]),
                   const SizedBox(height: 10),
                   if (_flags == null)
-                    const Text('wird geladen …', style: O.small)
+                    Text('wird geladen …', style: O.small)
                   else if (open) ...[
-                    Text(fresh.$2, style: const TextStyle(fontSize: 15, color: O.ink, height: 1.4)),
+                    Text(fresh.$2, style: TextStyle(fontSize: 15, color: O.ink, height: 1.4)),
                     const SizedBox(height: 6),
-                    const Text('Kein Befund, nur ein Muster in deinen Nachtwerten.', style: O.small),
+                    Text('Kein Befund, nur ein Muster in deinen Nachtwerten.', style: O.small),
                     const SizedBox(height: 14),
                     Row(children: [
                       Expanded(
@@ -320,7 +320,7 @@ class _HealthTodayState extends State<HealthToday> {
                         fresh != null
                             ? 'Hinweis vom ${_dm(fresh.$1)}: ${freshRec?.s('Ergebnis') ?? '—'}.'
                             : 'Nichts Auffälliges in den letzten Nächten.',
-                        style: const TextStyle(fontSize: 15, color: O.ink2)),
+                        style: TextStyle(fontSize: 15, color: O.ink2)),
                 ]),
               ),
               const SizedBox(height: 24),
@@ -356,7 +356,7 @@ class _HealthTodayState extends State<HealthToday> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: tileDeco(),
-                  child: const Text('Gerade nichts eingetragen.', style: O.small),
+                  child: Text('Gerade nichts eingetragen.', style: O.small),
                 ),
               const SizedBox(height: 24),
               const SectionHead('Deine Werte · Ziel'),
@@ -365,12 +365,12 @@ class _HealthTodayState extends State<HealthToday> {
                 decoration: tileDeco(),
                 child: Column(children: [
                   for (final (i, m) in kHMetrics.indexed) ...[
-                    if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                    if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                     _GoalRow(m: m, day: widget.day, goal: goalOf(m, app), accent: accent),
                   ],
                 ]),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text('Tippen, um ein Ziel zu setzen. Das Schrittziel stellst du in Fitness ein.', style: O.small),
               ),
@@ -381,11 +381,11 @@ class _HealthTodayState extends State<HealthToday> {
                 decoration: tileDeco(),
                 child: Column(children: [
                   if (ill.isEmpty)
-                    const Padding(
+                    Padding(
                         padding: EdgeInsets.all(14),
                         child: Align(alignment: Alignment.centerLeft, child: Text('Noch nichts.', style: O.small))),
                   for (final (i, r) in ill.take(12).indexed) ...[
-                    if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                    if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                     GestureDetector(
                       onLongPress: () {
                         Buzz.done();
@@ -398,7 +398,7 @@ class _HealthTodayState extends State<HealthToday> {
                           Expanded(child: Text(r.s('Art') ?? '—', style: O.body)),
                           Text(
                               '${_dm(r.d('Von')!)} – ${r.d('Bis') == null ? 'läuft' : _dm(r.d('Bis')!)} · ${r.s('Stärke') ?? '—'}',
-                              style: const TextStyle(fontSize: 13, color: O.ink2)),
+                              style: TextStyle(fontSize: 13, color: O.ink2)),
                         ]),
                       ),
                     ),
@@ -406,7 +406,7 @@ class _HealthTodayState extends State<HealthToday> {
                 ]),
               ),
               if (ill.isNotEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
                   child: Text('Lange drücken zum Löschen.', style: O.small),
                 ),
@@ -428,7 +428,7 @@ class _HealthTodayState extends State<HealthToday> {
         padding: const EdgeInsets.all(14),
         decoration: wellDeco(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('ART', style: O.label),
+          Text('ART', style: O.label),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final k in [...kIllKinds, 'eigene']) _chip(k, _kind == k, () => setState(() => _kind = k)),
@@ -454,7 +454,7 @@ class _HealthTodayState extends State<HealthToday> {
             ),
           ]),
           const SizedBox(height: 14),
-          const Text('STÄRKE', style: O.label),
+          Text('STÄRKE', style: O.label),
           const SizedBox(height: 8),
           Row(children: [
             for (final (i, l) in kIllLevels.indexed) ...[
@@ -496,14 +496,14 @@ class _HealthTodayState extends State<HealthToday> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(label, style: O.label),
                 const SizedBox(height: 2),
-                Text(value, style: const TextStyle(fontSize: 15, color: O.ink)),
+                Text(value, style: TextStyle(fontSize: 15, color: O.ink)),
               ]),
             ),
             if (onClear != null)
               Semantics(
                 button: true,
                 label: '$label leeren', // Paket 29c
-                child: GestureDetector(onTap: onClear, child: const Icon(Icons.close, size: 18, color: O.ink3))),
+                child: GestureDetector(onTap: onClear, child: Icon(Icons.close, size: 18, color: O.ink3))),
           ]),
         ),
       );
@@ -512,12 +512,12 @@ class _HealthTodayState extends State<HealthToday> {
         controller: c,
         minLines: 1,
         maxLines: lines,
-        style: const TextStyle(color: O.ink, fontSize: 15),
+        style: TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         decoration: InputDecoration(
           isDense: true,
           hintText: hint,
-          hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+          hintStyle: TextStyle(color: O.ink3, fontSize: 13),
           filled: true,
           fillColor: O.well,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -552,16 +552,16 @@ class _GoalRow extends StatelessWidget {
                 style: TextStyle(
                     fontSize: 15,
                     color: inside == false ? O.orange : O.ink,
-                    fontFeatures: O.tabular,
+                    fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                     fontWeight: FontWeight.w500)),
           ]),
           const SizedBox(height: 4),
           Row(children: [
             Expanded(
                 child: Text(g == null ? 'kein Ziel · tippen' : 'Ziel ${g.text(m)}',
-                    style: const TextStyle(fontSize: 12, color: O.ink3))),
+                    style: TextStyle(fontSize: 12, color: O.ink3))),
             if (l != null && _day(l.day) != _day(DateTime.now()))
-              Text('vom ${_dm(l.day)}', style: const TextStyle(fontSize: 12, color: O.ink3)),
+              Text('vom ${_dm(l.day)}', style: TextStyle(fontSize: 12, color: O.ink3)),
           ]),
           if (g != null && l != null) ...[
             const SizedBox(height: 8),
@@ -631,12 +631,12 @@ void _editGoal(BuildContext context, HMetric m, HGoal? g) {
               child: TextField(
                 controller: t,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: O.ink, fontSize: 17),
+                style: TextStyle(color: O.ink, fontSize: 17),
                 cursorColor: O.ink,
                 decoration: InputDecoration(
                   hintText: hint,
                   suffixText: m.unit,
-                  hintStyle: const TextStyle(color: O.ink3),
+                  hintStyle: TextStyle(color: O.ink3),
                   filled: true,
                   fillColor: O.well,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -646,7 +646,7 @@ void _editGoal(BuildContext context, HMetric m, HGoal? g) {
         return Padding(
           padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(c).viewInsets.bottom + MediaQuery.of(c).padding.bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Ziel · ${m.name}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+            Text('Ziel · ${m.name}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
             const SizedBox(height: 14),
             Seg(
               labels: kGoalKinds,
@@ -804,7 +804,7 @@ class _HealthPeriodState extends State<HealthPeriod> {
                     Text(_dm(shown.last), style: O.small),
                   ]),
                   const SizedBox(height: 6),
-                  const Text('Farbe = krank eingetragen · Punkt = Hinweis von OpenStrap',
+                  Text('Farbe = krank eingetragen · Punkt = Hinweis von OpenStrap',
                       style: TextStyle(fontSize: 11, color: O.ink3)),
                 ]),
               ),
@@ -824,7 +824,7 @@ class _HealthPeriodState extends State<HealthPeriod> {
                 decoration: tileDeco(),
                 child: Column(children: [
                   if (perMetric.isEmpty)
-                    const Padding(
+                    Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Align(
                             alignment: Alignment.centerLeft,
@@ -845,7 +845,7 @@ class _HealthPeriodState extends State<HealthPeriod> {
                         SizedBox(
                             width: 64,
                             child: Text(a == 0 ? '—' : '$h von $a',
-                                textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, color: O.ink2))),
+                                textAlign: TextAlign.right, style: TextStyle(fontSize: 13, color: O.ink2))),
                       ]),
                     ),
                 ]),
@@ -858,21 +858,21 @@ class _HealthPeriodState extends State<HealthPeriod> {
                 decoration: tileDeco(),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (_flags == null)
-                    const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('wird geladen …', style: O.small))
+                    Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('wird geladen …', style: O.small))
                   else if (flags.isEmpty)
-                    const Padding(
+                    Padding(
                         padding: EdgeInsets.symmetric(vertical: 8), child: Text('Keine Hinweise im Zeitraum.', style: O.small))
                   else ...[
                     for (final (i, f) in flags.reversed.indexed)
                       Container(
                         padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: i == 0 ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+                        decoration: i == 0 ? null : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          SizedBox(width: 48, child: Text(_dm(f.$1), style: const TextStyle(fontSize: 13, color: O.ink2))),
-                          Expanded(child: Text(f.$2, style: const TextStyle(fontSize: 13, color: O.ink, height: 1.35))),
+                          SizedBox(width: 48, child: Text(_dm(f.$1), style: TextStyle(fontSize: 13, color: O.ink2))),
+                          Expanded(child: Text(f.$2, style: TextStyle(fontSize: 13, color: O.ink, height: 1.35))),
                           const SizedBox(width: 8),
                           Text(hintRecOf(f.$1)?.s('Ergebnis') ?? 'offen',
-                              style: const TextStyle(fontSize: 12, color: O.ink3)),
+                              style: TextStyle(fontSize: 12, color: O.ink3)),
                         ]),
                       ),
                     if (wasSick + wasNot > 0)

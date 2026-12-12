@@ -8,6 +8,7 @@
 import Foundation
 import Flutter
 import ActivityKit
+import AppIntents
 
 // Live Activity attributes (Runner copy). MUST stay identical to the copy in the
 // widget extension (OpenStrapWidgetLiveActivity.swift) — ActivityKit matches the
@@ -148,5 +149,56 @@ enum LiveActivityBridge {
     for act in Activity<OpenStrapWidgetAttributes>.activities {
       await act.end(nil, dismissalPolicy: .immediate)
     }
+  }
+}
+
+
+// MARK: - Phylax lock screen buttons, app copies (OPGG Paket 32, F32)
+// The two buttons of the strength training (OpenStrapWidgetLiveActivity.swift)
+// existed only in the widget extension, so iOS ran them there and the app never
+// woke for them: the taps waited in the App Group until the app came back to
+// the front ("Satz ✓" and "Pause" did nothing on the lock screen). With the same
+// intent also in the app target, iOS runs perform() in the app's process
+// (Apple: LiveActivityIntent in both targets → app process), which wakes the
+// app in the background; Phylax's 1 Hz poll then logs the set or toggles the
+// pause. MUST stay identical to the widget copies.
+
+@available(iOS 17.0, *)
+struct OpggSetIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Satz eintragen"
+  func perform() async throws -> some IntentResult {
+    let d = OpenStrapShared.defaults()
+    d?.set((d?.integer(forKey: "opgg_set_taps") ?? 0) + 1, forKey: "opgg_set_taps")
+    let rest = d?.integer(forKey: "opgg_rest_sec") ?? 0
+    for activity in Activity<OpenStrapWidgetAttributes>.activities {
+      var s = activity.content.state
+      s.phase = rest > 0 ? "rest" : "run"
+      s.restEnd = rest > 0 ? Date().addingTimeInterval(Double(rest)) : nil
+      s.pausedAt = nil
+      await activity.update(ActivityContent(state: s, staleDate: Date().addingTimeInterval(60)))
+    }
+    return .result()
+  }
+}
+
+@available(iOS 17.0, *)
+struct OpggPauseIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Pause"
+  func perform() async throws -> some IntentResult {
+    let d = OpenStrapShared.defaults()
+    d?.set((d?.integer(forKey: "opgg_pause_taps") ?? 0) + 1, forKey: "opgg_pause_taps")
+    for activity in Activity<OpenStrapWidgetAttributes>.activities {
+      var s = activity.content.state
+      if s.phase == "pause" {
+        s.phase = "run"
+        s.pausedAt = nil
+      } else {
+        s.phase = "pause"
+        s.pausedAt = Date()
+        s.restEnd = nil
+      }
+      await activity.update(ActivityContent(state: s, staleDate: Date().addingTimeInterval(60)))
+    }
+    return .result()
   }
 }

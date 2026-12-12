@@ -459,7 +459,7 @@ class _BodyTodayState extends State<BodyToday> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: wellDeco(),
-              child: const Text(
+              child: Text(
                   'Keine Messwerte in Notion. Lege in Notion „Messwerte“ Zeilen an oder trag unten einen neuen Wert ein.',
                   style: O.small),
             ),
@@ -503,7 +503,7 @@ class _BodyTodayState extends State<BodyToday> {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('zuletzt', style: O.small),
+                      Text('zuletzt', style: O.small),
                       const SizedBox(height: 2),
                       Text(
                           newest == null
@@ -523,7 +523,7 @@ class _BodyTodayState extends State<BodyToday> {
               ),
             if (open) ...[
             Row(children: [
-              const Expanded(child: Text('Wert eintragen', style: O.body)),
+              Expanded(child: Text('Wert eintragen', style: O.body)),
               Semantics(
                 button: true,
                 label: 'Einklappen',
@@ -532,8 +532,8 @@ class _BodyTodayState extends State<BodyToday> {
                   child: Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(color: O.pill, shape: BoxShape.circle),
-                    child: const Icon(Icons.keyboard_arrow_up, size: 20, color: O.ink2),
+                    decoration: BoxDecoration(color: O.pill, shape: BoxShape.circle),
+                    child: Icon(Icons.keyboard_arrow_up, size: 20, color: O.ink2),
                   ),
                 ),
               ),
@@ -578,9 +578,9 @@ class _BodyTodayState extends State<BodyToday> {
                       TextSpan(children: [
                         TextSpan(
                             text: draft == null ? '—' : _fmt(draft, m),
-                            style: const TextStyle(
-                                fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
-                        TextSpan(text: ' ${m.unit}', style: const TextStyle(fontSize: 17, color: O.ink3)),
+                            style: TextStyle(
+                                fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+                        TextSpan(text: ' ${m.unit}', style: TextStyle(fontSize: 17, color: O.ink3)),
                       ]),
                       textAlign: TextAlign.center,
                     ),
@@ -611,10 +611,10 @@ class _BodyTodayState extends State<BodyToday> {
               decoration: tileDeco(),
               child: Column(children: [
                 for (var i = 0; i < b.metrics.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                  if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                   _row(b, b.metrics[i]),
                 ],
-                const Divider(height: 1, thickness: 1, color: O.line),
+                Divider(height: 1, thickness: 1, color: O.line),
                 Padding(
                   padding: const EdgeInsets.all(10),
                   child: Row(children: [
@@ -660,11 +660,11 @@ class _BodyTodayState extends State<BodyToday> {
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(last == null ? '—' : '${_fmt(last.v, m)} ${m.unit}',
-                style: const TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular)),
+                style: TextStyle(fontSize: 15, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             if (d != null) ...[
               const SizedBox(height: 2),
               Text('${d >= 0 ? '+' : '−'}${de(d.abs(), m.dec)} ${m.unit} · 7 Tage',
-                  style: const TextStyle(fontSize: 11, color: O.ink3)),
+                  style: TextStyle(fontSize: 11, color: O.ink3)),
             ],
           ]),
           const SizedBox(width: 8),
@@ -677,14 +677,14 @@ class _BodyTodayState extends State<BodyToday> {
   Widget _field(TextEditingController c, String hint, int max) => TextField(
         controller: c,
         maxLength: max,
-        style: const TextStyle(color: O.ink, fontSize: 15),
+        style: TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         onSubmitted: (_) => _add(),
         decoration: InputDecoration(
           counterText: '',
           isDense: true,
           hintText: hint,
-          hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+          hintStyle: TextStyle(color: O.ink3, fontSize: 13),
           filled: true,
           fillColor: O.well,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -755,7 +755,7 @@ class _RoundBtnState extends State<_RoundBtn> {
           child: Container(
             width: 48,
             height: 48,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
                   begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [O.raised, O.raised2]),

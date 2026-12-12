@@ -724,7 +724,7 @@ class DictStore extends ChangeNotifier {
       _ready = false;
     }
     if (!_ready) {
-      _fail('Spracherkennung nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen unter Delta.');
+      _fail('Spracherkennung nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen unter Phylax.');
       return;
     }
     try {
@@ -1092,7 +1092,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
             decoration: BoxDecoration(
               color: O.gray6,
               borderRadius: BorderRadius.circular(28),
-              boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+              boxShadow: [BoxShadow(color: O.shadow, blurRadius: 24, offset: const Offset(0, 8))],
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -1102,7 +1102,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
                     Dot(O.tone(TabAccent.of(context))),
                     const SizedBox(width: 8),
                   ],
-                  Text(head, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
+                  Text(head, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
                 ]),
                 const SizedBox(height: 14),
                 if (listening)
@@ -1115,7 +1115,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
                   ),
                 if (d.text.trim().isNotEmpty) ...[
                   if (listening) const SizedBox(height: 10),
-                  Text('„${d.text.trim()}“', style: const TextStyle(fontSize: 15, height: 1.35, color: O.ink)),
+                  Text('„${d.text.trim()}“', style: TextStyle(fontSize: 15, height: 1.35, color: O.ink)),
                 ],
                 if (showCmds)
                   ConstrainedBox(
@@ -1174,19 +1174,19 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 1),
           child: Icon(Icons.arrow_forward_rounded, size: 16, color: O.ink3),
         ),
         const SizedBox(width: 6),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.label(d.ctx), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+            Text(c.label(d.ctx), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
             if (miss.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text('fehlt: ${miss.map((f) => f.label).join(', ')}',
-                    style: const TextStyle(fontSize: 12, color: O.orange)),
+                    style: TextStyle(fontSize: 12, color: O.orange)),
               ),
           ]),
         ),
@@ -1197,7 +1197,7 @@ class _DictPanelState extends State<DictPanel> with SingleTickerProviderStateMix
             child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => d.remove(c),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.only(left: 8),
               child: Icon(Icons.close, size: 16, color: O.ink3),
             ),
@@ -1238,9 +1238,9 @@ class _FillSheetState extends State<_FillSheet> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Ergänzen', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: O.ink)),
+              Text('Ergänzen', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: O.ink)),
               const SizedBox(height: 4),
-              const Text('Was du gesagt hast, ist schon eingetragen.', style: O.small),
+              Text('Was du gesagt hast, ist schon eingetragen.', style: O.small),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1248,7 +1248,7 @@ class _FillSheetState extends State<_FillSheet> {
                       if (_asked[c]!.isNotEmpty || c.missing(ctx).isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(c.label(ctx),
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
                         for (final f in c.fields(ctx))
                           if (_asked[c]!.contains(f.key) || (f.required && DictCmd._empty(c.v[f.key])))
                             _field(c, f),
@@ -1271,7 +1271,7 @@ class _FillSheetState extends State<_FillSheet> {
     switch (f.kind) {
       case FKind.choice:
         input = f.options.isEmpty
-            ? const Text('— (nichts zur Auswahl)', style: O.small)
+            ? Text('— (nichts zur Auswahl)', style: O.small)
             : Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final o in f.options)
                   GestureDetector(
@@ -1297,11 +1297,11 @@ class _FillSheetState extends State<_FillSheet> {
             FKind.time => TextInputType.datetime,
             _ => TextInputType.text,
           },
-          style: const TextStyle(fontSize: 15, color: O.ink),
+          style: TextStyle(fontSize: 15, color: O.ink),
           decoration: InputDecoration(
             isDense: true,
             hintText: f.kind == FKind.time ? '06:30' : null,
-            hintStyle: const TextStyle(color: O.ink3),
+            hintStyle: TextStyle(color: O.ink3),
             filled: true,
             fillColor: O.pill,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),

@@ -252,7 +252,7 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Was war anders?', style: O.body),
+                          Text('Was war anders?', style: O.body),
                           const SizedBox(height: 2),
                           Text(s.summary, style: O.small),
                         ]),
@@ -282,7 +282,7 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
     final night = s.day == null ? null : DateTime.tryParse(s.day!);
     final txt = TextStyle(fontSize: 15, color: O.ink, height: 1.45);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Divider(height: 1, thickness: 1, color: O.line),
+      Divider(height: 1, thickness: 1, color: O.line),
       const SizedBox(height: 12),
       Text(night == null ? 'NACHT' : 'NACHT AUF ${wdDm(night).toUpperCase()}', style: O.label),
       const SizedBox(height: 6),
@@ -302,7 +302,7 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
             style: txt),
       for (final k in s.knows) ...[const SizedBox(height: 8), Text(k, style: O.small)],
       const SizedBox(height: 16),
-      const Text('WAS SICH VERÄNDERT HAT', style: O.label),
+      Text('WAS SICH VERÄNDERT HAT', style: O.label),
       const SizedBox(height: 6),
       if (!s.hadDay)
         Text('Für diesen Tag gibt es noch keine Werte.', style: txt)
@@ -324,7 +324,7 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
             ]),
           ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
           'Verglichen mit deinen eigenen letzten Nächten und Tagen. OpenStrap nennt, was abwich, keine Ursache und keine Diagnose.',
           style: TextStyle(fontSize: 11, color: O.ink3, height: 1.4)),
     ]);
@@ -333,10 +333,10 @@ class _WhatDifferentCardState extends State<WhatDifferentCard> {
   Widget _bullet(String t) => Padding(
         padding: const EdgeInsets.only(top: 4, left: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('·  ', style: TextStyle(fontSize: 15, color: O.ink3)),
+          Text('·  ', style: TextStyle(fontSize: 15, color: O.ink3)),
           Expanded(
               child: Text(t.isEmpty ? t : t[0].toUpperCase() + t.substring(1),
-                  style: const TextStyle(fontSize: 15, color: O.ink, height: 1.45))),
+                  style: TextStyle(fontSize: 15, color: O.ink, height: 1.45))),
         ]),
       );
 }
@@ -368,7 +368,7 @@ class AlertnessCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             decoration: wellDeco(),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Wachheit heute', style: O.body),
+              Text('Wachheit heute', style: O.body),
               const SizedBox(height: 2),
               Text(
                   a == null
@@ -397,7 +397,7 @@ class AlertnessCard extends StatelessWidget {
                 Text(
                     'Eine Vorhersage aus der letzten Nacht, keine Messung. Nickerchen und Kaffee fließen nicht ein.'
                     '${s.alertAssumedPhase ? ' Deine innere Uhr kennt OpenStrap noch nicht, daher gilt ein Durchschnitt.' : ''}',
-                    style: const TextStyle(fontSize: 11, color: O.ink3, height: 1.4)),
+                    style: TextStyle(fontSize: 11, color: O.ink3, height: 1.4)),
               ],
             ]),
           );
@@ -495,7 +495,7 @@ class _AlertHintState extends State<AlertHint> {
           if (tip == null) return const SizedBox.shrink();
           return Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text('Wachheit: $tip', style: const TextStyle(fontSize: 12, color: O.ink2)),
+            child: Text('Wachheit: $tip', style: TextStyle(fontSize: 12, color: O.ink2)),
           );
         },
       );

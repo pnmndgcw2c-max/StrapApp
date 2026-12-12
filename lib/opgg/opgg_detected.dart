@@ -207,10 +207,10 @@ class _DetectedCardState extends State<DetectedCard> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(_nap ? 'Mögliches Nickerchen' : 'Erkannte Belastung',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
         const SizedBox(height: 3),
         Text('${wdDm(a)} · ${hhmm(a)}–${hhmm(b)} · ${hMin(s.durationMin.toDouble())}',
-            style: const TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular)),
+            style: TextStyle(fontSize: 13, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         if (!_nap) ...[
           const SizedBox(height: 10),
           Row(children: [
@@ -244,10 +244,10 @@ class _DetectedCardState extends State<DetectedCard> {
 
   Widget _stat(String l, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l, style: const TextStyle(fontSize: 11, color: O.ink3)),
+          Text(l, style: TextStyle(fontSize: 11, color: O.ink3)),
           Text(v,
-              style: const TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 
@@ -284,9 +284,9 @@ class _DetectedCardState extends State<DetectedCard> {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .7),
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 18, 16, 12), children: [
-              const Text('Welche Einheit?', style: O.body, textAlign: TextAlign.center),
+              Text('Welche Einheit?', style: O.body, textAlign: TextAlign.center),
               const SizedBox(height: 4),
-              const Text('Das Training landet in Notion „Trainings“.', style: O.small, textAlign: TextAlign.center),
+              Text('Das Training landet in Notion „Trainings“.', style: O.small, textAlign: TextAlign.center),
               const SizedBox(height: 14),
               for (final n in names) ...[
                 OButton(n, height: 46, onTap: () => Navigator.of(c).pop(n)),
@@ -308,8 +308,8 @@ class _DetectedCardState extends State<DetectedCard> {
     Widget wheel(DateTime init, ValueChanged<DateTime> on) => SizedBox(
           height: 150,
           child: CupertinoTheme(
-            data: const CupertinoThemeData(
-              brightness: Brightness.dark,
+            data: CupertinoThemeData(
+              brightness: O.brightness,
               textTheme: CupertinoTextThemeData(dateTimePickerTextStyle: TextStyle(fontSize: 22, letterSpacing: -0.4, color: O.ink)),
             ),
             child: CupertinoDatePicker(
@@ -333,9 +333,9 @@ class _DetectedCardState extends State<DetectedCard> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Beginn', style: O.body, textAlign: TextAlign.center),
+              Text('Beginn', style: O.body, textAlign: TextAlign.center),
               wheel(a, (t) => a = on(day, t)),
-              const Text('Ende', style: O.body, textAlign: TextAlign.center),
+              Text('Ende', style: O.body, textAlign: TextAlign.center),
               wheel(b, (t) => b = on(day, t)),
               const SizedBox(height: 8),
               OButton(_nap ? 'Übernehmen' : 'Weiter zur Einheit', height: 50, onTap: () {

@@ -92,11 +92,11 @@ class _TrendCardState extends State<TrendCard> {
               TextSpan(children: [
                 TextSpan(
                     text: today == null ? '—' : de(today, s.dec),
-                    style: const TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink)),
+                    style: TextStyle(fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w500, color: O.ink)),
                 if (today != null)
-                  TextSpan(text: ' ${s.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
+                  TextSpan(text: ' ${s.unit}', style: TextStyle(fontSize: 13, color: O.ink3)),
               ]),
-              style: const TextStyle(fontFeatures: O.tabular),
+              style: const TextStyle(fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
             ),
             Text(sub, style: O.small),
           ]),
@@ -179,11 +179,11 @@ class _TrendCardState extends State<TrendCard> {
             TextSpan(children: [
               TextSpan(
                   text: headValue,
-                  style: const TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink)),
+                  style: TextStyle(fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink)),
               if (headValue != '--' && headValue != '—')
-                TextSpan(text: ' ${s.unit}', style: const TextStyle(fontSize: 13, color: O.ink3)),
+                TextSpan(text: ' ${s.unit}', style: TextStyle(fontSize: 13, color: O.ink3)),
             ]),
-            style: const TextStyle(fontFeatures: O.tabular),
+            style: const TextStyle(fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
           ),
         ]),
         const SizedBox(height: 14),
@@ -218,7 +218,7 @@ class _TrendCardState extends State<TrendCard> {
                     right: 0,
                     top: (6 + (84 - 9) * (1 - ((s.goal! - lo) / (hi - lo)).clamp(0.0, 1.0)) - 14)
                         .clamp(0.0, 70.0),
-                    child: Text(s.goalLabel!, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                    child: Text(s.goalLabel!, style: TextStyle(fontSize: 11, color: O.ink3)),
                   ),
               ]),
             );
@@ -235,7 +235,7 @@ class _TrendCardState extends State<TrendCard> {
                 maxLines: 1,
                 overflow: TextOverflow.visible,
                 softWrap: false,
-                style: const TextStyle(fontSize: 11, color: O.ink3),
+                style: TextStyle(fontSize: 11, color: O.ink3),
               ),
             ),
           ],
@@ -265,8 +265,8 @@ class SumTile extends StatelessWidget {
           children: [
             Text(label, style: O.small),
             Text(value,
-                style: const TextStyle(
-                    fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
+                style: TextStyle(
+                    fontSize: 28, letterSpacing: -0.5, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             if (bar != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
@@ -492,9 +492,9 @@ class PeriodHead extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(children: [
                 if (n == 1)
-                  Text('heute · verglichen mit den 6 Tagen davor', style: const TextStyle(fontSize: 12, color: O.ink2))
+                  Text('heute · verglichen mit den 6 Tagen davor', style: TextStyle(fontSize: 12, color: O.ink2))
                 else if (hint != null)
-                  Text(hint!, style: const TextStyle(fontSize: 12, color: O.ink2)),
+                  Text(hint!, style: TextStyle(fontSize: 12, color: O.ink2)),
                 const Spacer(),
                 ?trailing,
               ]),

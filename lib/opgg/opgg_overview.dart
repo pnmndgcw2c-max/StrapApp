@@ -123,9 +123,9 @@ class _VitalsTodayState extends State<VitalsToday> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(children: [
-            const Text('HEUTE', style: O.label),
+            Text('HEUTE', style: O.label),
             const Spacer(),
-            Text(wdDm(now), style: const TextStyle(fontSize: 12, color: O.ink2)),
+            Text(wdDm(now), style: TextStyle(fontSize: 12, color: O.ink2)),
             const SizedBox(width: 8),
             ReportPen(RKind.day, day: d),
           ]),
@@ -153,27 +153,27 @@ class _VitalsTodayState extends State<VitalsToday> {
                     Text.rich(TextSpan(children: [
                       TextSpan(
                           text: _pct(e.total),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 34, letterSpacing: -0.7,
                               fontWeight: FontWeight.w300,
                               height: 1.05,
                               color: O.ink,
-                              fontFeatures: O.tabular)),
-                      const TextSpan(text: ' /100', style: TextStyle(fontSize: 15, color: O.ink3)),
+                              fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+                      TextSpan(text: ' /100', style: TextStyle(fontSize: 15, color: O.ink3)),
                     ])),
                     const SizedBox(height: 8),
                     for (final r in [('Schlaf', e.sleep), ('Recovery', e.recovery), ('Ruhe', e.calm)])
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Row(children: [
-                          Text(r.$1, style: const TextStyle(fontSize: 12, color: O.ink3)),
+                          Text(r.$1, style: TextStyle(fontSize: 12, color: O.ink3)),
                           const Spacer(),
                           Text(_pct(r.$2),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: O.ink,
-                                  fontFeatures: O.tabular)),
+                                  fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                         ]),
                       ),
                   ]),
@@ -222,7 +222,7 @@ class _VitalsTodayState extends State<VitalsToday> {
           decoration: tileDeco(),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // Paket 14: title inside the card with the tab symbol, like Health.
-            const Row(children: [
+            Row(children: [
               ChartTitle('Puls heute'),
               Spacer(),
               Text('automatisch zugeordnet', style: O.small),
@@ -231,11 +231,11 @@ class _VitalsTodayState extends State<VitalsToday> {
             SizedBox(
               height: 96,
               child: d.hr.isEmpty
-                  ? const Center(child: Text('noch keine Pulsdaten heute', style: O.small))
+                  ? Center(child: Text('noch keine Pulsdaten heute', style: O.small))
                   : CustomPaint(painter: _HrPainter(d.hr, acts, _sel, O.tone(TabAccent.of(context)))),
             ),
             const SizedBox(height: 6),
-            const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('0', style: TextStyle(fontSize: 11, color: O.ink3)),
               Text('6', style: TextStyle(fontSize: 11, color: O.ink3)),
               Text('12', style: TextStyle(fontSize: 11, color: O.ink3)),
@@ -249,7 +249,7 @@ class _VitalsTodayState extends State<VitalsToday> {
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+                  decoration: BoxDecoration(border: Border(top: BorderSide(color: O.line))),
                   child: Row(children: [
                     Container(
                       width: 10,
@@ -264,13 +264,13 @@ class _VitalsTodayState extends State<VitalsToday> {
                         Text(acts[i].label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: O.ink)),
-                        Text(acts[i].range, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: O.ink)),
+                        Text(acts[i].range, style: TextStyle(fontSize: 11, color: O.ink3)),
                       ]),
                     ),
                     Text(acts[i].avg == null ? '—' : 'Ø ${acts[i].avg!.round()} bpm',
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                   ]),
                 ),
               ),
@@ -472,30 +472,30 @@ class _Reasons extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: i == 0
                 ? null
-                : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+                : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
                 width: 34,
                 child: Text(_pct(rows[i].$2),
-                    style: const TextStyle(
-                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                    style: TextStyle(
+                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Text(rows[i].$1,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: O.ink)),
                     if (rows[i].$2 != null && rows[i].$2 == weakest && weakest! < 70) ...[
                       const SizedBox(width: 7),
-                      const Dot(O.orange, size: 6),
+                      Dot(O.orange, size: 6),
                       const SizedBox(width: 5),
-                      const Text('bremst heute',
+                      Text('bremst heute',
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: O.orange)),
                     ],
                   ]),
                   const SizedBox(height: 3),
-                  Text(rows[i].$3, style: const TextStyle(fontSize: 12, height: 1.45, color: O.ink2)),
+                  Text(rows[i].$3, style: TextStyle(fontSize: 12, height: 1.45, color: O.ink2)),
                 ]),
               ),
             ]),
@@ -521,12 +521,12 @@ class _Bio extends StatelessWidget {
           children: [
             Row(children: [
               Expanded(child: Text(label, style: O.small)),
-              if (live) const Dot(O.green, size: 6),
+              if (live) Dot(O.green, size: 6),
             ]),
             Text(value ?? '—',
-                style: const TextStyle(
-                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
-            Text(unit, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                style: TextStyle(
+                    fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+            Text(unit, style: TextStyle(fontSize: 11, color: O.ink3)),
           ],
         ),
       );
@@ -575,7 +575,7 @@ class _TrianglePainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
             text: t,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .8, color: O.ink2)),
         textDirection: TextDirection.ltr,
       )..layout();

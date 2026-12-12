@@ -61,7 +61,7 @@ int presetOf(CoachConfig cfg) {
 
 // ── the one prompt ───────────────────────────────────────────────────────────
 
-const kReportSystem = '''Du schreibst kurze Berichte für Delta, Jonas' private App für Energie, Schlaf, Fokus und Aufgaben. Die Werte kommen vom WHOOP-Band (ausgewertet von OpenStrap) und aus Notion.
+const kReportSystem = '''Du schreibst kurze Berichte für Phylax, Jonas' private App für Energie, Schlaf, Fokus und Aufgaben. Die Werte kommen vom WHOOP-Band (ausgewertet von OpenStrap) und aus Notion.
 Regeln:
 1. Deutsch, Du-Form, ruhig und sachlich. Keine Emojis, kein Markdown.
 2. Nutze nur die gelieferten Werte. „—“ heißt: Wert fehlt. Erwähne fehlende Werte nicht und leite nichts aus ihnen ab.
@@ -761,11 +761,11 @@ class _ReportPanelState extends State<ReportPanel> {
               Dot(O.tone(TabAccent.of(context)), size: 7),
               const SizedBox(width: 8),
               Text(busy ? '${k.reportName} wird geschrieben …' : '${k.reportName} wird aus Notion geladen …',
-                  style: const TextStyle(fontSize: 13, color: O.ink2)),
+                  style: TextStyle(fontSize: 13, color: O.ink2)),
             ]));
           } else if (err != null) {
             child = _box(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Text(err, style: const TextStyle(fontSize: 13, height: 1.4, color: O.ink2))),
+              Expanded(child: Text(err, style: TextStyle(fontSize: 13, height: 1.4, color: O.ink2))),
               _x(() => s.close(k)),
             ]));
           } else if (r != null) {
@@ -773,7 +773,7 @@ class _ReportPanelState extends State<ReportPanel> {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                     child: Text(r.title,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink))),
                 _x(() => s.close(k)),
               ]),
               for (final sec in r.sections) ...[
@@ -781,7 +781,7 @@ class _ReportPanelState extends State<ReportPanel> {
                 Text(sec.head, style: O.label),
                 if (sec.text.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(sec.text, style: const TextStyle(fontSize: 13, height: 1.5, color: O.ink2)),
+                  Text(sec.text, style: TextStyle(fontSize: 13, height: 1.5, color: O.ink2)),
                 ],
                 for (final pt in sec.points)
                   Padding(
@@ -791,14 +791,14 @@ class _ReportPanelState extends State<ReportPanel> {
                           margin: const EdgeInsets.only(top: 7, right: 9),
                           width: 5,
                           height: 5,
-                          decoration: const BoxDecoration(color: O.ink3, shape: BoxShape.circle)),
+                          decoration: BoxDecoration(color: O.ink3, shape: BoxShape.circle)),
                       Expanded(
-                          child: Text(pt, style: const TextStyle(fontSize: 13, height: 1.45, color: O.ink))),
+                          child: Text(pt, style: TextStyle(fontSize: 13, height: 1.45, color: O.ink))),
                     ]),
                   ),
               ],
               const SizedBox(height: 12),
-              const Divider(height: 1, color: O.line),
+              Divider(height: 1, color: O.line),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(
@@ -807,7 +807,7 @@ class _ReportPanelState extends State<ReportPanel> {
                     child: Text(
                         'Erstellt ${wdDm(DateTime.fromMillisecondsSinceEpoch(r.at))} um ${hhmm(DateTime.fromMillisecondsSinceEpoch(r.at))} · ${r.model}'
                         '${r.prompt.isEmpty ? '\naus Notion' : _inputs ? '\nWerte ausblenden' : '\nWerte anzeigen'}',
-                        style: const TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
+                        style: TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -832,7 +832,7 @@ class _ReportPanelState extends State<ReportPanel> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: O.well, borderRadius: BorderRadius.circular(10)),
                   child: SelectableText(r.prompt,
-                      style: const TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
+                      style: TextStyle(fontSize: 11, height: 1.4, color: O.ink3)),
                 ),
               ],
             ]));
@@ -859,7 +859,7 @@ class _ReportPanelState extends State<ReportPanel> {
         child: GestureDetector(
           onTap: onTap,
           behavior: HitTestBehavior.opaque,
-          child: const SizedBox(
+          child: SizedBox(
               width: 32, height: 28, child: Icon(Icons.close_rounded, size: 16, color: O.ink3)),
         ),
       );

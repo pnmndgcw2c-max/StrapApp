@@ -55,7 +55,7 @@ class Glyph extends StatelessWidget {
     return SvgPicture.string(kTabGlyphs[id]!,
         width: size,
         height: size,
-        colorFilter: color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn));
+        colorFilter: ColorFilter.mode(color ?? O.ink, BlendMode.srcIn)); // Paket 32: black in light mode
   }
 }
 

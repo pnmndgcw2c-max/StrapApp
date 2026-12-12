@@ -54,8 +54,8 @@ PairStep pairStepOf(Object error, {int bondRefusals = 0}) {
               'Dieses Gerät kann sich nicht mit dem Band verbinden.'
             ),
           _ => (
-              'Delta darf Bluetooth nicht nutzen',
-              'In den iPhone-Einstellungen → Delta → Bluetooth erlauben, dann nochmal versuchen.'
+              'Phylax darf Bluetooth nicht nutzen',
+              'In den iPhone-Einstellungen → Phylax → Bluetooth erlauben, dann nochmal versuchen.'
             ),
         },
       PairStep.notFound => (
@@ -76,7 +76,7 @@ PairStep pairStepOf(Object error, {int bondRefusals = 0}) {
         ),
       PairStep.paired => (
           'Gekoppelt',
-          'Delta holt jetzt die ersten Daten vom Band.'
+          'Phylax holt jetzt die ersten Daten vom Band.'
         ),
     };
 
@@ -95,7 +95,7 @@ PairStep pairStepOf(Object error, {int bondRefusals = 0}) {
           [
             'iPhone-Einstellungen → Bluetooth öffnen.',
             'Beim WHOOP auf ⓘ tippen und „Dieses Gerät ignorieren“.',
-            'Zurück zu Delta und „Nochmal versuchen“.',
+            'Zurück zu Phylax und „Nochmal versuchen“.',
           ]
         ),
       PairStep.failed => (
@@ -198,9 +198,9 @@ class _PairPanelState extends State<PairPanel> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
+              Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: O.ink)),
               const SizedBox(height: 4),
-              Text(text, style: const TextStyle(fontSize: 15, height: 1.4, color: O.ink2)),
+              Text(text, style: TextStyle(fontSize: 15, height: 1.4, color: O.ink2)),
             ]),
           ),
         ]),
@@ -211,7 +211,7 @@ class _PairPanelState extends State<PairPanel> {
           padding: const EdgeInsets.all(16),
           decoration: tileDeco(),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(advice.$1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
+            Text(advice.$1, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
             const SizedBox(height: 8),
             for (var i = 0; i < advice.$2.length; i++)
               Padding(
@@ -219,9 +219,9 @@ class _PairPanelState extends State<PairPanel> {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(
                       width: 22,
-                      child: Text('${i + 1}.', style: const TextStyle(fontSize: 15, color: O.ink3))),
+                      child: Text('${i + 1}.', style: TextStyle(fontSize: 15, color: O.ink3))),
                   Expanded(
-                      child: Text(advice.$2[i], style: const TextStyle(fontSize: 15, height: 1.4, color: O.ink2))),
+                      child: Text(advice.$2[i], style: TextStyle(fontSize: 15, height: 1.4, color: O.ink2))),
                 ]),
               ),
           ]),
@@ -230,10 +230,10 @@ class _PairPanelState extends State<PairPanel> {
       if (_detail.isNotEmpty && (_step == PairStep.failed || _step == PairStep.bondRefused)) ...[
         const SizedBox(height: 10),
         // The raw message: useless to read, useful in a bug report.
-        Text(_detail, style: const TextStyle(fontSize: 11, height: 1.35, color: O.ink3)),
+        Text(_detail, style: TextStyle(fontSize: 11, height: 1.35, color: O.ink3)),
       ],
       const SizedBox(height: 12),
-      const Text(
+      Text(
           'Das Band nie wieder mit der WHOOP-App verbinden, sonst drohen Firmware-Updates.',
           style: TextStyle(fontSize: 12, height: 1.4, color: O.ink3)),
       const SizedBox(height: 18),
@@ -269,7 +269,7 @@ class OpggPairPage extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(20, top + 8, 20, 40),
         children: [
           Row(children: [
-            const Expanded(
+            Expanded(
               child: Text('Band koppeln',
                   style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: O.ink)),
             ),

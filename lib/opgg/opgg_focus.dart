@@ -546,8 +546,8 @@ class _FocusTodayState extends State<FocusToday> {
                           Dot(rColor, size: 6),
                           const SizedBox(width: 6),
                           Text(rLabel,
-                              style: const TextStyle(
-                                  fontSize: 12, color: O.ink2, fontFeatures: O.tabular)),
+                              style: TextStyle(
+                                  fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                           const SizedBox(width: 4),
                           Icon(_menu ? Icons.expand_less : Icons.expand_more,
                               size: 14, color: O.ink3),
@@ -570,7 +570,7 @@ class _FocusTodayState extends State<FocusToday> {
                           fontSize: 64, letterSpacing: -1.3,
                           fontWeight: FontWeight.w200,
                           height: 1,
-                          fontFeatures: O.tabular,
+                          fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                           color: switch (f.phase) {
                             FPhase.running => O.ink,
                             FPhase.paused => O.muted,
@@ -623,14 +623,14 @@ class _FocusTodayState extends State<FocusToday> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: tileDeco(),
-                  child: const Text('Noch keine Session heute.', style: O.small),
+                  child: Text('Noch keine Session heute.', style: O.small),
                 )
               else
                 Container(
                   decoration: tileDeco(),
                   child: Column(children: [
                     for (var i = 0; i < today.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                      if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                       _SessionRow(today[i]),
                     ],
                   ]),
@@ -656,7 +656,7 @@ class _FocusTodayState extends State<FocusToday> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.fromLTRB(10, 6, 10, 4),
                           child: Text('PAUSE ERINNERN NACH', style: O.label),
                         ),
@@ -687,7 +687,7 @@ class _FocusTodayState extends State<FocusToday> {
                                       ]),
                                 ),
                                 if (f.remind == o.$1)
-                                  const Icon(Icons.check, size: 16, color: O.ink),
+                                  Icon(Icons.check, size: 16, color: O.ink),
                               ]),
                             ),
                           ),
@@ -707,23 +707,23 @@ class _FocusTodayState extends State<FocusToday> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: O.tile,
-        title: const Text('Woran arbeitest du?', style: TextStyle(fontSize: 17, color: O.ink)),
+        title: Text('Woran arbeitest du?', style: TextStyle(fontSize: 17, color: O.ink)),
         content: TextField(
           controller: c,
           autofocus: true,
-          style: const TextStyle(color: O.ink),
+          style: TextStyle(color: O.ink),
           cursorColor: O.ink,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
               hintText: 'z. B. Entwerfen I', hintStyle: TextStyle(color: O.ink3)),
           onSubmitted: (v) => Navigator.of(d).pop(v),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(d).pop(),
-              child: const Text('Abbrechen', style: TextStyle(color: O.ink3))),
+              child: Text('Abbrechen', style: TextStyle(color: O.ink3))),
           TextButton(
               onPressed: () => Navigator.of(d).pop(c.text),
-              child: const Text('OK', style: TextStyle(color: O.ink))),
+              child: Text('OK', style: TextStyle(color: O.ink))),
         ],
       ),
     );
@@ -823,9 +823,9 @@ class _FinishSheetState extends State<_FinishSheet> {
                       BoxDecoration(color: O.raised, borderRadius: BorderRadius.circular(2))),
             ),
             const SizedBox(height: 14),
-            const Text('SESSION BEENDEN', style: O.label),
+            Text('SESSION BEENDEN', style: O.label),
             const SizedBox(height: 4),
-            const Text('Wie weit bist du?',
+            Text('Wie weit bist du?',
                 style: TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w600, color: O.ink)),
             const SizedBox(height: 2),
             Text(widget.title, style: O.small),
@@ -834,13 +834,13 @@ class _FinishSheetState extends State<_FinishSheet> {
               Text.rich(TextSpan(children: [
                 TextSpan(
                     text: '$_p',
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 56, letterSpacing: -1.1,
                         fontWeight: FontWeight.w300,
                         height: 1,
                         color: O.ink,
-                        fontFeatures: O.tabular)),
-                const TextSpan(text: ' %', style: TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink3)),
+                        fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+                TextSpan(text: ' %', style: TextStyle(fontSize: 20, letterSpacing: -0.3, color: O.ink3)),
               ])),
               const Spacer(),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -923,15 +923,15 @@ class PauseNudge extends StatelessWidget {
         decoration: BoxDecoration(
           color: O.gray5,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 20, offset: Offset(0, 6))],
+          boxShadow: [BoxShadow(color: O.shadow, blurRadius: 20, offset: const Offset(0, 6))],
         ),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Zeit für eine Pause',
+              Text('Zeit für eine Pause',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: O.ink)),
               Text('$text · das Band hat vibriert',
-                  style: const TextStyle(fontSize: 12, color: O.ink3)),
+                  style: TextStyle(fontSize: 12, color: O.ink3)),
             ]),
           ),
           TextButton(
@@ -945,7 +945,7 @@ class PauseNudge extends StatelessWidget {
           IconButton(
               tooltip: 'Erinnerung ausblenden', // Paket 29c
               onPressed: onDismiss,
-              icon: const Icon(Icons.close, size: 16, color: O.ink3)),
+              icon: Icon(Icons.close, size: 16, color: O.ink3)),
         ]),
       );
 }
@@ -964,8 +964,8 @@ class _Mini extends StatelessWidget {
           Text(label, style: O.small),
           const Spacer(),
           Text(value,
-              style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 }
@@ -1008,11 +1008,11 @@ class _SessionRow extends StatelessWidget {
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(_dur(s.studiedMs),
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             const SizedBox(height: 2),
             if (NotionStore.instance.sessionPending(s.id))
-              const Text('wartet auf Sync', style: O.small)
+              Text('wartet auf Sync', style: O.small)
             else
               FutureBuilder<int?>(
                 future: FocusStore.instance.avgHr(s),

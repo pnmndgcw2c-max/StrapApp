@@ -154,16 +154,16 @@ class _DiaryEffectsState extends State<DiaryEffects> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       decoration: tileDeco(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('OpenStrap vergleicht die Nacht nach Tagen mit und ohne Einfluss. Keine Ursache, keine Diagnose.',
+        Text('OpenStrap vergleicht die Nacht nach Tagen mit und ohne Einfluss. Keine Ursache, keine Diagnose.',
             style: TextStyle(fontSize: 12, color: O.ink3, height: 1.4)),
         const SizedBox(height: 6),
         if (rows == null)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('wird geladen …', style: O.small))
+          Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('wird geladen …', style: O.small))
         else
           for (final (i, l) in lines.indexed)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: i == 0 ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+              decoration: i == 0 ? null : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
               child: Row(children: [
                 Expanded(child: Text(l.$1, style: O.body)),
                 const SizedBox(width: 10),
@@ -273,7 +273,7 @@ class _DiaryTodayState extends State<DiaryToday> {
                 padding: const EdgeInsets.all(18),
                 decoration: wellDeco(),
                 child: Column(children: [
-                  const Text('Das Tagebuch speichert in Notion. Einmal verbinden, dann legt Delta die Tabellen selbst an.',
+                  Text('Das Tagebuch speichert in Notion. Einmal verbinden, dann legt Phylax die Tabellen selbst an.',
                       textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: O.ink3)),
                   const SizedBox(height: 14),
                   SizedBox(width: 240, child: OButton('Einrichten', onTap: widget.onSettings, height: 46)),
@@ -300,9 +300,9 @@ class _DiaryTodayState extends State<DiaryToday> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(children: [
-                  const Text('HEUTE', style: O.label),
+                  Text('HEUTE', style: O.label),
                   const Spacer(),
-                  Text(wdDm(now), style: const TextStyle(fontSize: 12, color: O.ink2)),
+                  Text(wdDm(now), style: TextStyle(fontSize: 12, color: O.ink2)),
                 ]),
               ),
               const SizedBox(height: 10),
@@ -343,10 +343,10 @@ class _DiaryTodayState extends State<DiaryToday> {
                           TextSpan(children: [
                             TextSpan(
                                 text: fmtInfl(f, v),
-                                style: const TextStyle(
-                                    fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular)),
+                                style: TextStyle(
+                                    fontSize: 48, letterSpacing: -1.0, height: 1.05, fontWeight: FontWeight.w200, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                             if (!f.yes && f.unit.isNotEmpty)
-                              TextSpan(text: ' ${f.unit}', style: const TextStyle(fontSize: 17, color: O.ink3)),
+                              TextSpan(text: ' ${f.unit}', style: TextStyle(fontSize: 17, color: O.ink3)),
                           ]),
                           textAlign: TextAlign.center,
                         ),
@@ -370,14 +370,14 @@ class _DiaryTodayState extends State<DiaryToday> {
                 decoration: tileDeco(),
                 child: Column(children: [
                   if (today.isEmpty)
-                    const Padding(
+                    Padding(
                         padding: EdgeInsets.all(14),
                         child: Align(alignment: Alignment.centerLeft, child: Text('Noch nichts.', style: O.small))),
                   for (final (i, r) in today.indexed) ...[
-                    if (i > 0) const Divider(height: 1, thickness: 1, color: O.line, indent: 14),
+                    if (i > 0) Divider(height: 1, thickness: 1, color: O.line, indent: 14),
                     _row(r, infl.where((x) => x.name == r.s('Einfluss')).firstOrNull, accent),
                   ],
-                  const Divider(height: 1, thickness: 1, color: O.line),
+                  Divider(height: 1, thickness: 1, color: O.line),
                   Padding(
                     padding: const EdgeInsets.all(10),
                     child: Row(children: [
@@ -390,7 +390,7 @@ class _DiaryTodayState extends State<DiaryToday> {
                   ),
                 ]),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text('Ohne Einheit ist es ein Ja/Nein-Einfluss.', style: O.small),
               ),
@@ -426,11 +426,11 @@ class _DiaryTodayState extends State<DiaryToday> {
                     controller: _note,
                     minLines: 3,
                     maxLines: 8,
-                    style: const TextStyle(color: O.ink, fontSize: 15, height: 1.45),
+                    style: TextStyle(color: O.ink, fontSize: 15, height: 1.45),
                     cursorColor: O.ink,
                     decoration: InputDecoration(
                       hintText: 'Wie hast du dich gefühlt? Was war heute anders?',
-                      hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+                      hintStyle: TextStyle(color: O.ink3, fontSize: 13),
                       filled: true,
                       fillColor: O.well,
                       contentPadding: const EdgeInsets.all(12),
@@ -457,12 +457,12 @@ class _DiaryTodayState extends State<DiaryToday> {
           const SizedBox(width: 10),
           Expanded(child: Text(r.s('Einfluss') ?? '—', style: O.body)),
           Text('${fmtInfl(f, r.n('Wert') ?? 0)}${f != null && !f.yes && f.unit.isNotEmpty ? ' ${f.unit}' : ''}',
-              style: const TextStyle(fontSize: 15, color: O.ink2, fontFeatures: O.tabular)),
+              style: TextStyle(fontSize: 15, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           const SizedBox(width: 10),
           SizedBox(
             width: 44,
             child: Text(r.pending ? 'wartet' : hhmm(r.d('Datum')!),
-                textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: O.ink3)),
+                textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: O.ink3)),
           ),
         ]),
       );
@@ -470,14 +470,14 @@ class _DiaryTodayState extends State<DiaryToday> {
   Widget _field(TextEditingController c, String hint, int max) => TextField(
         controller: c,
         maxLength: max,
-        style: const TextStyle(color: O.ink, fontSize: 15),
+        style: TextStyle(color: O.ink, fontSize: 15),
         cursorColor: O.ink,
         onSubmitted: (_) => _addInfl(),
         decoration: InputDecoration(
           counterText: '',
           isDense: true,
           hintText: hint,
-          hintStyle: const TextStyle(color: O.ink3, fontSize: 13),
+          hintStyle: TextStyle(color: O.ink3, fontSize: 13),
           filled: true,
           fillColor: O.well,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
@@ -507,7 +507,7 @@ class _Round extends StatelessWidget {
             child: Container(
               width: 46,
               height: 46,
-              decoration: const BoxDecoration(color: O.raised, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: O.raised, shape: BoxShape.circle),
               child: Icon(icon, color: O.ink, size: 22),
             ),
           ),
@@ -578,7 +578,7 @@ class DiaryPeriod extends StatelessWidget {
                                 vals.isEmpty
                                     ? '—'
                                     : 'an ${vals.length} Tagen${f.yes || avgV == null ? '' : ' · Ø ${de(avgV, 1)}${f.unit.isEmpty ? '' : ' ${f.unit}'}'}',
-                                style: const TextStyle(fontSize: 13, color: O.ink2)),
+                                style: TextStyle(fontSize: 13, color: O.ink2)),
                           ]),
                         );
                       }),
@@ -591,7 +591,7 @@ class DiaryPeriod extends StatelessWidget {
                 values: moods,
                 emptyNote: 'noch keine Stimmung eingetragen',
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text('0 = schlecht · 1 = mäßig · 2 = okay · 3 = gut · 4 = super', style: O.small),
               ),
@@ -636,7 +636,7 @@ class _Grid extends StatelessWidget {
           child: Row(children: [
             SizedBox(
                 width: 96,
-                child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: O.ink2))),
+                child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: O.ink2))),
             for (var i = 0; i < days.length; i++)
               Expanded(
                 child: Builder(builder: (_) {
@@ -650,7 +650,7 @@ class _Grid extends StatelessWidget {
                       decoration: BoxDecoration(
                           color: on ? accent : (v == null ? O.pill : O.dim), borderRadius: BorderRadius.circular(6)),
                       child: on && !f.yes
-                          ? Text(de(v, 0), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: O.black))
+                          ? Text(de(v, 0), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: O.black))
                           : null,
                     ),
                   );
@@ -659,7 +659,7 @@ class _Grid extends StatelessWidget {
           ]),
         ),
       const SizedBox(height: 6),
-      const Align(
+      Align(
         alignment: Alignment.centerLeft,
         child: Text('Zahl = Menge, voll = ja, dunkel = 0/nein, leer = nichts eingetragen.', style: TextStyle(fontSize: 11, color: O.ink3)),
       ),

@@ -137,11 +137,22 @@ class _Night extends StatelessWidget {
     final evaluating = !shownToday &&
         st != null &&
         (st.overnightBuilding || st.overnightState == 'provisional');
+    // F30: the span (from–to) and the duration must belong to the same night.
+    // The duration comes from the Today bundle (this morning's night) or the
+    // stored night of [nightDay]; the span only when its wake falls on that
+    // same day, otherwise no span (the date stands instead) — never the
+    // times of an older night next to a newer duration.
+    final durDay = t.sleepDuration.value != null ? DateTime(now.year, now.month, now.day) : nightDay;
     final n = day.night;
-    final range = n == null
+    final wake = n == null ? null : DateTime.fromMillisecondsSinceEpoch(n.wake * 1000);
+    final sameNight = wake != null &&
+        durDay != null &&
+        wake.year == durDay.year &&
+        wake.month == durDay.month &&
+        wake.day == durDay.day;
+    final range = !sameNight
         ? null
-        : '${hhmm(DateTime.fromMillisecondsSinceEpoch(n.onset * 1000))} – '
-            '${hhmm(DateTime.fromMillisecondsSinceEpoch(n.wake * 1000))}';
+        : '${hhmm(DateTime.fromMillisecondsSinceEpoch(n!.onset * 1000))} – ${hhmm(wake)}';
     final goal = need ?? 480;
     final gap = dur == null ? null : dur - goal;
     double? nightVal(String k, num? today) => today?.toDouble() ?? (nightDay == null ? null : day.on(k, nightDay));
@@ -152,7 +163,7 @@ class _Night extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: wellDeco(),
-        child: const Row(children: [
+        child: Row(children: [
           Dot(O.orange),
           SizedBox(width: 10),
           Expanded(
@@ -164,11 +175,11 @@ class _Night extends StatelessWidget {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionHead(nightDay == null ? 'Letzte Nacht' : nightLabel(nightDay).replaceFirst('letzte', 'Letzte'),
-          hint: range ?? (nightDay == null ? null : wdDm(nightDay))),
+      SectionHead(durDay == null ? 'Letzte Nacht' : nightLabel(durDay).replaceFirst('letzte', 'Letzte'),
+          hint: range ?? (durDay == null ? null : wdDm(durDay))),
       if (evaluating) ...[
         const SizedBox(height: 6),
-        const Row(children: [
+        Row(children: [
           Dot(O.orange, size: 6),
           SizedBox(width: 6),
           Text('Heutige Nacht wird noch ausgewertet', style: O.small),
@@ -181,8 +192,8 @@ class _Night extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(dur == null ? '--' : hMin(dur),
-                style: const TextStyle(
-                    fontSize: 40, letterSpacing: -0.8, height: 1.05, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular)),
+                style: TextStyle(
+                    fontSize: 40, letterSpacing: -0.8, height: 1.05, fontWeight: FontWeight.w300, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
             const SizedBox(width: 10),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -248,9 +259,9 @@ class _Night extends StatelessWidget {
                 Text(v.$1, style: O.small),
                 const SizedBox(height: 3),
                 Text(v.$2 ?? '—',
-                    style: const TextStyle(
-                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
-                Text(v.$3, style: const TextStyle(fontSize: 11, color: O.ink3)),
+                    style: TextStyle(
+                        fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
+                Text(v.$3, style: TextStyle(fontSize: 11, color: O.ink3)),
               ]),
             ),
           ),
@@ -258,7 +269,7 @@ class _Night extends StatelessWidget {
       ]),
       if (dur == null) ...[
         const SizedBox(height: 10),
-        const Text('Noch keine Nacht erfasst. Band über Nacht tragen, morgens synchronisiert es von selbst.',
+        Text('Noch keine Nacht erfasst. Band über Nacht tragen, morgens synchronisiert es von selbst.',
             style: O.small),
       ],
     ]);
@@ -268,12 +279,12 @@ class _Night extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             if (c != null) ...[Dot(c, size: 6, blink: false), const SizedBox(width: 5)],
-            Text(k, style: const TextStyle(fontSize: 11, color: O.ink3)),
+            Text(k, style: TextStyle(fontSize: 11, color: O.ink3)),
           ]),
           const SizedBox(height: 2),
           Text(v,
-              style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular)),
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w600, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
         ]),
       );
 }
@@ -385,7 +396,7 @@ class _AlarmState extends State<_Alarm> {
               Press(
                 semanticLabel: 'Einklappen', // Paket 29c
                 onTap: () => setState(() => _open = false),
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(4),
                   child: Icon(Icons.expand_less, size: 18, color: O.ink3),
                 ),
@@ -414,7 +425,7 @@ class _AlarmState extends State<_Alarm> {
                                 fontWeight: FontWeight.w300,
                                 height: 1.1,
                                 color: on.isEmpty ? O.dim : O.ink,
-                                fontFeatures: O.tabular)),
+                                fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
                         const SizedBox(height: 4),
                         Text(status, style: O.small, maxLines: 2, overflow: TextOverflow.ellipsis),
                         if (on.isNotEmpty) ...[
@@ -424,7 +435,7 @@ class _AlarmState extends State<_Alarm> {
                       ]),
                     ),
                     Text(on.isEmpty ? 'Stellen' : 'Ändern', style: O.small),
-                    const Icon(Icons.chevron_right, size: 20, color: O.ink3),
+                    Icon(Icons.chevron_right, size: 20, color: O.ink3),
                   ]),
                 ),
               )
@@ -455,7 +466,7 @@ class _AlarmState extends State<_Alarm> {
                         _m = m;
                         _err = null;
                       })),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 6),
                 child: Text(':',
                     style: TextStyle(fontSize: 56, letterSpacing: -1.1, height: 1.05, fontWeight: FontWeight.w200, color: O.ink3)),
@@ -513,7 +524,7 @@ class _AlarmState extends State<_Alarm> {
       Row(children: [
         Dot(dot),
         const SizedBox(width: 8),
-        Expanded(child: Text(status, style: const TextStyle(fontSize: 13, color: O.ink2))),
+        Expanded(child: Text(status, style: TextStyle(fontSize: 13, color: O.ink2))),
       ]),
       const SizedBox(height: 14),
       Seg(
@@ -523,7 +534,7 @@ class _AlarmState extends State<_Alarm> {
           height: 34),
       if (win > 0) ...[
         const SizedBox(height: 12),
-        const Text('IN LEICHTEM SCHLAF, BIS ZU … FRÜHER', style: O.label),
+        Text('IN LEICHTEM SCHLAF, BIS ZU … FRÜHER', style: O.label),
         const SizedBox(height: 8),
         Row(children: [
           for (final w in const [15, 30, 45]) ...[
@@ -580,8 +591,8 @@ class _AlarmState extends State<_Alarm> {
                   next == null
                       ? '--:--'
                       : hhmm(next.subtract(Duration(minutes: bedNeed(widget.day).round()))),
-                  style: const TextStyle(
-                      fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular)),
+                  style: TextStyle(
+                      fontSize: 22, letterSpacing: -0.4, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
               if (bedNeedWhy(widget.day) case final why?) Text(why, style: O.small),
             ]),
           ),
@@ -591,7 +602,7 @@ class _AlarmState extends State<_Alarm> {
         ]),
       ),
       const SizedBox(height: 10),
-      const Text(
+      Text(
           'Wiederholt sich an den markierten Tagen. Das Band vibriert auch ohne Handy in der Nähe.',
           style: O.small),
     ];
@@ -737,12 +748,12 @@ class _TimeUnitState extends State<_TimeUnit> {
             width: 96,
             child: Text(pad2(_v),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 56, letterSpacing: -1.1,
                     fontWeight: FontWeight.w200,
                     height: 1.1,
                     color: O.ink,
-                    fontFeatures: O.tabular)),
+                    fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback)),
           ),
         ),
         _btn(Icons.keyboard_arrow_down_rounded, -1),
@@ -819,7 +830,7 @@ class _WindDownState extends State<_WindDown> {
     if (bed == null || start == null) {
       phase = 'Kein Wecker';
       clock = '--:--:--';
-      sub = 'Stell einen Wecker, dann rechnet Delta Wind-down und Bettzeit aus.';
+      sub = 'Stell einen Wecker, dann rechnet Phylax Wind-down und Bettzeit aus.';
       dot = O.grey;
     } else if (now.isBefore(start)) {
       phase = 'Bereit';
@@ -860,7 +871,7 @@ class _WindDownState extends State<_WindDown> {
         Row(children: [
           Dot(dot),
           const SizedBox(width: 7),
-          Text(phase, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+          Text(phase, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
           const Spacer(),
           Text('Ruhe ${calm == null ? '—' : calm.round()}', style: O.small),
         ]),
@@ -889,7 +900,7 @@ class _WindDownState extends State<_WindDown> {
           Row(children: [
             Dot(dot),
             const SizedBox(width: 7),
-            Text(phase, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
+            Text(phase, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: O.ink2)),
             const Spacer(),
             Text('Ruhe ${calm == null ? '—' : calm.round()}', style: O.small),
           ]),
@@ -900,7 +911,7 @@ class _WindDownState extends State<_WindDown> {
                     fontSize: 56, letterSpacing: -1.1,
                     fontWeight: FontWeight.w200,
                     height: 1,
-                    fontFeatures: O.tabular,
+                    fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                     color: phase == 'Schlafenszeit' ? O.dim : O.ink)),
             const SizedBox(height: 8),
             Text(sub, style: O.small, textAlign: TextAlign.center),
@@ -934,7 +945,7 @@ class _WindDownState extends State<_WindDown> {
                 '${bDone ? 'Fertig' : inhale ? 'Einatmen' : 'Ausatmen'} · noch '
                 '${(240 - bEl ~/ 1000).clamp(0, 240) ~/ 60}:${pad2((240 - bEl ~/ 1000).clamp(0, 240) % 60)}'
                 '${hr == null ? '' : ' · Puls $hr'}',
-                style: const TextStyle(fontSize: 13, color: O.ink2)),
+                style: TextStyle(fontSize: 13, color: O.ink2)),
           ],
         ]),
       ),
@@ -970,7 +981,7 @@ class _WindDownState extends State<_WindDown> {
                 constraints: const BoxConstraints(minHeight: 52),
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration:
-                    i == 0 ? null : const BoxDecoration(border: Border(top: BorderSide(color: O.line))),
+                    i == 0 ? null : BoxDecoration(border: Border(top: BorderSide(color: O.line))),
                 child: Row(children: [
                   Container(
                     width: 20,
@@ -981,7 +992,7 @@ class _WindDownState extends State<_WindDown> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: done.contains(routine[i].$1)
-                        ? const Icon(Icons.check, size: 14, color: O.ink)
+                        ? Icon(Icons.check, size: 14, color: O.ink)
                         : null,
                   ),
                   const SizedBox(width: 12),
@@ -1003,7 +1014,7 @@ class _WindDownState extends State<_WindDown> {
         ]),
       ),
       const SizedBox(height: 10),
-      const Text('Wird nicht getrackt – nur für dich, jeden Abend neu.', style: O.small),
+      Text('Wird nicht getrackt – nur für dich, jeden Abend neu.', style: O.small),
       const SizedBox(height: 14),
       OButton('Wind-down beenden', primary: false, height: 48, onTap: () {
         Prefs.setString(_kWdOpen, '');

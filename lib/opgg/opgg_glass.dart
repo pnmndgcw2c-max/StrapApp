@@ -72,7 +72,7 @@ class Glass extends StatefulWidget {
   final Widget child;
   final double radius;
   final double blur;
-  final Color color;
+  final Color? color; // Paket 32: null = O.glassBody (light or dark)
   final Color rim;
   final double? width, height;
   final EdgeInsetsGeometry? padding;
@@ -84,7 +84,7 @@ class Glass extends StatefulWidget {
     required this.child,
     this.radius = 999,
     this.blur = 24,
-    this.color = const Color(0x14FFFFFF), // clear body: white 8 %
+    this.color,
     this.rim = const Color(0x8CFFFFFF), // rim light at its brightest: white 55 %
     this.width,
     this.height,
@@ -116,7 +116,7 @@ class _GlassState extends State<Glass> {
         decoration: BoxDecoration(
           color: _down ? O.gray4 : O.gray5,
           borderRadius: br,
-          border: Border.all(color: const Color(0x99FFFFFF), width: 1),
+          border: Border.all(color: O.line, width: 1),
         ),
         child: widget.child,
       );
@@ -133,7 +133,7 @@ class _GlassState extends State<Glass> {
       height: widget.height,
       padding: widget.padding,
       decoration: BoxDecoration(
-        color: Color.lerp(widget.color, Colors.white, _down ? 0.10 : 0),
+        color: Color.lerp(widget.color ?? O.glassBody, Colors.white, _down ? 0.10 : 0),
         borderRadius: br,
       ),
       child: widget.child,
@@ -242,7 +242,7 @@ class _ShadowPainter extends CustomPainter {
     canvas.drawRRect(
       rr.shift(const Offset(0, 5)),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.32)
+        ..color = Colors.black.withValues(alpha: O.dark ? 0.32 : 0.12)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
     );
     canvas.restore();

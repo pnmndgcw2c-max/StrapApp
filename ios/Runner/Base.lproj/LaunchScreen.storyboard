@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!--
-    OPGG: the OPGG mark (OpggMark, 128 pt, centred) on the OPGG background
+    OPGG: the Phylax icon (OpggMark, 128 pt, centred) on the page colour, light or dark
     (#1D1D20), the same picture BootSplash draws in Flutter, so the handoff
     from this screen to the app does not jump.
 
@@ -59,7 +59,7 @@
     <resources>
         <image name="OpggMark" width="128" height="128"/>
         <namedColor name="OpggLaunchBackground">
-            <color red="0.1137" green="0.1137" blue="0.1255" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0" green="0" blue="0" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

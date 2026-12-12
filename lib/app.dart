@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +18,7 @@ import 'state/clock_format.dart';
 import 'state/locale_controller.dart';
 import 'opgg/opgg_exit.dart';
 import 'opgg/opgg_shell.dart';
+import 'opgg/opgg_style.dart' show O, rebuildAll;
 import 'opgg/opgg_welcome.dart';
 import 'state/prefs.dart';
 import 'state/units_controller.dart';
@@ -223,7 +225,9 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
       // The palette is the design system's, the CHOICE is still the user's.
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      themeMode: theme.materialThemeMode,
+      // Paket 32: Phylax follows the iPhone (light or dark); the old UI keeps
+      // its own choice.
+      themeMode: opggUiOn.value ? ThemeMode.system : theme.materialThemeMode,
       locale: locale.locale, // null = follow the OS locale
       // First, so a 12-hour choice reaches the time pickers (see the delegate).
       localizationsDelegates: [
@@ -261,7 +265,7 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
         return ValueListenableBuilder<bool>(
           valueListenable: opggUiOn,
           builder: (_, on, _) => on
-              ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: scoped)
+              ? _OpggLook(child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: scoped))
               : scoped,
         );
       },
@@ -308,6 +312,33 @@ class _ClockScopeState extends State<_ClockScope> {
     _last = now;
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: use24),
+      child: widget.child,
+    );
+  }
+}
+
+/// Paket 32 (Phylax): light or dark like the iPhone. [O] reads [O.dark];
+/// after a switch every element is built again (as [_ClockScope] does), and
+/// the status bar text follows.
+class _OpggLook extends StatefulWidget {
+  const _OpggLook({required this.child});
+  final Widget child;
+  @override
+  State<_OpggLook> createState() => _OpggLookState();
+}
+
+class _OpggLookState extends State<_OpggLook> {
+  @override
+  Widget build(BuildContext context) {
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    if (dark != O.dark) {
+      O.dark = dark;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) rebuildAll();
+      });
+    }
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: widget.child,
     );
   }

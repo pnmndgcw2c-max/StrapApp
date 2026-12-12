@@ -107,7 +107,7 @@ class ToastBar extends StatelessWidget {
                         child: Glass(
                         press: false,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        color: const Color(0x8C1C1C1E), // Gray6 55 %: text stays readable
+                        color: O.gray6.withValues(alpha: .55), // Gray6 55 %: text stays readable
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Dot(dot, blink: false),
                           const SizedBox(width: 8),
@@ -115,7 +115,7 @@ class ToastBar extends StatelessWidget {
                               child: Text(m,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, color: O.ink))),
+                                  style: TextStyle(fontSize: 12, color: O.ink))),
                         ]),
                       ),
                       ),

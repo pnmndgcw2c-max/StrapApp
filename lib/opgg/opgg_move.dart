@@ -95,14 +95,14 @@ class MoveCard extends StatelessWidget {
                           children: [
                             Text(
                               steps == null ? '—' : fmtThousands(steps),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 22, letterSpacing: -0.4,
                                 fontWeight: FontWeight.w500,
                                 color: O.ink,
-                                fontFeatures: O.tabular,
+                                fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                               ),
                             ),
-                            const Text('Schritte', style: TextStyle(fontSize: 11, color: O.ink3)),
+                            Text('Schritte', style: TextStyle(fontSize: 11, color: O.ink3)),
                           ],
                         ),
                       ),
@@ -113,14 +113,14 @@ class MoveCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Noch bis zum Ziel', style: O.small),
+                        Text('Noch bis zum Ziel', style: O.small),
                         _big(steps == null ? null : (goal - steps).clamp(0, goal), ''),
                         const SizedBox(height: 8),
-                        const Text('Verbrauch heute', style: O.small),
+                        Text('Verbrauch heute', style: O.small),
                         _big(burned, ' kcal'),
                         Text(
                           'Schätzung vom Band${active == null ? '' : ' · davon aktiv ${fmtThousands(active)}'}',
-                          style: const TextStyle(fontSize: 11, color: O.ink3),
+                          style: TextStyle(fontSize: 11, color: O.ink3),
                         ),
                       ],
                     ),
@@ -136,7 +136,7 @@ class MoveCard extends StatelessWidget {
 
   Widget _big(num? v, String unit) => Text(
     v == null ? '—' : '${fmtThousands(v)}$unit',
-    style: const TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular),
+    style: TextStyle(fontSize: 20, letterSpacing: -0.3, fontWeight: FontWeight.w500, color: O.ink, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
   );
 }
 
@@ -162,7 +162,7 @@ Future<void> openStepGoalSheet(BuildContext context, int now) async {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Schrittziel pro Tag', style: O.body, textAlign: TextAlign.center),
+                Text('Schrittziel pro Tag', style: O.body, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -173,11 +173,11 @@ Future<void> openStepGoalSheet(BuildContext context, int now) async {
                       child: Text(
                         fmtThousands(v),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 34, letterSpacing: -0.7,
                           fontWeight: FontWeight.w300,
                           color: O.ink,
-                          fontFeatures: O.tabular,
+                          fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback,
                         ),
                       ),
                     ),
@@ -216,7 +216,7 @@ Widget _round(IconData i, VoidCallback? on) => Opacity(
     child: Container(
       width: 46,
       height: 46,
-      decoration: const BoxDecoration(color: O.raised, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: O.raised, shape: BoxShape.circle),
       child: Icon(i, size: 20, color: O.ink),
     ),
   ),
@@ -259,13 +259,13 @@ class WeekTrainings extends StatelessWidget {
                 const Spacer(),
                 Text(
                   tpw == null ? '$week' : '$week von $tpw',
-                  style: const TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular),
+                  style: TextStyle(fontSize: 12, color: O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             if (rs.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 6),
                 child: Text('Noch keine Routine der Art „Training“. Anlegen im Tab Routinen.', style: O.small),
               ),
@@ -299,7 +299,7 @@ class WeekTrainings extends StatelessWidget {
             ),
             Text(
               '$got von $target',
-              style: TextStyle(fontSize: 12, color: done ? O.muted : O.ink2, fontFeatures: O.tabular),
+              style: TextStyle(fontSize: 12, color: done ? O.muted : O.ink2, fontFeatures: O.tabular, fontFamily: O.rounded, fontFamilyFallback: O.roundedFallback),
             ),
           ],
         ),
